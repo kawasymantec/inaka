@@ -1,0 +1,41 @@
+import { readFile } from 'node:fs/promises'
+import { defineConfig } from 'vite'
+export default defineConfig({
+  plugins: [
+    {
+      name: 'pack-elevation',
+      enforce: 'pre',
+      resolveId(id) {
+        if (id.endsWith('/height.json')) return '\0imari-dem'
+      },
+      async load(id) {
+        if (id !== '\0imari-dem') return
+        const raw = JSON.parse(
+          await readFile(
+            new URL('./data/height.json', import.meta.url),
+            'utf8',
+          ),
+        )
+        const packed = Buffer.alloc(raw.length * 2)
+        raw.forEach((value, i) => packed.writeUInt16LE(value, i * 2))
+        return (
+          'const raw=atob(' +
+          JSON.stringify(packed.toString('base64')) +
+          ');export default Uint16Array.from({length:raw.length/2},(_,i)=>raw.charCodeAt(i*2)+256*raw.charCodeAt(i*2+1))'
+        )
+      },
+    },
+  ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) return 'three'
+          if (id.includes('imari-dem')) return 'elevation'
+          if (id.includes('data/')) return 'village'
+        },
+      },
+    },
+  },
+  json: { stringify: true },
+})

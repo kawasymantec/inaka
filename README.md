@@ -1,5 +1,7 @@
 # 大川内山 ｜ ばあちゃんの夏休み
 
+![窯元通りのゲーム画面](screenshots/village.jpg)
+
 佐賀県伊万里市の大川内山を題材にした、小さなオープンワールドの3Dゲーム。八月の風鈴まつりを前に、ハルばあちゃんが軽トラと徒歩で集落を巡ります。
 
 ## 遊び方
@@ -29,6 +31,26 @@ Node.js 22.12 以降を推奨。npm ci で準備し、npm run dev で起動。�
 
 ## 舞台と制作
 
-[伊万里市観光協会の大川内山散策コース](https://imari-kankou.com/course/ookawachiyama_course/)と佐賀県公式観光サイトの[鍋島藩窯橋](https://www.asobo-saga.jp/spots/detail/81d92e52-23a9-47d4-8d32-10ab0b6bd00e)、[秘窯の里 大川内山](https://www.asobo-saga.jp/spots/detail/6f1d92bf-01fe-44ed-aaf9-59a1c55b40d7)を参考にしました。道、距離、方角、建物、祭りの演出はゲーム用に再構成しています。物語・登場人物は架空です。現地の案内地図には使えません。
+[伊万里市観光協会の大川内山散策コース](https://imari-kankou.com/course/ookawachiyama_course/)と佐賀県公式観光サイトの[鍋島藩窯橋](https://www.asobo-saga.jp/spots/detail/81d92e52-23a9-47d4-8d32-10ab0b6bd00e)、[秘窯の里 大川内山](https://www.asobo-saga.jp/spots/detail/6f1d92bf-01fe-44ed-aaf9-59a1c55b40d7)を参考にしました。建物の外観、祭りの演出はゲーム用に再構成しています。物語・登場人物は架空です。現地の案内地図には使えません。
 
 Three.js を使用（public/THREE-LICENSE.txt）。山並み・木・建物・素材のテクスチャは画像生成で制作。立体物はコードで生成し、効果音は Web Audio で合成しています。外部のゲーム素材は使用していません。
+
+## 遊べる範囲と運搬ミッション
+
+窯元通りから鍋島藩窯橋を越え、北の田園まで移動できます。黄色い線は徒歩の案内と運搬ルートの目安です。道の幅や交通規則を考慮した実地用の経路案内ではありません。M で地図を開き、集落と広域表示を切り替えられます。自販機で麦茶を買うと1分間走力が上がります。
+
+軽トラの運転中に R か「訳ありの荷物」で任意の運搬ミッションを開始できます。橋の北の集荷場で荷物を積み、85秒以内に順番に目印を通過して田んぼ脇まで運びます。降車、時間切れ、駐在さんに捕まると中断します。やり直しは何度でも可能です。
+
+## 地図と景観の出典
+
+- 道路、建物、農地、水系は © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（ODbL 1.0）。[加工データと再生成方法](data/README.md)を同梱しています。
+- ゲームの起伏は国土地理院の[標高タイル](https://maps.gsi.go.jp/development/demtile.html)を加工して制作しました。背景は[伊万里市景観計画](https://www.city.imari.saga.jp/secure/32711/01_%E4%BC%8A%E4%B8%87%E9%87%8C%E5%B8%82%E6%99%AF%E8%A6%B3%E8%A8%88%E7%94%BB%E4%BF%AE%E6%AD%A30908.pdf#page=31)の写真を参考にした創作です。写真そのものは収録していません。
+- 約 1.4 km × 2 km の範囲で、家屋は輪郭から単純化し、路肩、作物、岩壁、電柱、店先、遊びのための施設や人物は創作・推定を含みます。
+
+## 動作確認
+
+npm test がローカルにテスト用サーバーを立ち上げ、Chromium で操作・会話・経路・運転・手配と逃走・セーブ・スマホレイアウトを確認します。必要に応じて環境変数 CHROMIUM に Chromium の実行ファイルを指定してください。SHOTS に既存のフォルダーを指定すると画像を書き出せます。URL を指定した場合は配布用ビルドの読み込み・地図・表示テストのみを実行します。
+
+![大川内の田園](screenshots/fields.jpg)
+
+![風鈴まつりの夕暮れ](screenshots/festival.jpg)
