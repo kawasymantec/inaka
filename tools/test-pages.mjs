@@ -1,0 +1,63 @@
+// Serve exactly the static build under a project subdirectory. A fallback
+// to index.html would hide missing files and assets written as root URLs.
+import { createServer } from 'node:http'
+import { extname, relative, join, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { readFile, readdir } from 'node:fs/promises'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+const root = new URL('../docs/', import.meta.url)
+const mime = {
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.html': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.txt': 'text/plain',
+}
+const prefix = '/inaka/'
+const files = new Map()
+for (const name of await readdir(root, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (!name.isFile()) continue
+  const path = join(name.parentPath, name.name)
+  const url = relative(fileURLToPath(root), path).split(sep).join('/')
+  files.set(prefix + url, {
+    data: await readFile(path),
+    type: mime[extname(path)] || 'application/octet-stream',
+  })
+}
+assert.ok(files.has(prefix + '.nojekyll'))
+assert.ok(files.has(prefix + 'index.html'))
+assert.ok(files.has(prefix + 'compare/index.html'))
+files.set(prefix, files.get(prefix + 'index.html'))
+const missing = []
+const server = createServer((req, res) => {
+  const path = req.url.split('?')[0]
+  const resource = files.get(path)
+  if (!resource) {
+    missing.push(path)
+    res.writeHead(404)
+    return res.end()
+  }
+  res.writeHead(200, {
+    'Content-Type': resource.type,
+    'Content-Length': resource.data.length,
+  })
+  res.end(resource.data)
+})
+try {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  process.env.URL = 'http://127.0.0.1:' + server.address().port + prefix
+  console.log('Checking static build', process.env.URL, files.size - 1, 'files')
+  await import('../test.mjs')
+  assert.deepEqual(missing, [])
+} finally {
+  server.close()
+}

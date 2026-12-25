@@ -5,7 +5,14 @@
   "scripts": {
     "test": "node test.mjs",
     "build": "vite build --base=./ --outDir docs",
-    "dev": "vite"
+    "dev": "vite",
+    "test:pages": "node tools/test-pages.mjs",
+    "test:walk": "node tools/walk-all.mjs",
+    "test:roads": "python3 -B tools/test_roads.py",
+    "test:routes": "node routing.test.mjs",
+    "test:rice": "node irrigation.test.mjs",
+    "test:distance": "node walk.mjs distance",
+    "test:render": "node walk.mjs probes"
   },
   "type": "module",
   "dependencies": {

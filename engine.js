@@ -1,23 +1,20 @@
+import { maxRatio } from './quality.js'
+import { createRidge, summerSky } from './vista.js'
 import { ground } from './terrain.js'
 export { ground }
 import * as T from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 export { T }
 export const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(57, 1, 0.05, 470),
+  camera = new T.PerspectiveCamera(53.5, 1, 0.05, 470),
   renderer = new T.WebGLRenderer({
     antialias: true,
     powerPreference: 'high-performance',
   })
+// Layer 1 is reserved for close-up details absent from the environment capture.
+camera.layers.enable(1)
 document.body.prepend(renderer.domElement)
 export function resize() {
-  renderer.setPixelRatio(
-    Math.min(
-      devicePixelRatio,
-      1.6,
-      Math.sqrt(2900000 / (innerWidth * innerHeight)),
-    ),
-  )
+  renderer.setPixelRatio(maxRatio())
   renderer.setSize(innerWidth, innerHeight)
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
@@ -26,6 +23,14 @@ resize()
 addEventListener('resize', resize)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
+// Fade the last few metres of the moving sunlight map. Low morning light
+// otherwise draws a straight moving edge across the cobbles and rooftops.
+T.ShaderChunk.shadowmap_pars_fragment =
+  T.ShaderChunk.shadowmap_pars_fragment.replace(
+    'return mix( 1.0, shadow, shadowIntensity );',
+    `vec2 margin=min(shadowCoord.xy,1.0-shadowCoord.xy);
+   return mix(1.0,shadow,shadowIntensity*smoothstep(.003,.148,min(margin.x,margin.y)));`,
+  )
 export const sun = new T.DirectionalLight(0xffedd1, 2.25),
   ambient = new T.HemisphereLight(0xe2f3ff, 0xffdbbc, 1.76)
 scene.add(sun, sun.target, ambient)
@@ -41,22 +46,7 @@ Object.assign(sun.shadow.camera, {
 })
 sun.shadow.normalBias = 0.032
 sun.shadow.bias = -0.00032
-scene.fog = new T.FogExp2(0xa5bfd0, 0.004)
-const skyMat = new T.ShaderMaterial({
-  side: T.BackSide,
-  depthWrite: false,
-  uniforms: {
-    sky: { value: new T.Color(0x258bee) },
-    haze: { value: scene.fog.color },
-  },
-  vertexShader:
-    'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `varying vec3 v; uniform vec3 sky,haze; void main(){gl_FragColor=vec4(mix(haze,sky,smoothstep(-.08,.55,normalize(v).y)),1.);
-#include <colorspace_fragment>
-}`,
-})
-export const sky = new T.Mesh(new T.SphereGeometry(400, 32, 24), skyMat)
-scene.add(sky)
+scene.fog = new T.FogExp2(0x94b2c8, 0.00213)
 export const pi = Math.PI
 let seed = 63245
 export const rand = () =>
@@ -115,31 +105,67 @@ export function line(p, c, a, b, r, n = 7) {
   return o
 }
 const mergedMat = new T.MeshLambertMaterial({ vertexColors: true })
+// Bake a group in one allocation. Keep the source indices and pack normals,
+// colour and UVs. On a tiled street the same corners used to be copied for
+// every face of every small box and cylinder before the buffers were joined.
 export function bake(g, shadow = true) {
   g.updateWorldMatrix(true, true)
-  let inv = g.matrixWorld.clone().invert(),
-    data = [],
-    remove = []
+  const inv = g.matrixWorld.clone().invert(),
+    items = []
+  let size = 0,
+    count = 0
   g.traverse((o) => {
+    const m = o.material
     if (
       !o.isMesh ||
-      o.material.map ||
-      o.material.transparent ||
-      o.material.vertexColors ||
-      o.material.emissive?.getHex()
+      m.map ||
+      m.userData.reflects ||
+      !m.isMeshLambertMaterial ||
+      m.transparent ||
+      m.vertexColors ||
+      m.emissive?.getHex()
     )
       return
-    let a = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()
-    a.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld))
-    let col = new Float32Array(a.attributes.position.count * 3)
-    for (let i = 0; i < col.length; i += 3) o.material.color.toArray(col, i)
-    a.setAttribute('color', new T.BufferAttribute(col, 3))
-    data.push(a)
-    remove.push(o)
+    size += o.geometry.attributes.position.count
+    count += o.geometry.index?.count ?? o.geometry.attributes.position.count
+    items.push(o)
   })
-  if (!data.length) return
-  remove.forEach((o) => o.removeFromParent())
-  let obj = mesh(g, mergeGeometries(data), mergedMat, 0, 0, 0)
+  if (!items.length) return
+  const indices = size > 65534 ? new Uint32Array(count) : new Uint16Array(count)
+  const geo = new T.BufferGeometry()
+  const pos = new T.BufferAttribute(new Float32Array(size * 3), 3)
+  const norm = new T.BufferAttribute(new Int16Array(size * 3), 3, true)
+  const col = new T.BufferAttribute(new Uint16Array(size * 3), 3, true)
+  const uv = new T.BufferAttribute(new Uint16Array(size * 2), 2, true)
+  const local = new T.Matrix4(),
+    normalMatrix = new T.Matrix3(),
+    v = new T.Vector3()
+  let i = 0,
+    k = 0
+  for (const part of items) {
+    const { attributes: attr, index } = part.geometry
+    const color = part.material.color
+    local.multiplyMatrices(inv, part.matrixWorld)
+    normalMatrix.getNormalMatrix(local)
+    if (index)
+      for (let j = 0; j < index.count; j++) indices[k++] = i + index.getX(j)
+    for (let j = 0; j < attr.position.count; j++, i++) {
+      if (!index) indices[k++] = i
+      v.fromBufferAttribute(attr.position, j).applyMatrix4(local)
+      pos.setXYZ(i, v.x, v.y, v.z)
+      v.fromBufferAttribute(attr.normal, j).applyNormalMatrix(normalMatrix)
+      norm.setXYZ(i, v.x, v.y, v.z)
+      col.setXYZ(i, color.r, color.g, color.b)
+      if (attr.uv) uv.setXY(i, attr.uv.getX(j), attr.uv.getY(j))
+    }
+    part.removeFromParent()
+  }
+  geo.setAttribute('position', pos)
+  geo.setAttribute('normal', norm)
+  geo.setAttribute('color', col)
+  geo.setAttribute('uv', uv)
+  geo.setIndex(new T.BufferAttribute(indices, 1))
+  const obj = mesh(g, geo, mergedMat, 0, 0, 0)
   obj.castShadow = shadow
   return obj
 }
@@ -153,6 +179,7 @@ export function texture(w, h, paint) {
   t.anisotropy = 4
   return t
 }
+const signs = new Map()
 export function sign(
   p,
   str,
@@ -165,31 +192,38 @@ export function sign(
   fg = '#fff5db',
   vertical = true,
 ) {
-  let t = texture(vertical ? 128 : 512, vertical ? 512 : 128, (a, W, H) => {
-    a.fillStyle = bg
-    a.fillRect(0, 0, W, H)
-    a.strokeStyle = fg
-    a.lineWidth = 3
-    a.strokeRect(6, 6, W - 12, H - 12)
-    a.fillStyle = fg
-    a.textAlign = 'center'
-    a.textBaseline = 'middle'
-    a.font =
-      'bold ' + Math.min(88, 430 / str.length) + 'px "Noto Serif CJK JP",serif'
-    if (vertical)
-      [...str].forEach((ch, i) =>
-        a.fillText(ch, W / 2, 40 + ((i + 0.5) * 432) / str.length),
+  const key = [str, bg, fg, vertical].join('|')
+  if (!signs.has(key)) {
+    let t = texture(vertical ? 128 : 512, vertical ? 512 : 128, (a, W, H) => {
+      a.fillStyle = bg
+      a.fillRect(0, 0, W, H)
+      a.strokeStyle = fg
+      a.lineWidth = 3
+      a.strokeRect(6, 6, W - 12, H - 12)
+      a.fillStyle = fg
+      a.textAlign = 'center'
+      a.textBaseline = 'middle'
+      a.font =
+        'bold ' +
+        Math.min(88, 430 / str.length) +
+        'px "Noto Serif CJK JP",serif'
+      if (vertical)
+        [...str].forEach((ch, i) =>
+          a.fillText(ch, W / 2, 40 + ((i + 0.5) * 432) / str.length),
+        )
+      else a.fillText(str, W / 2, H / 2)
+    })
+    const mat = new T.MeshLambertMaterial({ map: t, side: T.DoubleSide })
+    // Print a second, forward-reading face on cloth flags and hanging signs.
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        'diffuseColor *= texture2D(map,vec2(gl_FrontFacing?vMapUv.x:1.-vMapUv.x,vMapUv.y));',
       )
-    else a.fillText(str, W / 2, H / 2)
-  })
-  return mesh(
-    p,
-    new T.PlaneGeometry(w, h),
-    new T.MeshLambertMaterial({ map: t, side: T.DoubleSide }),
-    x,
-    y,
-    z,
-  )
+    }
+    signs.set(key, mat)
+  }
+  return mesh(p, shadowPlane, signs.get(key), x, y, z, w, h, 1)
 }
 const shadowTex = texture(64, 64, (a) => {
   let grad = a.createRadialGradient(32, 32, 0, 32, 32, 32)
@@ -210,31 +244,94 @@ export function shadow(p, w, d, x = 0, z = 0) {
   o.rotation.x = -pi / 2
   return o
 }
-const loader = new T.TextureLoader()
+// One decoded image / GPU source per asset. Sampler transforms (e.g. the
+// brick spacing of a chimney and a garden wall) stay independent.
+export const loading = { ready: false }
+T.DefaultLoadingManager.onStart = () => {
+  loading.ready = false
+}
+const fill = document.getElementById('loadingTrack')
+const progress = document.getElementById('loadingLabel')
+// Let the browser paint and handle input between construction batches.
+// Texture decoding can finish independently of the work on the streets.
+let imageProgress = 0,
+  landProgress = 0,
+  lastProgress = 0
+function meter() {
+  const amount = Math.max(
+    lastProgress,
+    8 + 67 * landProgress + 20 * imageProgress,
+  )
+  lastProgress = amount
+  if (fill) fill.style.width = amount + '%'
+  if (loading.ready && landProgress === 1 && progress)
+    progress.textContent = '窯元通りを描画中…'
+}
+export function checkpoint(fraction, label) {
+  landProgress = fraction
+  if (progress && label) progress.textContent = label + '…'
+  meter()
+  if (document.hidden) return
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield()
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+T.DefaultLoadingManager.onProgress = (url, n, total) => {
+  imageProgress = n / total
+  meter()
+}
+T.DefaultLoadingManager.onLoad = () => {
+  loading.ready = true
+  meter()
+}
+const loader = new T.TextureLoader(),
+  images = new Map()
+
 export function photo(name, u = 1, v = 1, color = 0xffffff) {
-  let map = loader.load('./' + name + '.webp')
-  map.colorSpace = T.SRGBColorSpace
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  map.repeat.set(u, v)
-  map.anisotropy = 8
+  let imagesForName = images.get(name)
+  if (!imagesForName) {
+    imagesForName = new Map()
+    images.set(name, imagesForName)
+    const src = loader.load('./' + name + '.webp', () => {
+      for (const other of imagesForName.values()) other.needsUpdate = true
+    })
+    src.colorSpace = T.SRGBColorSpace
+    src.wrapS = src.wrapT = T.RepeatWrapping
+    src.anisotropy = 8
+    imagesForName.set('1/1', src)
+  }
+  const k = u + '/' + v
+  if (!imagesForName.has(k)) {
+    const clone = imagesForName.get('1/1').clone()
+    clone.repeat.set(u, v)
+    imagesForName.set(k, clone)
+  }
+  const map = imagesForName.get(k)
   return new T.MeshLambertMaterial({ map, color })
 }
+export const peak = photo('peak').map
 const back = photo('yama', 2, 1).map
 back.wrapS = T.MirroredRepeatWrapping
-export const panorama = new T.Mesh(
-  new T.CylinderGeometry(282, 282, 278, 112, 1, true),
-  new T.MeshBasicMaterial({ map: back, side: T.BackSide, fog: false }),
-)
-panorama.rotation.y = 1.33
-scene.add(panorama)
-// Blend the extreme upper edge of the valley into the sky when looking up.
-panorama.material.transparent = true
-panorama.material.depthWrite = false
-panorama.renderOrder = -5
-panorama.material.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    `#include <map_fragment>
- diffuseColor.a *= 1.0-smoothstep(0.92,1.0,vMapUv.y);`,
-  )
+export const panorama = summerSky(back)
+scene.add(panorama, createRidge(peak, panorama))
+
+// Match texel density on a one metre utility box and a twenty metre facade.
+// The local scale is stored in instanceMatrix after static props are batched.
+export function cladding(name, width, height, color = 0xffffff) {
+  const mat = photo(name, 1 / width, 1 / height, color)
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `
+   #include <uv_vertex>
+   #ifdef USE_INSTANCING
+     mat3 frame=mat3(instanceMatrix);
+   #else
+     mat3 frame=mat3(modelMatrix);
+   #endif
+   vec3 stretch=vec3(length(frame[0]),length(frame[1]),length(frame[2]));
+   vMapUv*=vec2(abs(normal.x)>.5?stretch.z:stretch.x,
+                abs(normal.y)>.5?stretch.z:stretch.y);`,
+    )
+  }
+  return mat
 }

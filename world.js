@@ -1,7 +1,16 @@
+import { cargoProp } from './streetCargo.js'
+import {
+  frontage,
+  slopeDetails,
+  slopeEnd,
+  approachWalls,
+} from './kilnStreet.js'
 // World-space coordinates are metres east and south from the OSM extract origin.
 import {
   T,
   scene,
+  camera,
+  panorama,
   pi,
   rand,
   pick,
@@ -16,204 +25,49 @@ import {
   shadow,
   bake,
   photo,
+  cladding,
   ground,
   texture,
+  checkpoint,
 } from './engine.js'
-export const blocks = [],
-  bells = [],
+export const bells = [],
   lights = [],
   smoke = [],
-  houses = [],
   breakables = []
 const dark = 0x3a281e,
-  gray = 0x6b6964,
   blue = 0x163568,
   white = 0xfffae7
 import { osm, nearest, mainRoad } from './terrain.js'
-import layout from './data/layout.json'
+import rawLayout from './data/layout.json'
 export const roads = osm.roads,
   cross = []
-const cells = new Map()
-const cell = (x, z) => Math.floor(x / 16) * 1000 + Math.floor(z / 16)
-function block(x, z, w, d, house = false, r = 0, water = false) {
-  const b = {
-    x,
-    z,
-    w: w / 2,
-    d: d / 2,
-    s: Math.sin(r),
-    c: Math.cos(r),
-    house,
-    water,
-  }
-  blocks.push(b)
-  if (house) houses.push(b)
-  const R = Math.hypot(w, d) / 2 + 2
-  for (let i = Math.floor((x - R) / 16); i <= Math.floor((x + R) / 16); i++)
-    for (let j = Math.floor((z - R) / 16); j <= Math.floor((z + R) / 16); j++) {
-      let k = i * 1000 + j
-      if (!cells.has(k)) cells.set(k, [])
-      cells.get(k).push(b)
-    }
-}
-const bridges = roads.filter((r) => r[6])
-export function collides(x, z, r = 0.3, cam = false) {
-  if (!cam && (x < -790 || x > 590 || z < -1390 || z > 590)) return true
-  const list = cells.get(cell(x, z))
-  if (!list) return false
-  for (let b of list) {
-    if (cam && !b.house) continue
-    let dx = x - b.x,
-      dz = z - b.z
-    if (
-      Math.abs(dx * b.c - dz * b.s) >= b.w + r ||
-      Math.abs(dx * b.s + dz * b.c) >= b.d + r
-    )
-      continue
-    if (
-      b.water &&
-      bridges.some((a) => nearest(x, z, a[1]) < Math.max(1.6, a[3] * 0.5) + 0.3)
-    )
-      continue
-    return true
-  }
-  return false
-}
-const land = new T.MeshLambertMaterial()
-const pattern = new T.TextureLoader().load('./surface.png')
-pattern.anisotropy = 4
-const maps = ['m0', 'land0', 'land1', 'land2', 'land3'].map((n) => photo(n).map)
-land.onBeforeCompile = (shader) => {
-  shader.uniforms.surf = { value: pattern }
-  maps.forEach((m, i) => (shader.uniforms['layer' + i] = { value: m }))
-  shader.vertexShader =
-    'varying vec2 xz;\n' +
-    shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nxz = position.xz;',
-    )
-  shader.fragmentShader =
-    'varying vec2 xz; uniform sampler2D surf,layer0,layer1,layer2,layer3,layer4;\n' +
-    shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
- vec3 types=texture2D(surf,vec2((xz.x+800.)/1400.,(600.-xz.y)/2000.)).rgb;
- if(xz.x>33.&&xz.x<71.&&xz.y> -20.&&xz.y<3.)types=vec3(1.,0.,0.);
- vec3 grass=texture2D(layer4,xz/5.).rgb;
- vec3 rice=texture2D(layer3,xz/4.).rgb;
- vec3 kerb=texture2D(layer2,xz/3.4).rgb*.86;
- vec3 asphalt=texture2D(layer1,xz/6.0).rgb;
- vec3 stone=texture2D(layer0,xz/6.0).rgb*.79;
- vec3 ground=mix(grass,rice*vec3(.98,1.22,.74)*types.b,smoothstep(.08,.61,types.b));
- float street=types.r+types.g;
- vec3 paving=mix(asphalt,stone,types.r/max(street,.0001));
- ground=mix(ground,mix(kerb,paving,smoothstep(.59,.9,street)),smoothstep(.09,.48,street));
- diffuseColor.rgb*=ground;
- `,
-    )
-}
-for (let x = -800; x < 600; x += 100)
-  for (let z = -1400; z < 600; z += 100) {
-    let geo = new T.PlaneGeometry(100, 100, 25, 25)
-    geo.rotateX(-pi / 2)
-    geo.translate(x + 50, 0, z + 50)
-    let a = geo.attributes.position
-    for (let i = 0; i < a.count; i++) a.setY(i, ground(a.getX(i), a.getZ(i)))
-    geo.computeVertexNormals()
-    let tile = mesh(scene, geo, land, 0, 0, 0)
-    tile.castShadow = false
-    tile.userData.tile = [x + 50, z + 50, 255]
-  }
-// The water follows its mapped centreline. Main streams have solid banks except at bridges.
-const waterMat = new T.MeshPhongMaterial({
-  color: 0x34696b,
-  specular: 0x719991,
-  side: T.DoubleSide,
-  polygonOffset: true,
-  polygonOffsetFactor: -2,
-  polygonOffsetUnits: -2,
-})
-for (let [, path, w] of osm.water) {
-  if (w < 2) continue
-  let pos = [],
-    idx = []
-  for (let j = 1; j < path.length; j++) {
-    let [x, z] = path[j - 1],
-      [X, Z] = path[j],
-      l = Math.hypot(X - x, Z - z),
-      n = Math.ceil(l / 2),
-      r = Math.atan2(X - x, Z - z)
-    if (!n) continue
-    if (l < 200) block((x + X) / 2, (z + Z) / 2, w - 0.7, l, false, r, true)
-    for (let i = 0; i <= n; i++) {
-      let cx = x + ((X - x) * i) / n,
-        cz = z + ((Z - z) * i) / n,
-        k = pos.length / 3
-      let bridged = bridges.some((b) => nearest(cx, cz, b[1]) < b[3] * 0.5 + 1)
-      for (let s of [-0.5, 0, 0.5]) {
-        let u = cx + Math.cos(r) * w * s,
-          v = cz - Math.sin(r) * w * s
-        pos.push(u, ground(u, v) + (bridged ? -0.13 : 0.064), v)
-      }
-      if (i)
-        for (let a of [k, k + 1]) idx.push(a - 3, a, a - 2, a, a + 1, a - 2)
-    }
-  }
-  let g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  mesh(scene, g, waterMat, 0, 0, 0).castShadow = false
-}
-function vase(p, x, y, z, s) {
-  let g = group(p, x, y, z)
-  g.scale.setScalar(s)
-  cyl(g, white, 0, 0.34, 0, 0.32, 0.48, 0.19)
-  ball(g, white, 0, 0.54, 0, 0.34, 0.27, 0.34, true)
-  cyl(g, white, 0, 0.79, 0, 0.18, 0.19, 0.135)
-  cyl(g, blue, 0, 0.9, 0, 0.2, 0.04)
-  for (let i of [0.18, 0.22, 0.65, 0.7])
-    cyl(
-      g,
-      blue,
-      0,
-      i,
-      0,
-      i > 0.5 ? 0.317 - (i - 0.65) * 0.44 : 0.225 + (i - 0.18) * 0.26,
-      0.023,
-    )
-  for (let i = 0; i < 10; i++) {
-    let a = (i * pi) / 5
-    ball(
-      g,
-      blue,
-      0.313 * Math.cos(a),
-      0.5,
-      0.313 * Math.sin(a),
-      0.047,
-      0.091,
-      0.047,
-    )
-  }
-}
-for (let s of [-1, 1]) {
-  let x = 78 + s * 4,
-    g = place(x, 22.7, 0.059)
-  g.rotation.x = -0.035
-  block(x, 22.7, 0.32, 11, false, 0.059)
-  box(g, white, 0, 0.4, 0, 0.22, 0.8, 11)
-  box(g, blue, 0, 0.83, 0, 0.31, 0.09, 11)
-  for (let i = -5; i <= 5; i++) {
-    box(g, blue, 0, 0.44, i, 0.24, 0.42, 0.42).rotation.x = pi / 4
-    ball(g, white, 0, 0.44, i, 0.14, 0.14, 0.14)
-    if (i % 5 === 0) {
-      box(g, gray, 0, 0.5, i, 0.6, 1, 0.6)
-      box(g, white, 0, 1, i, 0.64, 0.1, 0.64)
-      vase(g, 0, 1, i, 0.88)
-    }
-  }
-  bake(g)
-}
+import {
+  buildingType,
+  roofscape,
+  storehouseSide,
+  chimney,
+  wallBetween,
+  kilnGarden,
+} from './architecture.js'
+import { gallery } from './gallery.js'
+import { glaze } from './reflections.js'
+import { block, collides, roadMargin, overhang } from './collision.js'
+export { collides, blocks, houses } from './collision.js'
+import { landscape, waterLayer } from './landscape.js'
+export { waterLayer }
+import { bellRow } from './furin.js'
+import { stall, vending } from './market.js'
+import { bridges } from './bridges.js'
+import {
+  fitDwellings,
+  gradeDwellings,
+  isPottery,
+  treeSite,
+} from './residentialLots.js'
+const layout = fitDwellings(rawLayout)
+await checkpoint(0.08, '山と川の地形を読み込み中')
+let residentialMask = gradeDwellings(layout)
+bridges()
 const treeM = ['maple', 'sugi'].map((k, i) => {
   let mat = photo(k, 1, 1, i ? 0xcddaca : 0xd4d5bb)
   mat.side = T.DoubleSide
@@ -222,62 +76,66 @@ const treeM = ['maple', 'sugi'].map((k, i) => {
 })
 let plane = new T.PlaneGeometry()
 const groves = new Map()
-for (let [x, z, h] of layout.trees) {
+for (const tree of layout.trees) {
+  const [x, z, h] = treeSite(tree)
+  if (isParkTree(x, z)) {
+    // Preserve the two orientation draws, and hence the rest of the town.
+    rand()
+    rand()
+    continue
+  }
+  if (roadMargin(x, z) < -0.8)
+    block(
+      x,
+      z,
+      Math.min(0.55, h * 0.031),
+      Math.min(0.55, h * 0.031),
+      false,
+      0,
+      1.9,
+    )
   let key = Math.floor(x / 92) * 10000 + Math.floor(z / 92)
   if (!groves.has(key)) groves.set(key, [])
   groves.get(key).push([x, z, h])
 }
-for (let trees of groves.values()) {
-  for (let type of [0, 1]) {
-    let subset = trees.filter((_, i) => Number(i % 4 !== 0) === type)
-    if (!subset.length) continue
-    let grove = new T.InstancedMesh(plane, treeM[type], subset.length * 2),
-      o = new T.Object3D()
-    subset.forEach(([x, z, h], i) => {
-      o.position.set(x, ground(x, z) + h * 0.408, z)
-      o.scale.set(h * (type ? 0.85 : 1.16), h, 1)
-      for (let k = 0; k < 2; k++) {
-        o.rotation.y = rand() * 0.4 + (k * pi) / 2
-        o.updateMatrix()
-        grove.setMatrixAt(i * 2 + k, o.matrix)
-      }
-    })
-    grove.userData.tile = [trees[0][0], trees[0][1], 275]
-    scene.add(grove)
-  }
+import { woodland } from './forest.js'
+for (const trees of groves.values()) woodland(trees)
+const wood = cladding('m2', 1.26, 2.46)
+function lampPaper(light) {
+  const map = texture(128, 192, (a, w, h) => {
+    a.fillStyle = light ? '#ffedd0' : '#f15429'
+    a.fillRect(0, 0, w, h)
+    for (let i = 0; i < h; i += 9) {
+      a.fillStyle = light ? '#b77f5694' : '#74291995'
+      a.fillRect(0, i, w, 1.82)
+      a.fillStyle = '#ffffff45'
+      a.fillRect(0, i + 1.82, w, 1)
+    }
+    a.fillStyle = '#532c1d'
+    a.fillRect(0, 0, w, 23)
+    a.fillRect(0, h - 23, w, 23)
+  })
+  const m = new T.MeshLambertMaterial({
+    map,
+    emissiveMap: map,
+    emissive: light ? 0xffcf95 : 0xffce92,
+  })
+  lights.push(m)
+  return m
 }
-const roof = photo('m1', 3, 1),
-  wood = photo('m2', 2, 1),
-  brick = photo('m3', 1, 6)
-const shops = [0, 1, 2, 3].map((i) => photo('shop' + i))
-const lamp = new T.MeshLambertMaterial({
-  color: 0xab351e,
-  emissive: 0xff5f19,
-  emissiveIntensity: 0.21,
-})
-lights.push(lamp)
+const lamp = lampPaper(false),
+  ivory = lampPaper(true)
 export function chimes(p, n, w, y, z) {
   let beam = group(p, 0, y, z)
   box(beam, dark, 0, 0, 0, w, 0.075, 0.075)
-  let start = group(beam)
+  let start = group(beam),
+    positions = []
   for (let i = 0; i < n; i++) {
     let x = ((i - (n - 1) / 2) * w) / n,
       b = -0.22 - rand() * 0.18
-    line(start, dark, [x, 0, 0], [x, b - 0.45, 0], 0.007)
-    ball(start, white, x, b, 0, 0.109, 0.12, 0.109)
-    cyl(start, blue, x, b - 0.065, 0, 0.102, 0.026, 0.115)
-    box(
-      start,
-      pick([0xf35832, 0xffedd1, 0x3d9db2, 0xf8ae38, 0x315496]),
-      x,
-      b - 0.56,
-      0,
-      0.105,
-      0.35,
-      0.014,
-    ).rotation.y = rand() - 0.5
+    positions.push([x, b, Math.floor(rand() * 8), rand()])
   }
-  bake(start)
+  bellRow(start, positions)
   bells.push(start)
 }
 let count = 0
@@ -293,132 +151,65 @@ function garden(p, x, z, w, i) {
     let o = mesh(p, plane, shrub[i], x, h * 0.44, z, w, h, 1)
     o.rotation.y = (j - 0.5) * 1.48
   }
-  shadow(p, w * 1.45, w)
+  shadow(p, w * 1.45, w, x, z)
 }
-const walls = [0, 1, 2, 3].map((i) => photo('home' + i))
-const siding = photo('m2', 2, 1, 0xbeb6ac)
+const walls = [0, 1, 2, 3].map((i) => glaze(photo('home' + i), 'side', i))
+const baseStone = cladding('m0', 1.75, 1.86, 0x868379)
+function registerEaves(g, w, d, h, shop, dist) {
+  const { x, y, z } = g.position,
+    r = g.rotation.y
+  overhang(x, z, w + 1.65, d + 1.65, r, y + h - 0.37, y + h + 2.99)
+  if (shop || dist < 24) {
+    const offset = d * 0.5 + (shop ? 0.71 : 0.477)
+    overhang(
+      x + Math.sin(r) * offset,
+      z + Math.cos(r) * offset,
+      w + 0.67,
+      shop ? 1.75 : 1.33,
+      r,
+      y + (shop ? 2.66 : 2.398),
+      y + (shop ? 3.39 : 2.98),
+    )
+  }
+}
 function house([id, x, z, r, w, d, dist]) {
   let g = place(x, z, r),
     f = d / 2,
     h = pick([3.55, 4.7, 5.6, 5.95]),
     idx = count++ % 4
-  block(x, z, w, d, true, r)
   let sx = x + Math.sin(r) * f,
     sz = z + Math.cos(r) * f
   let floor = ground(sx, sz)
   g.position.y = floor - 0.05
-  let shop = z > 28 && z < 385 && nearest(sx, sz, mainRoad) < 10.7 && w > 6
+  const shop = isPottery(id, sx, sz, w, z)
   let small = w < 6 || d < 5
+  const type = buildingType(id, shop, dist)
   if (small) h = 3.22
-  box(g, wood, 0, h / 2 - 0.56, 0, w, h + 1.1, d)
-  box(g, gray, 0, -1.6, 0, w + 0.16, 3.61, d + 0.19)
-  for (let s of [-1, 1]) {
-    let pitch = Math.atan2(1.53, f + 0.54),
-      roofSide = group(g, 0, h + 0.67, (s * (f + 0.54)) / 2)
-    roofSide.rotation.x = s * pitch
-    box(
-      roofSide,
-      roof,
-      0,
-      0,
-      0,
-      w + 0.78,
-      0.165,
-      Math.hypot(f + 0.54, 1.53) + 0.1,
-    )
-    box(g, 0x49464a, 0, h - 0.097, s * (f + 0.5), w + 0.95, 0.136, 0.16)
-  }
-  box(g, 0x48484a, 0, h + 1.48, 0, w + 0.97, 0.24, 0.27)
-  // Close the gable with timber panels.
-  for (let i = 0; i < 5; i++)
-    box(
-      g,
-      siding,
-      0,
-      h + 0.13 + i * 0.28,
-      0,
-      w,
-      0.293,
-      Math.max(0.16, d * (1 - i * 0.21)),
-    )
+  if (type === 'storehouse') h = small ? 3.38 : 5.32
+  if (type === 'gallery') h = 5.48
+  if (id === 1219538113) h = 4.91
+  if (frontage(id)) h = frontage(id).h
   if (!shop) {
-    let tint = pick([0xc8bda4, 0xa3937a, 0xdfd8c2, 0x928371])
-    box(g, tint, 0, h * 0.5, 0, w + 0.018, h - 0.39, d + 0.04)
-    for (let s of [-1, 1]) {
-      for (let i = 0; i < (h > 4 ? 2 : 1); i++) {
-        box(
-          g,
-          0x353b3c,
-          s * w * 0.237,
-          1.46 + i * 2.38,
-          f + 0.047,
-          w * 0.34,
-          1.52,
-          0.07,
-        )
-        box(
-          g,
-          0x594f44,
-          s * w * 0.237,
-          1.46 + i * 2.38,
-          f + 0.1,
-          0.052,
-          1.6,
-          0.1,
-        )
-        box(
-          g,
-          dark,
-          s * w * 0.237,
-          0.68 + i * 2.38,
-          f + 0.1,
-          w * 0.36,
-          0.12,
-          0.22,
-        )
-      }
-    }
-    box(g, dark, 0, 1.23, f + 0.11, Math.min(w * 0.133, 1.15), 2.39, 0.16)
-    if (dist < 24)
-      box(g, roof, 0, 2.69, f + 0.37, w + 0.27, 0.12, 1.23).rotation.x = 0.17
+    block(x, z, w, d, true, r)
+    box(g, wood, 0, h / 2 - 0.56, 0, w, h + 1.1, d)
+  }
+  box(g, baseStone, 0, -4.94, 0, w + 0.16, 10.077, d + 0.19)
+  box(g, 0x908475, 0, 0.097, 0, w + 0.18, 0.107, d + 0.217)
+  roofscape(g, w, d, h, id, type, dist, z)
+  registerEaves(g, w, d, h, shop, dist)
+  contactLine(g, w, d, shop, dist)
+  if (!shop) {
+    rand() // preserve the sequence for gardens, awnings and flags
+    residence(g, { id, w, h, r, f, sx, sz, floor, type, dist })
   } else {
-    let n = Math.max(1, Math.round(w / 11))
-    for (let j = 0; j < n; j++)
-      mesh(
-        g,
-        plane,
-        shops[(idx + j) % 4],
-        w * ((j + 0.5) / n - 0.5),
-        1.64,
-        f + 0.027,
-        w / n,
-        2.83,
-        1,
-      )
-    box(g, gray, 0, -0.07, f, w, 0.59, 0.72)
-    for (let i of [-1, 1]) {
-      box(g, dark, i * (w / 2 - 0.09), 1.52, f + 0.08, 0.18, 3.1, 0.2)
-      if (h > 4) {
-        box(g, 0xe2dac2, 0, 4, f + 0.03, w, 2.1, 0.07)
-        box(g, 0x273036, i * w * 0.24, 4.09, f + 0.1, w * 0.35, 1.35, 0.09)
-        for (let j = -5; j <= 5; j++)
-          box(
-            g,
-            dark,
-            i * w * 0.24 + w * j * 0.034,
-            4.09,
-            f + 0.18,
-            0.056,
-            1.45,
-            0.08,
-          )
-      }
-    }
-    box(g, 0x3c3d43, 0, h + 1.68, 0, w + 1.3, 0.24, 0.26)
-    box(g, dark, 0, 2.96, f + 0.12, w, 0.2, 0.38)
-    box(g, roof, 0, 3.09, f + 0.57, w + 0.55, 0.16, 1.46).rotation.x = 0.21
-    if (count % 3 !== 0) {
-      let a = group(g, -w * 0.33, 2.26, f + 1.02, pi / 2)
+    gallery(g, { id, w, d, r, h, style: idx, type, frontX: sx, frontZ: sz })
+    if (
+      !frontage(id) &&
+      (type === 'timber' || type === 'gallery') &&
+      count % 3 !== 0
+    ) {
+      let a = group(g, -w * 0.33, 2.3, f + 1.02, pi / 2)
+      a.scale.setScalar(0.74)
       box(a, dark, 0, 0, 0, 0.68, 2.05, 0.098)
       for (let j of [-1, 1])
         sign(
@@ -433,39 +224,43 @@ function house([id, x, z, r, w, d, dist]) {
           '#31231b',
         )
     }
-    let l = group(g, w * 0.34, 2.42, f + 0.84)
-    cyl(l, dark, 0, 0, 0, 0.15, 0.86)
-    ball(l, lamp, 0, 0, 0, 0.295, 0.389, 0.295, true)
-    for (let j = -3; j <= 3; j++)
-      cyl(
-        l,
-        0x942f19,
-        0,
-        j * 0.085,
-        0,
-        0.29 * Math.sqrt(1 - (j * 0.22) ** 2),
-        0.009,
-      )
-    if (count % 2) {
-      box(g, 0x633820, 0, 0.56, f + 0.75, 2.4, 0.12, 0.62)
-      for (let j of [-1, 1]) box(g, dark, j, 0.28, f + 0.75, 0.13, 0.58, 0.48)
-      for (let j = -2; j <= 2; j++)
-        vase(g, j * 0.46, 0.62, f + 0.75, 0.37 + rand() * 0.32)
+    if (!frontage(id) && type === 'timber' && id % 3 === 0) {
+      let l = group(g, w * 0.34, 2.473, f + 0.84)
+      l.scale.setScalar(0.75)
+      cyl(l, dark, 0, 0, 0, 0.15, 0.86)
+      ball(l, lamp, 0, 0, 0, 0.295, 0.389, 0.295, true)
+      for (let j = -3; j <= 3; j++)
+        cyl(
+          l,
+          0x942f19,
+          0,
+          j * 0.085,
+          0,
+          0.29 * Math.sqrt(1 - (j * 0.22) ** 2),
+          0.009,
+        )
     }
-    garden(g, w / 2 - 1.1, f + 0.74, 1.9, count % 2)
-    if (count % 3 === 0 || id === 777419301 || id === 1219537968) {
-      let H = 10 + rand() * 5
-      box(g, brick, w * 0.3, H / 2, -1, 1.25, H, 1.25)
-      for (let k = 0; k < 4; k++)
-        box(g, 0x613c2b, w * 0.3, H - k * 2.4, -1, 1.35, 0.12, 1.35)
-      smoke.push(g.localToWorld(new T.Vector3(w * 0.3, H, -1)))
-    }
+    // Keep a clear path all the way from the street to the rear display.
+    if (count % 2) for (let j = 0; j < 5; j++) rand()
+    if (!slopeDetails(g, w, d, id, garden)) frontGarden(g, w, f, id, garden)
   }
   // A downspout, raised concrete footing, compressor grille and drain hose.
   // The OSM footprint sets the width, depth and orientation of each wall.
   for (let face of [-1, 1, 2]) {
     let side = face !== 2,
       length = side ? d : w
+    if (type === 'storehouse') {
+      storehouseSide(
+        g,
+        length,
+        h,
+        side ? face * (w / 2 + 0.057) : 0,
+        side ? 0 : -f - 0.064,
+        (face * pi) / 2,
+        !side && id === 1219538114,
+      )
+      continue
+    }
     let wall = group(
       g,
       side ? face * (w / 2 + 0.023) : 0,
@@ -473,6 +268,8 @@ function house([id, x, z, r, w, d, dist]) {
       side ? 0 : -f - 0.033,
       (face * pi) / 2,
     )
+    if (slopeEnd(wall, id, face, length, h)) continue
+    if (domesticSide(wall, length, h, id, type, face, shop, dist)) continue
     let n = Math.max(1, Math.round(length / 6.8))
     for (let i = 0; i < n; i++) {
       let style = shop ? ((i + idx) % 2) * 2 : (i + idx + face + 4) % 4
@@ -503,7 +300,21 @@ function house([id, x, z, r, w, d, dist]) {
   }
   if (shop || (dist < 21 && z > -300)) {
     for (let k of [-1, 1]) {
-      cyl(g, 0x655544, k * (w * 0.49), h * 0.472, f + 0.145, 0.062, h + 0.22)
+      const bottom = Math.min(0.1, levelAt(g, k * w * 0.49, f + 0.172)) - 0.126
+      const length = h - 0.232 - bottom
+      cyl(
+        g,
+        0x655544,
+        k * w * 0.49,
+        bottom + length * 0.5,
+        f + 0.173,
+        0.049,
+        length,
+        0.049,
+        8,
+      )
+      for (let y of [h - 0.626, 1.893, 0.51])
+        cyl(g, 0x82776f, k * w * 0.49, y, f + 0.173, 0.055, 0.062, 0.055, 8)
       line(
         g,
         0x625447,
@@ -512,7 +323,23 @@ function house([id, x, z, r, w, d, dist]) {
         0.061,
       )
     }
-    let a = group(g, -w * 0.41, 0.37, f + 0.34)
+  }
+  if (
+    shop ? !frontage(id) && id % 5 === 4 : dist < 21 && z > -300 && id % 3 !== 0
+  ) {
+    block(
+      x - Math.cos(r) * w * 0.41 + Math.sin(r) * (f + 0.34),
+      z + Math.sin(r) * w * 0.41 + Math.cos(r) * (f + 0.34),
+      0.95,
+      0.48,
+      false,
+      r,
+      0.75,
+    )
+    const y = levelAt(g, -w * 0.41, f + 0.34)
+    let a = group(g, -w * 0.41, y + 0.449, f + 0.34)
+    for (let k of [-1, 1])
+      box(a, 0x827970, k * 0.322, -0.466, 0, 0.134, 0.254, 0.444)
     box(a, 0xbeb9a7, 0, 0, 0, 0.95, 0.68, 0.44)
     cyl(a, 0x54585a, 0.094, 0, 0.232, 0.27, 0.039, 0.27, 18).rotation.x = pi / 2
     for (let j = -6; j <= 6; j++)
@@ -526,10 +353,63 @@ function house([id, x, z, r, w, d, dist]) {
     )
   }
   bake(g)
-  if (shop) chimes(g, 7, Math.min(w * 0.52, 6.8), 2.97, f + 1.13)
+  if (shop) {
+    const n = type === 'gallery' ? 13 : type === 'storehouse' ? 6 : 9
+    const side = w > 10.4 && (type === 'cedar' || type === 'gallery')
+    const row = side ? group(g, w * 0.281, 0, 0) : g
+    if (frontage(id)) {
+      const count =
+        { arches: 4, showroom: 5, cloth: 3, cedar: 4 }[frontage(id).front] || 0
+      if (count)
+        chimes(group(g, w * 0.26, 0, 0), count, count * 0.461, 2.888, f + 1.036)
+      for (let j = count; j < n; j++) {
+        rand()
+        rand()
+        rand()
+      }
+    } else
+      chimes(
+        row,
+        n,
+        Math.min(w * (side ? 0.393 : 0.74), n * 0.533),
+        side ? 2.874 : 2.945,
+        f + 1.21,
+      )
+  }
   g.userData.tile = [x, z, 160]
 }
-for (let item of layout.houses) house(item)
+import { residence, domesticSide, levelAt, frontGarden } from './houses.js'
+import { finishRoofscape, contactLine } from './architecture.js'
+await checkpoint(0.19, '窯元通りの建物を組み立て中')
+let batchStart = performance.now()
+for (const [i, item] of layout.houses.entries()) {
+  house(item)
+  if ((i & 7) === 7 && performance.now() - batchStart > 68) {
+    await checkpoint(0.19 + (0.29 * (i + 1)) / layout.houses.length)
+    batchStart = performance.now()
+  }
+}
+finishRoofscape()
+await checkpoint(0.49, '石畳と川辺を整備中')
+landscape(residentialMask)
+residentialMask = null
+// Anchors along the approach, kiln slope, and the corner of the gallery.
+// Only the Seizan kiln vicinity is tagged as such in the extract.
+chimney(88.11, 205.2, 2.84, 11.25, '青山窯')
+chimney(112.18, 95.64, -2.48, 12.14, '伊万里焼')
+smoke.push(chimney(95, 105, 2.59, 13.64, ''))
+chimney(89, 159, 2.77, 14.6, '')
+smoke.push(chimney(61, 284.7, 2.41, 12.83, ''))
+approachWalls()
+
+wallBetween(87.7, 206.21, 83.3, 204.96, 1.05, 'fired')
+
+wallBetween(99.85, 95.04, 102.35, 98.16, 1.02, 'fired')
+wallBetween(98.64, 93.53, 99.85, 95.04, 0.88, 'white')
+wallBetween(81.47, 65.96, 83.85, 71.12, 0.52, 'planter')
+wallBetween(90.79, 64.83, 93.54, 69.78, 0.453, 'planter')
+wallBetween(95.27, 72.4, 99.26, 78.39, 1.18, 'white')
+kilnGarden()
 // Fill the wooded ridge above the eastern kilns, keeping the residential lots clear.
 for (let k = 0; k < 240; k++) {
   const x = 141 + (k % 15) * 6.3 + Math.sin(k) * 3.8,
@@ -565,11 +445,28 @@ for (let [x, z, r] of [
     garden(g, i, 0, h, i === 0 ? 0 : 2)
   }
 }
+// The fabric, unlike its post, can give way to a pedestrian. Keep the
+// third-person camera on the near side, including in close conversations.
+function bannerCloth(g, y, w, h) {
+  const { x, y: level, z } = g.position,
+    r = g.rotation.y
+  overhang(
+    x + 0.41 * Math.cos(r),
+    z - 0.41 * Math.sin(r),
+    w,
+    0.05,
+    r,
+    level + y - h / 2,
+    level + y + h / 2,
+  )
+}
 for (let [x, z, r] of [
   [79.8, 65.7, 3.47],
   [95.2, 72, 3.84],
 ]) {
   let g = place(x, z, r)
+  block(x, z, 0.084, 0.084, false, 0, 3.48)
+  bannerCloth(g, 2.19, 0.75, 2.32)
   cyl(g, dark, 0, 1.74, 0, 0.023, 3.48)
   box(g, dark, 0.4, 3.36, 0, 0.87, 0.035, 0.04)
   sign(
@@ -588,100 +485,17 @@ const roadside = (x, z, r, s, d) => [
   x + s * d * Math.cos(r),
   z - s * d * Math.sin(r),
 ]
-// Generate rows of rice inside farmland outlines. The crops themselves are an
-// artistic interpretation because OSM farmland here does not specify crop type.
-const riceTufts = photo('flower2', 1, 1, 0xbec855)
-riceTufts.alphaTest = 0.48
-riceTufts.side = T.DoubleSide
-const rowsByTile = new Map()
-for (let [, polygon, landuse] of osm.fields) {
-  if (landuse !== 'farmland') continue
-  const low = Math.min(...polygon.map((p) => p[1])),
-    high = Math.max(...polygon.map((p) => p[1]))
-  for (let z = Math.ceil(low) + 0.4; z < high; z += 1.04) {
-    let hits = []
-    for (let i = 1; i < polygon.length; i++) {
-      let [x1, z1] = polygon[i - 1],
-        [x2, z2] = polygon[i]
-      if (z1 > z !== z2 > z) hits.push(x1 + ((z - z1) * (x2 - x1)) / (z2 - z1))
-    }
-    hits.sort((a, b) => a - b)
-    for (let j = 0; j < hits.length - 1; j += 2) {
-      for (let x = hits[j] + 0.73; x < hits[j + 1] - 0.69; x += 1.23) {
-        if (
-          x < -790 ||
-          x > 590 ||
-          z < -1390 ||
-          z > 590 ||
-          (x > 33 && x < 71 && z > -20 && z < 3)
-        )
-          continue
-        let k = Math.floor(x / 48) * 1000 + Math.floor(z / 48)
-        if (!rowsByTile.has(k)) rowsByTile.set(k, [])
-        rowsByTile.get(k).push([x, z])
-      }
-    }
-  }
-}
-for (let coords of rowsByTile.values()) {
-  let patch = new T.InstancedMesh(plane, riceTufts, coords.length * 2),
-    plant = new T.Object3D()
-  coords.forEach(([x, z], i) => {
-    plant.position.set(x, ground(x, z) + 0.201, z)
-    plant.scale.set(1.59, 0.6 + 0.096 * Math.sin(x * z), 1)
-    for (let k = 0; k < 2; k++) {
-      plant.rotation.y = pi * 0.5 * k + 0.11 * Math.sin(x * z)
-      plant.updateMatrix()
-      patch.setMatrixAt(i * 2 + k, plant.matrix)
-    }
-  })
-  patch.userData.tile = [coords[0][0], coords[0][1], 99]
-  scene.add(patch)
-}
-rowsByTile.clear()
-// Paint faded edge lines on the approach road. The alignment follows the OSM centreline.
-for (let i = 1; i < mainRoad.length; i++) {
-  let [x, z] = mainRoad[i - 1],
-    [X, Z] = mainRoad[i]
-  if (z > 11 || z < -1380) continue
-  let len = Math.hypot(X - x, Z - z),
-    angle = Math.atan2(X - x, Z - z),
-    n = Math.ceil(len / 1.5)
-  let ink = group(scene)
-  for (let s of [-1, 1]) {
-    let previous
-    for (let j = 0; j <= n; j++) {
-      let [u, v] = roadside(
-        x + ((X - x) * j) / n,
-        z + ((Z - z) * j) / n,
-        angle,
-        s,
-        3.35,
-      )
-      let p = new T.Vector3(u, ground(u, v) + 0.03, v)
-      if (previous) {
-        let m = p.clone().lerp(previous, 0.5)
-        let mark = box(
-          ink,
-          0xc9c6b4,
-          m.x,
-          m.y,
-          m.z,
-          0.115,
-          0.012,
-          p.distanceTo(previous) + 0.01,
-        )
-        mark.rotation.order = 'YXZ'
-        mark.rotation.y = angle
-        mark.rotation.x = -Math.atan2(p.y - previous.y, len / n)
-      }
-      previous = p
-    }
-  }
-  bake(ink, false)
-  ink.userData.tile = [x, z, 142]
-}
-// Riverbank shrubs break up the boundary between stone and water.
+import { riceFields } from './plants.js'
+await checkpoint(0.69, '田んぼと草木を配置中')
+riceFields()
+import { streetDetails, roadsideSafety, powerLine } from './streets.js'
+streetDetails()
+roadsideSafety()
+import { shoreline } from './landscape.js'
+shoreline(shrub[2])
+import { verges } from './verges.js'
+verges(treeM, shrub)
+// Larger clumps of grass beyond the stone course.
 for (let [, points, w] of osm.water) {
   if (w < 3) continue
   for (let i = 1; i < points.length; i++) {
@@ -708,7 +522,7 @@ for (let [, points, w] of osm.water) {
       let g = place(u, v, a)
       g.userData.tile = [u, v, 100]
       for (let s of [-1, 1]) {
-        let size = 1 + rand() * 1.87
+        let size = 0.72 + rand() * 1.42
         let leaf = mesh(
           g,
           plane,
@@ -725,7 +539,7 @@ for (let [, points, w] of osm.water) {
     }
   }
 }
-let lastPole
+const addPole = powerLine()
 for (let j = 1; j < mainRoad.length; j++) {
   let [x, z] = mainRoad[j - 1],
     [X, Z] = mainRoad[j],
@@ -742,24 +556,45 @@ for (let j = 1; j < mainRoad.length; j++) {
         let g = place(a, b, r)
         g.userData.tile = [a, b, 68]
         for (let k = 0; k < 4; k++) {
-          let w = 0.23 + rand() * (v > 30 ? 0.45 : 1.05)
-          let o = mesh(
-            g,
-            plane,
-            shrub[2],
-            rand() * 0.62,
-            w * 0.27,
-            k * 0.45,
-            w,
-            w * 0.68,
-            1,
+          const w = 0.115 + rand() * (v > 30 ? 0.237 : 0.462)
+          const dx = s * (rand() * 0.85 - 0.094),
+            dz = k * 0.373
+          const rot = rand() * pi
+          const X = a + Math.cos(r) * dx + Math.sin(r) * dz,
+            Z = b - Math.sin(r) * dx + Math.cos(r) * dz
+          if (
+            roadMargin(X, Z) > -0.52 ||
+            Math.sin(x + 0.78 * Z + 3.13 * k) < -0.24
           )
-          o.rotation.y = rand() * pi
+            continue
+          const h = w * 0.634,
+            root = ground(X, Z) - g.position.y
+          for (let j of [0, 1])
+            mesh(
+              g,
+              plane,
+              shrub[2],
+              dx,
+              root + h * 0.357,
+              dz,
+              w,
+              h,
+              1,
+            ).rotation.y = rot + j * pi * 0.5
         }
       }
-      if (v > 30 && v < 315 && l === 0 && j % 2 === 0) {
+      if (
+        v > 30 &&
+        v < 315 &&
+        (v < 122 || v > 244) &&
+        l === 0 &&
+        j % 2 === 0 &&
+        j !== 56
+      ) {
         let g = place(a, b, r + pi - s * 0.38)
         g.userData.tile = [a, b, 90]
+        block(a, b, 0.08, 0.08, false, 0, 3.7)
+        bannerCloth(g, 2.33, 0.78, 2.45)
         cyl(g, 0x4e4235, 0, 1.85, 0, 0.031, 3.7)
         box(g, dark, 0.41, 3.56, 0, 0.91, 0.034, 0.05)
         sign(
@@ -772,69 +607,33 @@ for (let j = 1; j < mainRoad.length; j++) {
           2.45,
           s === 1 ? '#a93521' : '#163669',
         )
-        garden(g, -0.2, 0, 1.49, s > 0 ? 0 : 1)
+        // The west planter below the Seizan chimney sits behind its wall.
+        if (z !== 210 || s !== -1) garden(g, -0.2, 0, 1.49, s > 0 ? 0 : 1)
         bake(g)
       }
-      if (
-        s === -1 &&
-        (!lastPole || Math.hypot(a - lastPole.x, b - lastPole.z) > 24)
-      ) {
-        let g = place(a, b, r),
-          at = g.position
-        cyl(g, 0x827c72, 0, 4.3, 0, 0.084, 9, 0.125)
-        box(g, 0x353334, 0, 8.17, 0, 2.36, 0.09, 0.09)
-        cyl(g, 0x555452, 0.41, 7, 0, 0.25, 0.78)
-        for (let k = -1; k <= 1; k++) {
-          cyl(g, white, k, 8.35, 0, 0.076, 0.27)
-          if (lastPole) {
-            let wire = group(scene)
-            let point = (t) => [
-              at.x + (lastPole.x - at.x) * t + k,
-              at.y + (lastPole.y - at.y) * t + 8.41 - Math.sin(t * pi) * 0.61,
-              at.z + (lastPole.z - at.z) * t,
-            ]
-            for (let m = 0; m < 8; m++)
-              line(wire, 0x171c20, point(m / 8), point((m + 1) / 8), 0.018, 4)
-            bake(wire, false)
-            wire.userData.tile = [a, b, 145]
-          }
-        }
-        block(a, b, 0.25, 0.25)
-        lastPole = at
-        bake(g)
-        g.userData.tile = [a, b, 155]
-      }
+      if (s === -1 && (v < 120 || v > 248)) addPole(a, b, r)
     }
   }
 }
-export const wheel = place(37, 191)
-wheel.position.y += 1.66
-for (let k = 0; k < 24; k++) {
-  let a = group(wheel)
-  a.rotation.x = (k * pi) / 12
-  box(a, 0x784629, 0, 2.36, 0, 1.5, 0.14, 0.71)
-  if (k % 2 === 0) box(a, dark, 0, 1.14, 0, 0.22, 2.34, 0.17)
-  for (let s of [-1, 1]) box(a, dark, s * 0.65, 2.1, 0, 0.12, 0.22, 0.6)
-}
-bake(wheel)
-const mill = place(30, 191)
-box(mill, wood, 0, 1.5, 0, 6, 3.6, 5)
-box(mill, roof, 0, 3.34, 0, 7, 0.27, 6)
-block(30, 191, 6, 5, true)
-bake(mill)
-const kiln = place(0, 229)
-for (let i = 0; i < 5; i++) {
-  ball(kiln, brick, 0, i * 0.62, -i * 2, 3.1, 2.35, 1.98, true)
-  ball(kiln, 0x221912, 0, i * 0.62, -i * 2 + 1, 0.98, 1.62, 1)
-}
-box(kiln, brick, 0, 4.2, -8, 1.55, 8, 1.55)
-block(0, 225, 6, 11, true)
-bake(kiln)
+import { landmarks, isParkTree } from './park.js'
+await checkpoint(0.8, '藩窯公園とまつり広場を準備中')
+export const wheel = landmarks(chimes, treeM, shrub)
 export const festival = place(52, -13)
 for (let s of [-1, 1]) {
+  block(52 + 4 * s, -13, 0.34, 0.34, false, 0, 4.52)
   box(festival, 0xa23519, 4 * s, 2.26, 0, 0.34, 4.52, 0.34)
   for (let i = 0; i < 4; i++)
-    ball(festival, lamp, s * (1 + i * 0.81), 3.59, 0, 0.27, 0.39, 0.27, true)
+    ball(
+      festival,
+      i % 2 ? lamp : ivory,
+      s * (1 + i * 0.81),
+      3.59,
+      0,
+      0.262,
+      0.348,
+      0.262,
+      true,
+    )
 }
 box(festival, dark, 0, 4.34, 0, 10, 0.29, 0.35)
 box(festival, 0xad3723, 0, 3.17, 0, 8, 0.18, 0.22)
@@ -856,12 +655,12 @@ for (let [x, z] of [
   [89, 79],
   [99.6, 79],
   [123, 123],
-  [107, 155],
+  [115.88, 118.47],
   [72, 48],
   [75, -49],
   [82, 203],
   [74, 247],
-  [49, 293],
+  [47, 294.3],
   [-219, -570],
   [-334, -862],
   [121, 72],
@@ -869,18 +668,18 @@ for (let [x, z] of [
   for (let i = 0; i < 4; i++) {
     let can = i > 1,
       g = place(x + (i % 2) * 0.58, z + (can ? 0.52 : 0), rand() * 0.23)
-    if (can) {
-      cyl(g, i === 2 ? 0xdf2821 : blue, 0, 0.184, 0, 0.12, 0.36)
-      cyl(g, 0xdbdcda, 0, 0.36, 0, 0.119, 0.035)
-      cyl(g, white, 0, 0.15, 0, 0.124, 0.08)
-    } else {
-      box(g, 0xb67639, 0, 0.29, 0, 0.55, 0.58, 0.55)
-      for (let s of [-1, 1]) {
-        box(g, 0xe5a75c, 0, 0.3, s * 0.28, 0.071, 0.68, 0.034).rotation.z = 0.77
-        box(g, 0xd8a05f, 0, 0.3 + s * 0.234, 0, 0.59, 0.07, 0.59)
-      }
-    }
+    cargoProp(g, i)
     bake(g)
+    const solid = block(
+      g.position.x,
+      g.position.z,
+      can ? 0.24 : 0.55,
+      can ? 0.24 : 0.55,
+      false,
+      g.rotation.y,
+      can ? 0.37 : 0.59,
+    )
+    solid.breakable = g
     breakables.push({ g, x: g.position.x, z: g.position.z, can })
   }
 }
@@ -888,79 +687,61 @@ for (let [x, z] of [
 export const vendors = []
 for (let [x, z, r] of [
   [88, 56, -1.3],
-  [69, 14, 1.7],
+  [68.5, 10.5, 0.354],
   [-211, -554, -1.5],
-  [81, 227, 1.6],
+  [107.71, 157.83, 1.19],
 ]) {
   let g = place(x, z, r)
   box(g, 0x882021, 0, 1, 0, 1.17, 2, 0.83)
   box(g, 0x48433e, 0, 0.076, 0, 1.22, 0.15, 1)
-  mesh(g, plane, photo('fete0'), 0, 1.06, 0.42, 1.16, 1.87, 1)
+  vending(g)
   shadow(g, 2, 2)
-  block(x, z, 0.91, 1.1)
+  block(x, z, 1.22, 1, false, r, 2)
   bake(g)
   vendors.push(g.position)
 }
-const stalls = []
-for (let i = 0; i < 3; i++) stalls.push(photo('fete' + (1 + i)))
 for (let s of [-1, 1])
   for (let j = 0; j < 3; j++) {
-    let x = 52 + (7 + j * 4.4) * s,
+    const x = 52 + (7 + j * 4.4) * s,
       g = place(x, -14, -s * 0.18)
-    box(g, dark, 0, 1.33, -0.22, 4.02, 2.69, 2.09)
-    mesh(g, plane, stalls[s === 1 ? j : 2 - j], 0, 1.81, 0.84, 3.98, 1.91, 1)
-    box(g, 0x72482c, 0, 0.89, 0.95, 4.21, 0.13, 0.83)
-    box(g, wood, 0, 0.39, 0.84, 4, 0.81, 0.19)
-    box(
-      g,
-      j % 2 ? 0x1b3343 : 0x8a241e,
-      0,
-      2.84,
-      0,
-      4.27,
-      0.17,
-      3.14,
-    ).rotation.x = 0.09
-    for (let k of [-1, 1]) {
-      box(g, dark, k * 1.98, 1.33, 1, 0.08, 2.76, 0.09)
-      ball(g, lamp, k * 1.8, 2.33, 1.25, 0.21, 0.29, 0.21, true)
-    }
-    block(x, -14, 4, 2.7, true)
+    const kind = s === 1 ? j : 2 - j
+    stall(g, kind, lamp)
+    block(x, -14, 4.16, 2.73, true, -s * 0.18, 3)
     bake(g)
+    if (kind === 1) {
+      chimes(g, 11, 3.46, 2.32, 1.19)
+      chimes(g, 9, 3.21, 2.01, 0.55)
+    }
+    g.userData.tile = [x, -14, 98]
   }
 const cable = group(scene)
 for (let j = 0; j < 2; j++)
   for (let i = 0; i <= 24; i++) {
     let x = i * 1.34 + 36,
-      z = -12 - j * 5,
-      y = ground(50, z) + 4.2 + 0.006 * (x - 50) ** 2
+      z = -9.86 - j * 7.38,
+      y = ground(50, z) + (j ? 4.19 : 5.38) + 0.006 * (x - 50) ** 2
     if (i > 0)
       line(
         cable,
         dark,
-        [x - 1.34, ground(50, z) + 4.2 + 0.006 * (x - 51.34) ** 2, z],
+        [
+          x - 1.34,
+          ground(50, z) + (j ? 4.19 : 5.38) + 0.006 * (x - 51.34) ** 2,
+          z,
+        ],
         [x, y, z],
         0.019,
       )
-    if (i % 24 === 0) cyl(cable, dark, x, y - 2.9, z, 0.08, 6)
+    if (i % 24 === 0) cyl(cable, dark, x, y - 4, z, 0.08, 8)
     cyl(cable, 0x272625, x, y - 0.23, z, 0.093, 0.47)
-    ball(
-      cable,
-      i % 2 ? lamp : 0xffe3bf,
-      x,
-      y - 0.25,
-      z,
-      0.186,
-      0.221,
-      0.186,
-      true,
-    )
+    ball(cable, i % 2 ? lamp : ivory, x, y - 0.25, z, 0.186, 0.221, 0.186, true)
   }
 bake(cable)
 export const depot = place(70, 8, pi * 0.5)
 box(depot, wood, 0, 0.62, 0, 1.54, 1.25, 1.1)
 for (let y of [0.1, 1.16]) box(depot, 0x694322, 0, y, 0, 1.65, 0.123, 1.17)
 sign(depot, '取扱注意', 0, 0.65, 0.56, 1.16, 0.44, '#d2bd8f', '#82261b', false)
+block(70, 8, 1.54, 1.1, false, pi * 0.5, 1.25)
 bake(depot)
 // Join static props by geometry and material. Dynamic items keep their own transforms.
 export const glow = new T.SpriteMaterial({
@@ -977,6 +758,7 @@ export const glow = new T.SpriteMaterial({
   opacity: 0,
   depthWrite: false,
 })
+const details = []
 function optimize() {
   const batch = new Map(),
     dynamic = new Set([wheel, ...bells, ...breakables.map((b) => b.g)]),
@@ -984,12 +766,14 @@ function optimize() {
   scene.updateMatrixWorld(true)
   function walk(o) {
     if (dynamic.has(o) || o.isInstancedMesh) return
-    if (o.material === lamp) lamps.push(o.getWorldPosition(new T.Vector3()))
+    if (o.material === lamp || o.material === ivory)
+      lamps.push(o.getWorldPosition(new T.Vector3()))
     if (o.isMesh && !o.material.vertexColors) {
+      const size = o.material.userData.fine ? 256 : 95
       let k =
-        Math.floor(o.matrixWorld.elements[12] / 95) +
+        Math.floor(o.matrixWorld.elements[12] / size) +
         'x' +
-        Math.floor(o.matrixWorld.elements[14] / 95) +
+        Math.floor(o.matrixWorld.elements[14] / size) +
         '-' +
         o.material.id +
         '/' +
@@ -1001,7 +785,7 @@ function optimize() {
   }
   walk(scene)
   for (let list of batch.values()) {
-    if (list.length < 3) continue
+    if (list.length < 3 && !list[0].material.userData.fine) continue
     let first = list[0],
       combined = new T.InstancedMesh(
         first.geometry,
@@ -1014,38 +798,154 @@ function optimize() {
       combined.setMatrixAt(i, o.matrixWorld)
       o.removeFromParent()
     })
+    const range = first.material.userData.fine
+    if (range) {
+      // Keep a dense prefix of nearby instances. One large tile would make
+      // every cup and the far side of every roof render at street distance.
+      const centers = new Float32Array(list.length * 4)
+      const bounds = new T.Sphere(),
+        model = new T.Matrix4()
+      if (!first.geometry.boundingSphere) first.geometry.computeBoundingSphere()
+      for (let i = 0; i < list.length; i++) {
+        combined.getMatrixAt(i, model)
+        bounds.copy(first.geometry.boundingSphere).applyMatrix4(model)
+        bounds.center.toArray(centers, i * 4)
+        centers[i * 4 + 3] = bounds.radius
+      }
+      details.push({
+        object: combined,
+        source: combined.instanceMatrix.array.slice(),
+        centers,
+        range,
+      })
+      combined.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      combined.layers.set(1)
+      combined.castShadow = false
+    }
     combined.computeBoundingSphere()
     let center = combined.boundingSphere.center
     combined.userData.tile = [
       center.x,
       center.z,
-      treeM.includes(first.material) ? 320 : 165,
+      first.material.isMeshPhongMaterial
+        ? combined.boundingSphere.radius + 35
+        : treeM.includes(first.material)
+          ? 320
+          : 165,
     ]
     scene.add(combined)
   }
   for (let p of lamps) {
     let light = new T.Sprite(glow)
     light.position.copy(p)
-    light.scale.setScalar(1.86)
+    light.scale.setScalar(1.346)
     scene.add(light)
   }
 }
+await checkpoint(0.91, '描画の準備中')
 optimize()
 scene.updateMatrixWorld(true)
-for (const o of scene.children) {
-  if (o.userData.tile) {
-    o.updateMatrix()
+function freeze(o) {
+  if (o === panorama || o === wheel || o.isLight || o.isCamera) return
+  if (o.isMesh || o.isGroup || o.isSprite || o.isLOD) {
+    // World matrices are already complete. Keep visibility, shader wind and
+    // distance levels live without recalculating fixed transforms per pass.
     o.matrixAutoUpdate = false
     o.matrixWorldAutoUpdate = false
   }
+  for (const child of o.children) freeze(child)
 }
-const scenery = scene.children.filter((o) => o.userData.tile)
+for (const o of scene.children) freeze(o)
+// Most of the source hierarchy is empty after instance packing. Remove
+// only empty static groups and freeze world transforms on their children.
+function trim(parent) {
+  for (let i = parent.children.length - 1; i >= 0; i--) {
+    const child = parent.children[i]
+    if (!child.isGroup || bells.includes(child) || child === wheel) continue
+    trim(child)
+    if (!child.children.length) child.removeFromParent()
+  }
+}
+trim(scene)
+await checkpoint(1, '素材を読み込み中')
+export const bellLocations = bells.map((b) =>
+  b.getWorldPosition(new T.Vector3()),
+)
+const scenery = [...scene.children, ...waterLayer.children].filter(
+  (o) => o.userData.tile,
+)
+const detailFrustum = new T.Frustum(),
+  detailProjection = new T.Matrix4()
+const detailPosition = new T.Vector3(1e5, 1e5, 1e5),
+  detailView = new T.Quaternion()
+let angleOfView = 0,
+  previousAspect = 0
 let lastX = -10000,
   lastZ = -10000
 export function cull(x, z) {
-  if (Math.hypot(lastX - x, lastZ - z) < 7) return
+  // Close detail only appears in the main view, so we can remove unseen
+  // dishes, roof caps and fittings from each draw, not just hide their tile.
+  const eye = camera.position
+  if (
+    detailPosition.distanceToSquared(eye) > 0.0225 ||
+    Math.abs(detailView.dot(camera.quaternion)) < 0.999918 ||
+    angleOfView !== camera.fov ||
+    previousAspect !== camera.aspect
+  ) {
+    detailPosition.copy(eye)
+    detailView.copy(camera.quaternion)
+    angleOfView = camera.fov
+    previousAspect = camera.aspect
+    detailFrustum.setFromProjectionMatrix(
+      detailProjection.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    )
+    for (const { object, source, centers, range } of details) {
+      const sphere = object.boundingSphere
+      if (
+        (eye.x - sphere.center.x) ** 2 + (eye.z - sphere.center.z) ** 2 >
+        (sphere.radius + range) ** 2
+      ) {
+        object.count = 0
+        continue
+      }
+      const attr = object.instanceMatrix
+      let n = 0
+      loop: for (let k = 0; k < centers.length; k += 4) {
+        const cx = centers[k],
+          cy = centers[k + 1],
+          cz = centers[k + 2],
+          r = centers[k + 3]
+        const sq = (eye.x - cx) ** 2 + (eye.z - cz) ** 2 + (eye.y - cy) ** 2
+        if (sq > (range + r) * (range + r)) continue
+        // Allow the camera to move 15 cm and turn 1.5 degrees between updates.
+        const margin = r + 0.26 + 0.045 * Math.sqrt(sq)
+        for (const p of detailFrustum.planes) {
+          if (
+            cx * p.normal.x + cy * p.normal.y + cz * p.normal.z + p.constant <
+            -margin
+          )
+            continue loop
+        }
+        for (let j = 0; j < 16; j++) attr.array[n++] = source[k * 4 + j]
+      }
+      object.count = n / 16
+      if (n) {
+        attr.clearUpdateRanges()
+        attr.addUpdateRange(0, n)
+        attr.needsUpdate = true
+      }
+    }
+  }
+  if (Math.hypot(lastX - x, lastZ - z) < 4) return
   lastX = x
   lastZ = z
+  for (let i = 0; i < bells.length; i++) {
+    const at = bellLocations[i]
+    bells[i].visible = (x - at.x) ** 2 + (z - at.z) ** 2 < 42 * 42
+  }
   for (let o of scenery) {
     let [a, b, r] = o.userData.tile
     o.visible = (x - a) ** 2 + (z - b) ** 2 < r * r

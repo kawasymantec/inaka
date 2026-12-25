@@ -7,10 +7,14 @@
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
     <meta name="theme-color" content="#19252a" />
-    <link rel="icon" href="data:," />
+    <meta
+      name="description"
+      content="佐賀県伊万里市の大川内山を、ハルばあちゃんと巡る夏の3Dゲーム。風鈴まつりの石畳を歩き、軽トラに乗って青い田んぼへ。"
+    />
+    <link rel="icon" type="image/svg+xml" href="./furin.svg" />
     <title>大川内山 ｜ ばあちゃんの夏休み</title>
-    <script type="module" crossorigin src="./assets/index-BVSfHsa6.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-XL6MwcWe.css">
+    <script type="module" crossorigin src="./assets/index-CDqBvdLL.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Dtwv3POC.css">
   </head>
   <body>
     <div id="hud">
@@ -38,8 +42,13 @@
       <div id="status">
         <div class="pill">
           <svg id="sun" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="4" fill="currentColor" />
+            <circle class="rays" cx="12" cy="12" r="4" fill="currentColor" />
             <path
+              class="raincloud"
+              d="M7 15h11a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1 3.5 3.5 0 0 0 .5 7 M8 18l-1 2m6-2-1 3m6-3-1 2"
+            />
+            <path
+              class="rays"
               d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"
             /></svg
           ><strong id="time">09:30</strong><i></i><b>¥</b
@@ -82,8 +91,44 @@
       <button id="runJob" hidden>R　訳ありの荷物</button>
       <div id="timer"></div>
     </div>
+    <nav id="finder" aria-label="写真モード" hidden>
+      <output id="photoNotice" aria-live="polite"></output>
+      <button id="wider" aria-label="広角" title="広角 (−)">−</button>
+      <span id="focal">1.0×</span>
+      <button id="closer" aria-label="望遠" title="望遠 (＋)">＋</button>
+      <button
+        id="lowView"
+        type="button"
+        title="低い位置で撮る (C)"
+        aria-pressed="false"
+        aria-label="低い位置で撮る"
+      >
+        低く
+      </button>
+      <button id="shutter" aria-label="写真を保存" title="写真を保存 (Enter)">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 7h5l2-3h6l2 3h5v13H2z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </button>
+      <button id="return" title="撮影を終える (V)">戻る</button>
+    </nav>
+    <div id="flash"></div>
     <div id="overlay" hidden><section id="panel"></section></div>
     <div id="toast" role="status"></div>
-    <div id="loading">大川内山<small>夏の里を読み込み中…</small></div>
+    <div id="loading" role="status">
+      <div class="arrival">
+        <div>佐賀県　伊万里市</div>
+        <strong
+          >大川内山<span>風鈴<br />祭り</span></strong
+        >
+        <p>ばあちゃんの夏休み</p>
+        <small id="loadingLabel">夏の里を読み込み中…</small>
+        <div class="track"><i id="loadingTrack"></i></div>
+      </div>
+      <div class="source">
+        © OpenStreetMap contributors ・ 国土地理院 標高タイル加工
+      </div>
+    </div>
   </body>
 </html>

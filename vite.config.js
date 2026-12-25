@@ -1,6 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { defineConfig } from 'vite'
 export default defineConfig({
+  optimizeDeps: {
+    include: [
+      'three',
+      'three/examples/jsm/geometries/RoundedBoxGeometry.js',
+      'three/examples/jsm/utils/BufferGeometryUtils.js',
+    ],
+  },
   plugins: [
     {
       name: 'pack-elevation',
@@ -30,6 +37,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.endsWith('/three/build/three.core.js')) return 'three-core'
           if (id.includes('node_modules/three/')) return 'three'
           if (id.includes('imari-dem')) return 'elevation'
           if (id.includes('data/')) return 'village'

@@ -1,49 +1,127 @@
-import { osm } from './terrain.js'
+import { osm, streetSections } from './terrain.js'
 import { breakables } from './world.js'
-const mini = document.getElementById('mini')
-const base = document.createElement('canvas')
-base.width = 2800
-base.height = 4000
-{
-  const a = base.getContext('2d')
-  a.scale(2, 2)
-  a.translate(800, 1400)
-  a.fillStyle = '#364e40'
-  a.fillRect(-800, -1400, 1400, 2000)
-  function trace(p, c, w = 0) {
-    a.beginPath()
-    for (let [x, z] of p) a.lineTo(x, z)
-    if (w) {
-      a.strokeStyle = c
-      a.lineWidth = w
-      a.lineJoin = 'round'
-      a.stroke()
-    } else {
-      a.fillStyle = c
-      a.fill()
+import { collides } from './collision.js'
+const village = { x: 104, z: 143, pixels: 1.34 }
+const valley = { x: -100, z: -400, pixels: 0.34 }
+// Use the inverse of the drawing transform, regardless of CSS canvas size.
+// A tap on a chimney, a building or a roof goes to the nearest open ground.
+export function markerAt(event, region) {
+  const canvas = event.currentTarget
+  const rect = canvas.getBoundingClientRect(),
+    view = region ? valley : village
+  const x =
+    view.x +
+    (((event.clientX - rect.left) / rect.width - 0.5) * canvas.width) /
+      view.pixels
+  const z =
+    view.z +
+    (((event.clientY - rect.top) / rect.height - 0.5) * canvas.height) /
+      view.pixels
+  const [west, north, east, south] = osm.bounds
+  if (x < west || x > east || z < north || z > south) return
+  if (!collides(x, z, 0.55)) return { x, z }
+  for (let r = 1; r <= 19; r++) {
+    for (let j = 0; j < 24; j++) {
+      const a = (j * Math.PI) / 12
+      const dx = x + Math.cos(a) * r,
+        dz = z + Math.sin(a) * r
+      if (!collides(dx, dz, 0.55)) return { x: dx, z: dz }
     }
   }
-  for (let [, p] of osm.fields) {
-    trace(p, '#8e9f64')
-    trace(p, '#637858', 1)
+}
+const mini = document.getElementById('mini')
+// Draw the full map directly at the requested scale when it is opened.
+// For navigation, cache a 240 m square around the player. The old full-
+// valley bitmap spent almost 45 MB even on a phone showing just one lane.
+const cache = document.createElement('canvas')
+cache.width = cache.height = 960
+const radius = 120
+let cachedX = Infinity,
+  cachedZ = Infinity
+const strokes = []
+function layer(points, fill, edge, width = 0, core = null) {
+  const shape = new Path2D()
+  let x0 = Infinity,
+    z0 = Infinity,
+    x1 = -Infinity,
+    z1 = -Infinity
+  for (const [x, z] of points) {
+    shape.lineTo(x, z)
+    x0 = Math.min(x0, x - width)
+    x1 = Math.max(x1, x + width)
+    z0 = Math.min(z0, z - width)
+    z1 = Math.max(z1, z + width)
   }
-  for (let [, p] of osm.parks) trace(p, '#547457')
-  for (let [, p, w] of osm.water) trace(p, '#66afce', w + 1)
-  for (let [, p] of osm.buildings) {
-    trace(p, '#bcaa8f')
-    trace(p, '#736a60', 0.75)
+  strokes.push({ shape, fill, edge, width, core, x0, z0, x1, z1 })
+}
+for (const [, points] of osm.fields) layer(points, '#8e9f64', '#637858', 1)
+for (const [, points] of osm.parks) layer(points, '#547457')
+for (const [, points, w] of osm.water) layer(points, null, '#66afce', w + 1)
+for (const [, points] of osm.buildings)
+  layer(points, '#bcaa8f', '#736a60', 0.75)
+for (const [, points, , w] of streetSections)
+  layer(points, null, '#514c44', w + 1, '#f4ecd7')
+function cartography(a, x, z, extent) {
+  a.save()
+  a.beginPath()
+  a.rect(-800, -1400, 1400, 2000)
+  a.clip()
+  a.fillStyle = '#364e40'
+  a.fillRect(-800, -1400, 1400, 2000)
+  a.lineJoin = 'round'
+  for (const part of strokes) {
+    if (
+      part.x0 > x + extent ||
+      part.x1 < x - extent ||
+      part.z0 > z + extent ||
+      part.z1 < z - extent
+    )
+      continue
+    if (part.fill) {
+      a.fillStyle = part.fill
+      a.fill(part.shape)
+    }
+    if (part.edge) {
+      a.strokeStyle = part.edge
+      a.lineWidth = part.width
+      a.stroke(part.shape)
+    }
+    if (part.core) {
+      a.strokeStyle = part.core
+      a.lineWidth = part.width - 1
+      a.stroke(part.shape)
+    }
   }
-  for (let [, p, , w] of osm.roads) {
-    trace(p, '#514c44', w + 1)
-    trace(p, '#f4ecd7', w)
+  a.restore()
+}
+function nearby(a, p) {
+  // The 420 px minimap at 3.92 px/m needs a radius under 76 m,
+  // including its corners when the driver is turning.
+  if (Math.abs(cachedX - p.x) > 40 || Math.abs(cachedZ - p.z) > 40) {
+    cachedX = Math.round(p.x)
+    cachedZ = Math.round(p.z)
+    const local = cache.getContext('2d')
+    local.setTransform(
+      4,
+      0,
+      0,
+      4,
+      4 * (radius - cachedX),
+      4 * (radius - cachedZ),
+    )
+    local.clearRect(cachedX - radius, cachedZ - radius, radius * 2, radius * 2)
+    cartography(local, cachedX, cachedZ, radius)
   }
+  a.drawImage(cache, cachedX - radius, cachedZ - radius, radius * 2, radius * 2)
 }
 export function drawMap(state, atlas, region = false) {
   const { p, yaw, goal, car, cop, driving, extras } = state
+  const frame = region ? valley : village
+  const ink = state.pin ? '#95f5e5' : '#ffcc4e'
   let canvas = atlas || mini,
     a = canvas.getContext('2d'),
     w = canvas.width,
-    u = atlas ? (region ? 0.34 : 1.34) : 3.92,
+    u = atlas ? frame.pixels : 3.92,
     r = atlas ? 0 : yaw
   let scale = atlas ? 4.2 / u : 1.47
   function rect(x, z, b, d, c) {
@@ -57,26 +135,28 @@ export function drawMap(state, atlas, region = false) {
     a.fill()
   }
   function label(str, x, z, size, c = '#fff') {
+    a.save()
+    a.translate(x, z)
+    if (str !== 'N') a.rotate(-r)
     a.textAlign = 'center'
     a.textBaseline = 'middle'
     a.font = 'bold ' + size + 'px Arial,sans-serif'
     a.lineWidth = 0.67
     a.strokeStyle = '#172325'
-    a.strokeText(str, x, z)
+    a.strokeText(str, 0, 0)
     a.fillStyle = c
-    a.fillText(str, x, z)
+    a.fillText(str, 0, 0)
+    a.restore()
   }
   a.save()
   a.translate(w / 2, w / 2)
   a.scale(u, u)
-  a.rotate(-r)
-  a.translate(
-    atlas ? (region ? 100 : -104) : -p.x,
-    atlas ? (region ? 400 : -143) : -p.z,
-  )
+  a.rotate(r)
+  a.translate(atlas ? -frame.x : -p.x, atlas ? -frame.z : -p.z)
   a.fillStyle = '#374d3c'
   a.fillRect(-1800, -2400, 3600, 4000)
-  a.drawImage(base, -800, -1400, 1400, 2000)
+  if (atlas) cartography(a, frame.x, frame.z, w / (2 * u))
+  else nearby(a, p)
   if (state.line?.length) {
     a.beginPath()
     a.moveTo(p.x, p.z)
@@ -86,7 +166,7 @@ export function drawMap(state, atlas, region = false) {
     a.strokeStyle = '#624214cc'
     a.stroke()
     a.lineWidth = 3.5 / u
-    a.strokeStyle = '#ffcf46'
+    a.strokeStyle = ink
     a.stroke()
   }
   a.scale(scale, scale)
@@ -99,8 +179,8 @@ export function drawMap(state, atlas, region = false) {
           ['伊万里川', -570, -1140],
         ]
       : [
-          ['水車小屋', 12, 182],
-          ['登り窯', -40, 215],
+          ['水車小屋', 43, 184],
+          ['登り窯', -4, 230],
           ['まつり広場', 48, -22],
           ['鍋島藩窯橋', 26, 30],
           ['窯元通り', 145, 219],
@@ -126,7 +206,7 @@ export function drawMap(state, atlas, region = false) {
   if (!driving) {
     a.save()
     a.translate(car.x / scale, car.z / scale)
-    a.rotate(r)
+    a.rotate(-r)
     rect(0, 0, 4.6, 3.8, '#223238')
     rect(0, 0.15, 3.6, 1.41, '#fff')
     rect(0, -0.91, 2.4, 0.58, '#fff')
@@ -139,19 +219,19 @@ export function drawMap(state, atlas, region = false) {
       s = atlas ? 1 : Math.min(1, 46 / Math.hypot(x, z))
     a.save()
     a.translate((p.x + x * s) / scale, (p.z + z * s) / scale)
-    a.rotate(r + Math.PI / 4)
+    a.rotate(-r + Math.PI / 4)
     rect(0, 0, 3.9, 3.9, '#3b311e')
-    rect(0, 0, 3.23, 3.23, '#ffcc4e')
+    rect(0, 0, 3.23, 3.23, ink)
     a.rotate(-Math.PI / 4)
     a.fillStyle = '#232220'
     a.font = 'bold 3px Arial'
     a.textAlign = 'center'
     a.textBaseline = 'middle'
-    a.fillText('!', 0, 0.2)
+    a.fillText(state.pin ? '●' : '!', 0, 0.2)
     a.restore()
   }
   a.translate(p.x / scale, p.z / scale)
-  a.rotate(yaw)
+  a.rotate(-yaw)
   a.beginPath()
   a.moveTo(0, -2.4)
   a.lineTo(1.7, 1.9)
@@ -166,7 +246,7 @@ export function drawMap(state, atlas, region = false) {
   a.restore()
   a.save()
   a.translate(
-    atlas ? w - 35 : w / 2 - 183 * Math.sin(r),
+    atlas ? w - 35 : w / 2 + 183 * Math.sin(r),
     atlas ? 38 : w / 2 - 183 * Math.cos(r),
   )
   a.scale(6, 6)

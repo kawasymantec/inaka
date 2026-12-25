@@ -1,0 +1,825 @@
+import { paddyRows, paddyLevel, rowSpacing, rowInset } from './irrigation.js'
+import { nearRice } from './riceLeaves.js'
+import { T, texture, scene, ground, photo, camera } from './engine.js'
+import { osm } from './terrain.js'
+import { riverMargin, roadMargin } from './collision.js'
+import { solar } from './vista.js'
+import { weather } from './shower.js'
+const time = { value: 0 }
+const dew = { value: 0 }
+let refreshHills, refreshRushes
+export function wind(t) {
+  refreshHills?.()
+  refreshRushes?.()
+  time.value = t
+  const clear = 1 - T.MathUtils.smoothstep(weather.rain, 0.025, 0.39)
+  const after = 0.86 * T.MathUtils.smoothstep(weather.wet, 0.15, 0.94)
+  dew.value =
+    Math.max(solar.dawn.value, after) * clear * (1 - solar.twilight.value)
+}
+// A bead stays on its blade as it bends. Give each one a slightly different
+// orientation so a moving eye or a gust only catches a few at a time.
+function dewShader(shader, surface) {
+  shader.uniforms.dew = dew
+  shader.uniforms.firstLight = solar.dawn
+  shader.uniforms.sunRay = solar.sunRay
+  shader.fragmentShader =
+    `
+  uniform float dew,firstLight;
+  uniform vec3 sunRay;
+  vec3 glint(vec2 grid,float bend,float dist,vec3 view,float light){
+    vec2 id=floor(grid);
+    vec4 r=fract(id.xyxy*vec4(.1031,.103,.0973,.1099));
+    r+=dot(r,r.wzxy+33.33);
+    r=fract((r.xxyz+r.yzzw)*r.zywx);
+    vec2 p=fract(grid)-.5-.69*(r.xy-.5);
+    float radius=.043+.021*r.x+.013*min(dist,5.);
+    float bead=1.-smoothstep(.17*radius,radius,length(p));
+    vec2 tilt=2.*r.zw-1.+vec2(1.71,.87)*bend;
+    vec3 n=normalize(vec3(tilt.x,.314+.58*r.y,tilt.y));
+    vec3 eye=normalize((vec4(view,0.)*viewMatrix).xyz);
+    float shine=smoothstep(.924,.999,dot(n,normalize(eye+sunRay)));
+    float sun=smoothstep(.002,.06,light);
+    float power=dew*sun*bead*(1.-smoothstep(1.6,7.8,dist));
+    return mix(vec3(.823,.956,1.),vec3(1.,.834,.542),firstLight)
+      *power*(.021+.89*shine*shine*shine);
+  }
+  ` +
+    shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+  if(dew>.001 && dot(vViewPosition,vViewPosition)<61.){
+    ${surface}
+  }
+  #include <opaque_fragment>`,
+    )
+}
+// Four variants of a 1.41 m strip. Young green rice with a few emerging
+// panicles. Low curved blades overlap the neighbouring hill at ankle height.
+function randomSequence(seed) {
+  return () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+}
+function leaves() {
+  const w = 768,
+    h = 512,
+    rand = randomSequence(52395)
+  const map = texture(w * 2, h * 2, (a) => {
+    function blade(x, y, dx, rise, droop, width, hue, light) {
+      const tip = y - rise + droop
+      const grad = a.createLinearGradient(0, y, 0, y - rise)
+      grad.addColorStop(0, 'hsl(' + (hue + 12) + ',38%,' + light * 0.52 + '%)')
+      grad.addColorStop(0.61, 'hsl(' + hue + ',54%,' + light + '%)')
+      grad.addColorStop(1, 'hsl(' + (hue - 7) + ',62%,' + (light + 11) + '%)')
+      a.fillStyle = grad
+      const lean = dx * 0.17,
+        crown = dx * 0.48
+      a.beginPath()
+      a.moveTo(x - width * 0.53, y)
+      a.bezierCurveTo(
+        x + lean - width * 0.71,
+        y - rise * 0.69,
+        x + crown - width * 0.52,
+        y - rise * 1.09,
+        x + dx,
+        tip,
+      )
+      a.bezierCurveTo(
+        x + crown + width * 0.54,
+        y - rise * 1.07,
+        x + lean + width * 0.71,
+        y - rise * 0.68,
+        x + width * 0.53,
+        y,
+      )
+      a.fill()
+      if (width > 4.6) {
+        a.strokeStyle = '#d2e28b52'
+        a.lineWidth = 0.79
+        a.beginPath()
+        a.moveTo(x, y)
+        a.bezierCurveTo(
+          x + lean,
+          y - rise * 0.69,
+          x + crown,
+          y - rise * 1.08,
+          x + dx,
+          tip,
+        )
+        a.stroke()
+      }
+    }
+    for (let variant = 0; variant < 4; variant++) {
+      a.save()
+      a.translate((variant % 2) * w, (variant >> 1) * h)
+      a.beginPath()
+      a.rect(0, 0, w, h)
+      a.clip()
+      const roots = Array.from({ length: 5 }, (_, i) => ({
+        x: ((i + 0.5) * w) / 5 + (rand() - 0.5) * 9,
+        size: 0.871 + rand() * 0.136,
+        hue: 89 + rand() * 13 + 2 * variant,
+      }))
+      for (let layer = 0; layer < 3; layer++) {
+        for (const p of roots) {
+          for (let i = 0; i < 14; i++) {
+            const side = rand() < 0.5 ? -1 : 1
+            const spread = rand()
+            const x = p.x + (rand() - 0.5) * 16 + side * (3 + 6 * spread)
+            const dx = (10 + 104 * spread) * side + 7
+            const rise =
+              h *
+              p.size *
+              (0.83 + rand() * 0.164 - spread * 0.21 - layer * 0.13)
+            const droop = rise * spread * spread * (0.25 + 0.39 * rand())
+            const light = 24 + rand() * 16 + layer * 2
+            blade(
+              x,
+              h + 5,
+              dx,
+              rise,
+              droop,
+              3.3 + rand() * 3.9,
+              p.hue + rand() * 5,
+              light,
+            )
+          }
+          if (layer === 1 && rand() < 0.376) {
+            // Pale, still-green flower heads on the occasional taller stems.
+            for (let n = 0; n < 4; n++) {
+              const side = rand() < 0.5 ? -1 : 1
+              const x = p.x + (rand() - 0.5) * 45,
+                dx = side * (25 + rand() * 61)
+              const y = h * (1 - p.size * (0.87 + 0.078 * rand()))
+              a.lineWidth = 1.8
+              a.strokeStyle = '#8da442'
+              a.beginPath()
+              a.moveTo(x, h * 0.84)
+              a.quadraticCurveTo(x + dx * 0.22, y - 24, x + dx, y + 13)
+              a.stroke()
+              for (let j = 0; j < 16; j++) {
+                a.fillStyle = j % 3 ? '#79a341' : '#98bf55'
+                a.beginPath()
+                a.ellipse(
+                  x + dx + side * (j * 1.38 + rand() * 6),
+                  y + 11 + j * 2.58,
+                  1.67,
+                  4.1,
+                  -side * 0.61,
+                  0,
+                  Math.PI * 2,
+                )
+                a.fill()
+              }
+            }
+          }
+          if (layer === 2) {
+            for (let n = 0; n < 6; n++) {
+              const dx = (n % 2 ? -1 : 1) * (43 + rand() * 64)
+              blade(
+                p.x + dx * 0.24,
+                h + 3,
+                dx,
+                h * (0.18 + rand() * 0.29),
+                h * (0.05 + rand() * 0.12),
+                3.6 + rand() * 4,
+                p.hue + 5,
+                24 + rand() * 13,
+              )
+            }
+          }
+        }
+      }
+      a.restore()
+    }
+  })
+  map.anisotropy = 2
+  return map
+}
+const riceTufts = new T.MeshLambertMaterial({
+  map: leaves(),
+  side: T.DoubleSide,
+  alphaTest: 0.32,
+  alphaToCoverage: true,
+})
+riceTufts.onBeforeCompile = (shader) => {
+  shader.uniforms.time = time
+  shader.uniforms.observer = { value: camera.position }
+  shader.vertexShader =
+    'uniform vec3 observer;uniform float time;attribute vec4 hill;attribute vec2 slope;attribute float row;varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `
+  #include <begin_vertex>
+  float c=cos(hill.w),s=sin(hill.w);
+  drill=vec4(s,c,dot(hill.xz,vec2(s,c)),hill.y+.046);
+  vec3 key=fract(vec3(hill.xzx)*vec3(.1873,.3763,.2187)+row*.3579);
+  key+=dot(key,key.yzx+19.19);
+  vec3 rnd=fract((key.xxy+key.yzz)*key.zyx);
+  mat2 heading=mat2(c,-s,s,c);
+  vec2 root=heading*(position.xz+(rnd.xy-.5)*vec2(.054,.06));
+  vec2 p=hill.xz+root;
+  // Successive gusts roll diagonally down the field, passing across several
+  // rows. Colour and height follow the same bend, while roots stay planted.
+  float gust=sin(dot(p,vec2(.538,.284))-time*1.86+.79*sin(p.y*.71-time*.694));
+  float ripple=sin(dot(p,vec2(1.41,-.636))-time*3.44+.39*sin(p.x*2.13+time));
+  float sway=.39+.45*gust+.21*ripple;
+  float leaf=position.y;
+  float vigour=sin(p.x*.23+p.y*.16)+.53*sin(p.y*.69-p.x*.38);
+  float distant=smoothstep(77.,126.,distance(cameraPosition.xz,p));
+  float canopy=smoothstep(5.15,6.54,distance(observer.xz,hill.xz));
+  float height=canopy*(.686+.041*vigour+.115*(rnd.z-.5)-.039*sway*sway)*(1.-.94*distant);
+  vec2 lean=vec2(.137*sway-.036,.059*sway+.032*ripple)+(rnd.xy-.5)*.059;
+  transformed=hill.xyz+vec3(root.x+leaf*lean.x,height*leaf+dot(slope,root)-.071-(1.-canopy)*.169,root.y+leaf*lean.y);
+  float sun=.85+.151*gust+.077*ripple+.07*vigour+.149*(rnd.y-.5);
+  crop=vec4((.562+.46*leaf)*sun*(1.-.37*distant),.12*vigour+.22*(rnd.z-.5),dot(lean,heading[0]),step(.5,rnd.z));
+  cell=vec4(step(vec2(.5),rnd.xy),rnd.xy);
+`,
+    )
+  shader.fragmentShader =
+    'varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
+    shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `
+    vec2 q=vMapUv;
+    q.x-=q.y*(1.-q.y)*crop.z*.83;
+    q.x=mix(q.x,1.-q.x,crop.w);
+    vec2 atlas=(clamp(q,.008,.992)+cell.xy)*.5;
+    vec4 stem=texture2D(map,atlas,.21);
+    // Leave gaps when a distant blade shrinks below a pixel. Widening
+    // every mipmapped leaf to compensate would hide all of the water.
+    float farField=smoothstep(7.,30.,length(vViewPosition));
+    float gaps=smoothstep(31.,79.,length(vViewPosition));
+    // A stack of alpha-tested sheets would close every furrow. Compute
+    // the fractional open area at the ray's landing point on the flooded
+    // bed instead. The same gap is visible through successive plant rows.
+    vec3 worldEye=normalize((vec4(vViewPosition,0.)*viewMatrix).xyz);
+    float depth=clamp((cameraPosition.y-drill.w)/max(.038,worldEye.y),0.,210.);
+    vec2 bed=cameraPosition.xz-depth*worldEye.xz;
+    float track=(dot(bed,drill.xy)-drill.z)/${rowSpacing};
+    float pixel=fwidth(track);
+    float ruffle=sin(4.46*bed.x+.846*bed.y)+sin(2.73*bed.y-2.29*bed.x);
+    float slit=cos(6.2831853*track+.48*ruffle);
+    float coverage=(1.-smoothstep(.14,.4,worldEye.y))*.12;
+    float open=smoothstep(10.,22.,depth)*smoothstep(.038,.17,worldEye.y);
+    open*=(1.-smoothstep(.36,1.38,pixel))*(1.-smoothstep(-.96,-.62+coverage,slit));
+    diffuseColor.a*=stem.a*(1.+.31*farField-.21*gaps)*(1.-.79*open);
+    diffuseColor.rgb*=stem.rgb*crop.x*vec3(.871+crop.y,.958,.914-.22*crop.y);
+`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `
+    #include <normal_fragment_begin>
+    normal=normalize(mat3(viewMatrix)*vec3(-crop.z*.89,1.,-.034)+.12*normal);
+`,
+      )
+  dewShader(
+    shader,
+    `
+    vec2 grid=q*vec2(25.2,14.8)+cell.zw*58.6;
+    float exposed=smoothstep(.34,.74,q.y)*smoothstep(.37,.85,stem.a);
+    outgoingLight+=exposed*glint(grid,crop.z,length(vViewPosition),vViewPosition,reflectedLight.directDiffuse.g);`,
+  )
+}
+function tuft() {
+  // Three rows at 33 cm intervals and a short transverse strip share each
+  // root. The atlas is selected independently for each draw within the patch.
+  const pos = [],
+    uv = [],
+    index = [],
+    row = []
+  for (let i = 0; i < 4; i++) {
+    const k = pos.length / 3
+    for (let y of [0, 1])
+      for (let u of [0, 1]) {
+        if (i < 3)
+          pos.push((u - 0.5) * 1.475 + (i - 1) * 0.028, y, (i - 1) * rowSpacing)
+        else pos.push((u - 0.5) * 0.131, y, (u - 0.5) * 1.06)
+        uv.push(u, y)
+        row.push(i)
+      }
+    index.push(k, k + 2, k + 1, k + 2, k + 3, k + 1)
+  }
+  const shape = new T.BufferGeometry()
+  shape.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  shape.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  shape.setAttribute('row', new T.Float32BufferAttribute(row, 1))
+  shape.setIndex(index)
+  shape.computeVertexNormals()
+  return shape
+}
+// A grazed bank, the dark wet furrow inside it, and volunteer grasses use
+// opposite halves of a single narrow sheet. Follow the actual field edge.
+function bankMaterial() {
+  const rand = randomSequence(23158)
+  const grass = texture(1024, 512, (a, w, h) => {
+    const mid = h / 2
+    const soil = a.createLinearGradient(0, mid, 0, h)
+    soil.addColorStop(0, '#626340')
+    soil.addColorStop(0.18, '#747443')
+    soil.addColorStop(0.34, '#656334')
+    soil.addColorStop(0.48, '#534833')
+    soil.addColorStop(0.62, '#392e21')
+    soil.addColorStop(0.78, '#323526')
+    soil.addColorStop(1, '#3a4929')
+    a.fillStyle = soil
+    a.fillRect(0, mid, w, mid)
+    for (let i = 0; i < 29000; i++) {
+      const x = rand() * w,
+        y = rand()
+      a.fillStyle = rand() < 0.56 ? '#17210e54' : '#c6b67d4e'
+      a.fillRect(x, mid * (1 + y), 0.54 + rand() * 5.2, 0.67 + rand() * 2.8)
+      if (y < 0.49 || y > 0.79) {
+        a.strokeStyle = rand() < 0.47 ? '#454e16a1' : '#b2b07788'
+        a.lineWidth = 1.26
+        a.beginPath()
+        a.moveTo(x, mid * (1 + y))
+        a.lineTo(x + rand() * 17 - 7, mid * (1 + y) + rand() * 10 - 5)
+        a.stroke()
+      }
+    }
+    // Fine, cut edge grass interspersed with taller foxtails.
+    for (let j = 0; j < 56; j++) {
+      const x = (j % 2) * 512 + 87 + rand() * 338
+      const rise = 85 + rand() * 114
+      for (let i = 0; i < 19; i++) {
+        const u = x + rand() * 41 - 21,
+          dx = rand() * 100 - 46
+        const y = mid - rise * (0.47 + 0.63 * rand())
+        const leaf = a.createLinearGradient(0, mid, 0, y)
+        leaf.addColorStop(0, '#2c3315')
+        leaf.addColorStop(
+          1,
+          'hsl(' + (67 + rand() * 31) + ',41%,' + (23 + rand() * 26) + '%)',
+        )
+        a.fillStyle = leaf
+        a.beginPath()
+        a.moveTo(u, mid)
+        a.quadraticCurveTo(u + dx * 0.38, y - 12, u + dx, y + rand() * 13)
+        a.quadraticCurveTo(u + dx * 0.38 + 5, y - 7, u + 3.5, mid)
+        a.fill()
+      }
+      if (j % 5 === 0) {
+        const y = 36 + rand() * 85,
+          dx = rand() * 71 - 31
+        a.strokeStyle = '#859446'
+        a.lineWidth = 1.9
+        a.beginPath()
+        a.moveTo(x, mid)
+        a.quadraticCurveTo(x + dx * 0.12, y + 37, x + dx, y)
+        a.stroke()
+        for (let k = 0; k < 18; k++) {
+          a.fillStyle = k % 2 ? '#a89f6c' : '#848d38'
+          a.fillRect(
+            x + dx + (rand() - 0.5) * 7 + k * dx * 0.02,
+            y - 1.29 * k,
+            2.1,
+            4,
+          )
+        }
+      }
+    }
+  })
+  grass.wrapS = T.RepeatWrapping
+  const mat = new T.MeshLambertMaterial({
+    map: grass,
+    alphaTest: 0.34,
+    alphaToCoverage: true,
+    side: T.DoubleSide,
+  })
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.time = time
+    shader.uniforms.turf = { value: photo('land3').map }
+    shader.vertexShader =
+      'uniform float time;varying vec3 bank;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+    #include <begin_vertex>
+    bank=vec3(position.xz,0.);
+    if(uv.y>.51){
+      float gust=sin(dot(position.xz,vec2(.538,.284))-time*1.86+.79*sin(position.z*.71-time*.694));
+      bank.z=gust*.103;
+      transformed.xz+=vec2(.023,.014)*gust*(uv.y-.51)*2.;
+    }`,
+      )
+    shader.fragmentShader =
+      'uniform sampler2D turf;varying vec3 bank;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+    #include <map_fragment>
+    if(vMapUv.y<.5){
+      vec3 sod=texture2D(turf,bank.xy/1.32).rgb*vec3(.738,.9,.682);
+      float edge=smoothstep(.157,.377,vMapUv.y+sod.g*.31);
+      diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.681,.736,.59),sod,edge);
+    }`,
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          `
+    #include <normal_fragment_begin>
+    if(vMapUv.y>.51)normal=normalize(.28*normal+mat3(viewMatrix)*vec3(0.,1.,0.));
+    `,
+        )
+    dewShader(
+      shader,
+      `
+      if(vMapUv.y>.58){
+        vec2 grid=vMapUv*vec2(23.,9.2)+bank.xy*.318;
+        float exposed=.72*smoothstep(.58,.73,vMapUv.y);
+        outgoingLight+=exposed*glint(grid,bank.z,length(vViewPosition),vViewPosition,reflectedLight.directDiffuse.g);
+      }`,
+    )
+  }
+  return mat
+}
+// The OSM boundary follows the farm, while the small earthen ribs between
+// two levels belong to the game terrain. Grow a broken line of short damp
+// grass on those lips. Reuse a local buffer instead of storing blades for
+// every metre of every bank in the valley.
+function wetMargins(mat) {
+  const limit = 3200
+  const shape = new T.BufferGeometry()
+  const attribute = (name, width) => {
+    const data = new T.BufferAttribute(
+      new Float32Array(limit * 4 * width),
+      width,
+    )
+    data.setUsage(T.DynamicDrawUsage)
+    shape.setAttribute(name, data)
+    return data
+  }
+  const pos = attribute('position', 3)
+  const normal = attribute('normal', 3)
+  const uv = attribute('uv', 2)
+  const faces = []
+  for (let i = 0; i < limit * 4; i += 4)
+    faces.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
+  shape.setIndex(faces)
+  const mesh = new T.Mesh(shape, mat)
+  mesh.frustumCulled = false
+  mesh.receiveShadow = true
+  mesh.visible = false
+  scene.add(mesh)
+  let lastX = Infinity,
+    lastZ = Infinity,
+    count = 0
+  function lip(x, z, h, dx, dz) {
+    if (paddyLevel(x + dx, z + dz) === h) return
+    const seed = Math.sin(x * 73.164 + z * 15.17 + dx * 0.61 + dz * 2.91)
+    const rand = randomSequence(Math.floor((seed + 1) * 1467113))
+    const lush =
+      0.54 +
+      0.3 * Math.sin(0.91 * x + 0.37 * z) +
+      0.16 * Math.cos(1.91 * z - 0.31 * x)
+    const tufts = Math.floor(rand() + 0.56 + 2.58 * lush)
+    for (let j = 0; j < tufts; j++) {
+      const along = (j + rand()) / tufts - 0.5
+      const inset = 0.32 + 0.237 * rand()
+      const a = x + inset * dx + along * dz
+      const b = z + inset * dz - along * dx
+      const y = ground(a, b)
+      if (y < h - 0.009 || y > h + 0.051) continue
+      const width = 0.22 + 0.233 * rand()
+      const height =
+        (0.052 + 0.092 * lush + 0.068 * rand()) *
+        (1 - T.MathUtils.smoothstep(Math.hypot(lastX - a, lastZ - b), 12, 16))
+      if (height < 0.01) continue
+      const angle = rand() * Math.PI
+      for (let k = 0; k < 2 && count < limit; k++) {
+        const r = angle + 1.46 * k,
+          c = Math.cos(r),
+          s = Math.sin(r)
+        const cell = rand() < 0.5 ? 0.25 : 0.75
+        const lean = (rand() - 0.5) * 0.076
+        let i = count++ * 4
+        for (let side = -1; side <= 1; side += 2) {
+          const u = a + c * side * width * 0.5
+          const v = b + s * side * width * 0.5
+          const base = ground(u, v)
+          pos.setXYZ(i, u, base - 0.014, v)
+          pos.setXYZ(i + 1, u + s * lean, base + height, v - c * lean)
+          normal.setXYZ(i, s, 0, -c)
+          normal.setXYZ(i + 1, s, 0, -c)
+          uv.setXY(i, cell + side * 0.245, 0.513)
+          uv.setXY(i + 1, cell + side * 0.245, 0.992)
+          i += 2
+        }
+      }
+    }
+  }
+  return () => {
+    const { x, z } = camera.position
+    if ((lastX - x) ** 2 + (lastZ - z) ** 2 < 1) return
+    lastX = x
+    lastZ = z
+    count = 0
+    for (let i = Math.floor(x) - 16; i <= x + 16; i++)
+      for (let j = Math.floor(z) - 16; j <= z + 16; j++) {
+        const a = i + 0.5,
+          b = j + 0.5,
+          h = paddyLevel(a, b)
+        if (h === undefined) continue
+        lip(a, b, h, 1, 0)
+        lip(a, b, h, -1, 0)
+        lip(a, b, h, 0, 1)
+        lip(a, b, h, 0, -1)
+      }
+    mesh.visible = count > 0
+    shape.setDrawRange(0, count * 6)
+    if (count)
+      for (const a of [pos, normal, uv]) {
+        a.clearUpdateRanges()
+        a.addUpdateRange(0, count * 4 * a.itemSize)
+        a.needsUpdate = true
+      }
+  }
+}
+function fieldBanks() {
+  const groups = new Map(),
+    rand = randomSequence(9112),
+    sprout = randomSequence(3611)
+  for (const [, p, kind] of osm.fields) {
+    if (kind !== 'farmland') continue
+    let area = 0
+    for (let i = 1; i < p.length; i++)
+      area += p[i - 1][0] * p[i][1] - p[i][0] * p[i - 1][1]
+    for (let i = 1; i < p.length; i++) {
+      const [x, z] = p[i - 1],
+        [X, Z] = p[i],
+        length = Math.hypot(X - x, Z - z)
+      if (length < 0.63) continue
+      const dx = (X - x) / length,
+        dz = (Z - z) / length
+      const nx = -dz * Math.sign(area),
+        nz = dx * Math.sign(area)
+      const n = Math.ceil(length / 1.07)
+      let last,
+        phase = rand() * 3
+      for (let j = 0; j <= n; j++) {
+        const l = (j * length) / n,
+          u = x + dx * l,
+          v = z + dz * l
+        const margin = roadMargin(u, v)
+        // The berm is visible from the lanes, but never extend the grass
+        // over the lane itself, into a stream or across the festival ground.
+        if (
+          margin > -0.58 ||
+          margin < -11 ||
+          riverMargin(u, v) > -0.57 ||
+          (u > 32 && u < 72 && v > -21 && v < 4) ||
+          u < -790 ||
+          u > 590 ||
+          v < -1390 ||
+          v > 590
+        ) {
+          last = null
+          continue
+        }
+        const key = Math.floor(u / 53) * 1000 + Math.floor(v / 53)
+        if (!groups.has(key)) groups.set(key, { pos: [], uv: [], tri: [] })
+        const group = groups.get(key)
+        const wobble =
+          0.063 * Math.sin(0.9 * u + 0.61 * v) + 0.076 * (rand() - 0.5)
+        const height = 0.014 + 0.011 * rand()
+        const tuft =
+          0.128 + rand() * 0.143 + 0.115 * Math.sin(0.41 * u - 0.74 * v) ** 2
+        const point = { u, v, wobble, height, l: l + phase }
+        if (last) {
+          const { pos, uv, tri } = group
+          function cross(q) {
+            const k = pos.length / 3
+            function vertex(offset, rise, s, t) {
+              const a = q.u + nx * offset,
+                b = q.v + nz * offset
+              pos.push(a, ground(a, b) + rise, b)
+              uv.push(s, t)
+            }
+            // The edge of the earth strip sinks into the terrain at either side.
+            const s = q.l * 0.384
+            vertex(-0.329 + q.wobble, -0.018, s, 0.49)
+            vertex(-0.042 + q.wobble, q.height + 0.012, s, 0.357)
+            vertex(0.264 + q.wobble, q.height, s, 0.232)
+            vertex(0.798 + q.wobble, -0.031, s, 0.012)
+            return k
+          }
+          const a = last.group === group ? last.start : cross(last)
+          const b = cross(point)
+          function join(left, right) {
+            for (let d = 0; d < 3; d++)
+              tri.push(
+                left + d,
+                right + d,
+                left + d + 1,
+                left + d + 1,
+                right + d,
+                right + d + 1,
+              )
+          }
+          // Subdivide only at a sharp bend in the DEM. Otherwise a one-metre
+          // span can bridge the crease and leave a gap under the footpath.
+          let uneven = false
+          for (let d = 1; d <= 2; d++) {
+            const j = 3 * (a + d),
+              k = 3 * (b + d)
+            const y = ground(
+              (pos[j] + pos[k]) * 0.5,
+              (pos[j + 2] + pos[k + 2]) * 0.5,
+            )
+            const rise = (height + last.height) * 0.5 + (d === 1 ? 0.012 : 0)
+            if (Math.abs((pos[j + 1] + pos[k + 1]) * 0.5 - y - rise) > 0.017)
+              uneven = true
+          }
+          if (uneven) {
+            const mid = cross({
+              u: (u + last.u) * 0.5,
+              v: (v + last.v) * 0.5,
+              wobble: (wobble + last.wobble) * 0.5,
+              height: (height + last.height) * 0.5,
+              l: (last.l + point.l) * 0.5,
+            })
+            join(a, mid)
+            join(mid, b)
+          } else join(a, b)
+          // Scatter little fans around the crest instead of outlining a plot
+          // with two straight rows of weeds. Roots follow both sides of the bank.
+          const bunches = 1 + Number(sprout() < 0.43)
+          for (let m = 0; m < bunches; m++) {
+            const t = sprout(),
+              offset = wobble + 0.427 * sprout() - 0.267
+            const x0 = u + (last.u - u) * t + nx * offset,
+              z0 = v + (last.v - v) * t + nz * offset
+            const r0 = sprout() * Math.PI
+            const width = 0.379 + sprout() * 0.421
+            const h = tuft * (0.52 + sprout() * 0.62)
+            for (let arm = 0; arm < 2; arm++) {
+              const r = r0 + 1.51 * arm
+              const k = pos.length / 3
+              const variant = sprout() < 0.5 ? 0 : 0.5
+              const lean = (sprout() - 0.5) * 0.084
+              for (const side of [-0.5, 0.5]) {
+                const x = x0 + side * width * Math.cos(r),
+                  z = z0 + side * width * Math.sin(r)
+                const y = ground(x, z)
+                pos.push(
+                  x,
+                  y - 0.006,
+                  z,
+                  x + Math.sin(r) * lean,
+                  y + h,
+                  z - Math.cos(r) * lean,
+                )
+                const U = variant + 0.25 + side * 0.49
+                uv.push(U, 0.513, U, 0.992)
+              }
+              tri.push(k, k + 1, k + 2, k + 1, k + 3, k + 2)
+            }
+          }
+          point.group = group
+          point.start = b
+        }
+        last = point
+      }
+    }
+  }
+  const mat = bankMaterial()
+  refreshRushes = wetMargins(mat)
+  for (const { pos, uv, tri } of groups.values()) {
+    if (!tri.length) continue
+    const shape = new T.BufferGeometry()
+    shape.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    // Keep world positions at full precision. UVs and unit normals do not
+    // require full floats for the little grass blades and the ground strip.
+    shape.setAttribute(
+      'uv',
+      new T.Float16BufferAttribute(uv.map(T.DataUtils.toHalfFloat), 2),
+    )
+    shape.setIndex(tri)
+    shape.computeVertexNormals()
+    const normal = Int8Array.from(shape.attributes.normal.array, (v) =>
+      Math.round(v * 127),
+    )
+    shape.setAttribute('normal', new T.Int8BufferAttribute(normal, 3, true))
+    shape.computeBoundingSphere()
+    const sphere = shape.boundingSphere
+    const patch = new T.Mesh(shape, mat)
+    patch.receiveShadow = true
+    patch.userData.tile = [sphere.center.x, sphere.center.z, 40 + sphere.radius]
+    scene.add(patch)
+  }
+}
+export function riceFields() {
+  fieldBanks()
+  const rows = new Map()
+  const template = tuft()
+  const base = template.attributes.position
+  // OSM records farmland. Individual plots are interpreted as summer rice.
+  for (const [, polygon, kind] of osm.fields) {
+    if (kind !== 'farmland') continue
+    const { bearing, c, s, field, low, high } = paddyRows(polygon)
+    for (let v = low + rowInset; v < high - 0.5; v += rowSpacing * 3) {
+      const hits = []
+      for (let i = 1; i < field.length; i++) {
+        const [u, a] = field[i - 1],
+          [U, A] = field[i]
+        if (a > v !== A > v) hits.push(u + ((v - a) * (U - u)) / (A - a))
+      }
+      hits.sort((a, b) => a - b)
+      for (let j = 0; j < hits.length - 1; j += 2) {
+        for (let u = hits[j] + 0.77; u < hits[j + 1] - 0.689; u += 1.409) {
+          const x = u * c + v * s,
+            z = v * c - u * s
+          if (
+            x < -790 ||
+            x > 590 ||
+            z < -1390 ||
+            z > 590 ||
+            (x > 33 && x < 71 && z > -20 && z < 3)
+          )
+            continue
+          if (roadMargin(x, z) > -0.83 || riverMargin(x, z) > -0.47) continue
+          const k = Math.floor(x / 37) * 1000 + Math.floor(z / 37)
+          if (!rows.has(k)) rows.set(k, { roots: [], slope: [] })
+          const row = rows.get(k)
+          const turn = bearing
+          const y = ground(x, z),
+            left = ground(x - 0.5, z),
+            right = ground(x + 0.5, z)
+          const back = ground(x, z - 0.5),
+            front = ground(x, z + 0.5)
+          const dx = right - left,
+            dz = front - back
+          let floor = y
+          // A straight strip can overhang a sharp terrace. Check the bottom
+          // corners on uneven ground and sink just the affected plant group.
+          const bend =
+            Math.abs(left + right - 2 * y) + Math.abs(back + front - 2 * y)
+          if (Math.abs(dx) + Math.abs(dz) > 0.14 || bend > 0.027) {
+            const c = Math.cos(turn),
+              s = Math.sin(turn)
+            for (let k = 0; k < base.count; k++) {
+              if (base.getY(k) > 0) continue
+              const a = base.getX(k) * c + base.getZ(k) * s
+              const b = base.getZ(k) * c - base.getX(k) * s
+              floor = Math.min(
+                floor,
+                ground(x + a, z + b) - a * dx - b * dz + 0.049,
+              )
+            }
+          }
+          row.roots.push(x, floor, z, turn)
+          row.slope.push(dx, dz)
+        }
+      }
+    }
+  }
+  refreshHills = nearRice(rows, time, dewShader)
+  for (const { roots, slope } of rows.values()) {
+    const geo = new T.InstancedBufferGeometry()
+    geo.setIndex(template.index)
+    for (const [key, value] of Object.entries(template.attributes))
+      geo.setAttribute(key, value)
+    geo.instanceCount = roots.length / 4
+    const hill = new T.InstancedBufferAttribute(new Float32Array(roots), 4)
+    geo.setAttribute('hill', hill)
+    geo.setAttribute(
+      'slope',
+      new T.InstancedBufferAttribute(new Float32Array(slope), 2),
+    )
+    const sphere = new T.Sphere()
+    new T.Box3().setFromBufferAttribute(hill).getBoundingSphere(sphere)
+    sphere.radius += 1.34
+    geo.boundingSphere = sphere
+    // Beyond the nearest tiles two crossing rows retain the green canopy
+    // and its moving highlights. Both levels share the same instance data.
+    const far = new T.InstancedBufferGeometry()
+    for (const [name, attribute] of Object.entries(geo.attributes))
+      far.setAttribute(name, attribute)
+    far.setIndex([4, 6, 5, 6, 7, 5, 12, 14, 13, 14, 15, 13])
+    far.instanceCount = geo.instanceCount
+    far.boundingSphere = sphere
+    const patch = new T.LOD()
+    patch.position.copy(sphere.center)
+    for (const [data, range] of [
+      [geo, 0],
+      [far, 68],
+    ]) {
+      const part = new T.Mesh(data, riceTufts)
+      part.position.copy(sphere.center).negate()
+      part.receiveShadow = range === 0
+      part.updateMatrix()
+      part.matrixAutoUpdate = false
+      patch.addLevel(part, range, 0.061)
+    }
+    patch.userData.tile = [
+      sphere.center.x,
+      sphere.center.z,
+      126 + sphere.radius,
+    ]
+    scene.add(patch)
+  }
+}

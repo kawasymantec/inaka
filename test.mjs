@@ -6,6 +6,7 @@ const prod = process.env.URL
 const server = prod
   ? null
   : await createServer({
+      cacheDir: 'node_modules/.vite-game-test',
       server: { host: '127.0.0.1', port: 5199, strictPort: true, hmr: false },
       plugins: [
         {
@@ -17,10 +18,13 @@ const server = prod
                 code.split('renderer.setAnimationLoop')[0] +
                 `
  window.testGame={
- player,save,goal,extras,car,keys,delivery,roads:osm.roads,ground,collides,breakables,police,path,menu,close,
+ player,walkingSpeed,save,goal,extras,work,car,keys,delivery,roads:osm.roads,ground,collides,breakables,police,path,menu,close,
  get state(){return {driving,heat,chase,speed,mode,t,job,limit}},
+ get drops(){return particles.filter(p=>p.kind==='drop').length},
+ get smashed(){return breakables.filter(b=>!b.g.visible).map(b=>b.can?'pail':'crate')},
+ settle(){for(let i=0;i<440&&transfer;i++)update(.02)},
  tick(seconds){for(let i=0;i<Math.ceil(seconds*50);i++)update(.02)},
- jumpTo(x,z,heading=0){player.set(x,ground(x,z),z);yaw=heading;release();interact()},
+ jumpTo(x,z,heading=0){player.set(x,ground(x,z),z);yaw=hero.g.rotation.y=heading;hero.motion.reset();release();interact()},
  render(){render();$('loading').hidden=true;return renderer.info.render},
  restore(){close();resetCar();clearHeat(false);save.step=0;hud()}
  };update(.015);render();$('loading').hidden=true`
@@ -37,11 +41,18 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 768 } })
+page.setDefaultTimeout(135000)
 page.on('console', (m) => {
-  if (m.type() === 'error') errors.push(m.text().slice(0, 250))
+  if (m.type() === 'error') {
+    console.error(m.text())
+    errors.push(m.text().slice(0, 250))
+  }
 })
 let errors = []
-page.on('pageerror', (e) => errors.push(e.stack))
+page.on('pageerror', (e) => {
+  console.error(e)
+  errors.push(e.stack)
+})
 page.on('response', (r) => {
   if (r.status() >= 400) errors.push(r.url() + ' ' + r.status())
 })
@@ -59,8 +70,9 @@ try {
       })
   }
   assert.deepEqual(errors, [])
-  await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
+  await page.waitForSelector('#loading', { state: 'hidden', timeout: 145000 })
   await screenshot('start')
+  if (prod) console.log('Loaded the game from the distribution')
   if (!prod) {
     const diagnostic = await evaluate(() => {
       const g = testGame,
@@ -94,10 +106,40 @@ try {
   }
   await page.keyboard.press('m')
   assert.equal(await page.locator('#atlas').isVisible(), true)
+  for (const selector of ['#mini', '#atlas']) {
+    const variety = await page.locator(selector).evaluate((c) => {
+      const pixels = c
+        .getContext('2d')
+        .getImageData(0, 0, c.width, c.height).data
+      return new Set(new Uint32Array(pixels.buffer)).size
+    })
+    assert.ok(variety > 45, selector + ' has visible geography')
+  }
   await page.keyboard.press('Escape')
+  if (prod) console.log('Checked minimap and valley map')
+  if (prod) {
+    assert.equal(await evaluate(() => typeof window.testGame), 'undefined')
+    await page.keyboard.press('b')
+    await page
+      .locator('[data-photo] img')
+      .evaluateAll((imgs) => Promise.all(imgs.map((i) => i.decode())))
+    await page.locator('[data-photo=field]').click()
+    await page.getByRole('button', { name: '高台からの眺め' }).click()
+    await page.locator('#snapshot').evaluate((image) => image.decode())
+    assert.match(
+      await page.locator('.postmark').textContent(),
+      /北の林道の高台/,
+    )
+    await page.getByRole('button', { name: '撮影場所へ案内' }).click()
+    assert.match(await page.locator('#goal').textContent(), /北の林道の高台/)
+    await page.keyboard.press('m')
+    await page.getByRole('button', { name: '案内をやめる' }).click()
+    assert.match(await page.locator('#quest').textContent(), /風鈴まつり/)
+    console.log('Started and cancelled the lookout route from the photo album')
+  }
   if (!prod) {
     await page.keyboard.down('w')
-    await evaluate(() => testGame.tick(2.23))
+    await evaluate(() => testGame.tick(7.04 / testGame.walkingSpeed))
     await page.keyboard.up('w')
     assert.match(await page.locator('#action').innerText(), /源さん/)
     await page.keyboard.press('e')
@@ -109,6 +151,7 @@ try {
       g.jumpTo(87, 64)
     })
     await page.keyboard.press('f')
+    await evaluate(() => testGame.settle())
     assert.ok(await evaluate(() => testGame.state.driving))
     await page.keyboard.down('w')
     await evaluate(() => testGame.tick(2.52))
@@ -123,25 +166,47 @@ try {
       ),
     )
     await screenshot('truck')
+    await page.keyboard.down('Space')
+    await evaluate(() => testGame.tick(0.61))
+    await page.keyboard.up('Space')
     await page.keyboard.press('f')
+    await evaluate(() => testGame.settle())
     assert.ok(!(await evaluate(() => testGame.state.driving)))
     await evaluate(() => {
       let g = testGame
       g.restore()
+      g.jumpTo(67.61, -46.51, Math.PI / 2)
+    })
+    await page.keyboard.press('q')
+    await evaluate(() => testGame.tick(1.02))
+    assert.ok(
+      await evaluate(() => testGame.drops > 0),
+      'stone makes a splash in the rice plot',
+    )
+    assert.equal(await evaluate(() => testGame.state.heat), 0)
+    if (process.env.SHOTS) await screenshot('splash')
+    await evaluate(() => {
+      const g = testGame
+      g.tick(0.78)
       g.jumpTo(75, -44)
     })
     await page.keyboard.press('q')
-    await evaluate(() => testGame.tick(0.6))
+    await evaluate(() => testGame.tick(0.87))
     assert.ok(await evaluate(() => testGame.state.heat > 0))
+    assert.equal(await evaluate(() => testGame.drops), 0)
+    assert.ok(await evaluate(() => testGame.smashed.includes('pail')))
+    if (process.env.SHOTS) await screenshot('tin')
     await evaluate(() => testGame.tick(9))
     assert.equal(await evaluate(() => testGame.state.heat), 0)
     assert.equal(await evaluate(() => testGame.save.money), 2700)
     await evaluate(() => {
       let g = testGame
-      g.jumpTo(72, 53)
+      g.jumpTo(72, 43, Math.PI)
     })
     await page.keyboard.press('q')
-    await evaluate(() => testGame.tick(0.5))
+    await evaluate(() => testGame.tick(0.82))
+    assert.ok(await evaluate(() => testGame.smashed.includes('crate')))
+    if (process.env.SHOTS) await screenshot('timber')
     assert.ok(await evaluate(() => testGame.state.heat > 0))
     await evaluate(() => {
       let g = testGame
@@ -157,6 +222,7 @@ try {
       g.jumpTo(74.5, 8)
     })
     await page.keyboard.press('f')
+    await evaluate(() => testGame.settle())
     await page.keyboard.press('r')
     await page.keyboard.press('e')
     assert.equal(await evaluate(() => testGame.state.job), 1)
@@ -198,6 +264,7 @@ try {
     console.log('Delivery', jobOutcome)
     assert.deepEqual(jobOutcome, [-1, 1, 5200, null])
     await page.keyboard.press('f')
+    await evaluate(() => testGame.settle())
     const checks = await evaluate(() => {
       let g = testGame
       g.restore()
@@ -233,13 +300,73 @@ try {
       testGame.tick(0.04)
     })
     await screenshot('fields')
-    await evaluate(() => {
-      for (let e of testGame.extras()) {
-        testGame.jumpTo(e.x, e.z + 1)
-        document.querySelector('#action').click()
-        document.querySelector('#panel .primary').click()
+    for (const item of await evaluate(() =>
+      testGame
+        .extras()
+        .map(({ x, z, title, reward }) => ({ x, z, title, reward })),
+    )) {
+      const money = await page.evaluate(({ x, z }) => {
+        testGame.jumpTo(x, z + 1)
+        return testGame.save.money
+      }, item)
+      await page.keyboard.press('e')
+      assert.equal(await evaluate(() => testGame.state.mode), 'dialogue')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      assert.equal(await evaluate(() => testGame.state.mode), '')
+      assert.equal(await evaluate(() => testGame.save.errand), '')
+      await page.keyboard.press('e')
+      await page.keyboard.press('e')
+      assert.equal(await evaluate(() => testGame.save.money), money)
+      if (item.title === '梨のおすそ分け') {
+        const fruit = page.locator('#pears [data-slot]')
+        await fruit.first().waitFor({ state: 'visible' })
+        assert.equal(await fruit.count(), 9)
+        await page.keyboard.press('Escape')
+        assert.equal(await evaluate(() => testGame.state.mode), '')
+        assert.equal(await evaluate(() => testGame.save.money), money)
+        await page.keyboard.press('e')
+        await page.keyboard.press('e')
+        await page
+          .locator('#pears [data-slot][aria-label*="斑点"]')
+          .first()
+          .click()
+        assert.equal(
+          await page.locator('#pears [data-slot]:disabled').count(),
+          0,
+        )
+        for (let i = 0; i < 3; i++)
+          await page
+            .locator('#pears [data-slot][aria-label*="傷"]:enabled')
+            .first()
+            .click()
+        await page.locator('#pear-submit').click()
+      } else {
+        const cuts = item.title === '夏の草刈り' ? 3 : 1
+        for (let i = 0; i < cuts; i++) {
+          await evaluate(() => {
+            const spot = testGame.work.spot()
+            testGame.jumpTo(spot.x, spot.z)
+          })
+          await page.keyboard.press('e')
+          assert.ok(await evaluate(() => testGame.work.busy))
+          await evaluate(() => testGame.tick(2.56))
+          assert.equal(await evaluate(() => testGame.work.busy), false)
+          if (i + 1 < cuts) {
+            await page.reload({ waitUntil: 'networkidle' })
+            await page.waitForFunction(() => window.testGame !== undefined)
+            assert.equal(await evaluate(() => testGame.save.errand), item.title)
+            assert.equal(await evaluate(() => testGame.save.cut), i + 1)
+          }
+        }
       }
-    })
+      assert.equal(
+        await evaluate(() => testGame.save.money),
+        money + item.reward,
+      )
+      assert.equal(await evaluate(() => testGame.state.mode), '')
+    }
     assert.equal(
       await evaluate(
         () => JSON.parse(localStorage.getItem('inaka-summer-v1')).extras.length,
@@ -247,6 +374,7 @@ try {
       3,
     )
     await page.reload({ waitUntil: 'networkidle' })
+    await page.waitForFunction(() => window.testGame !== undefined)
     assert.equal(await evaluate(() => testGame.save.step), 6)
     await evaluate(() => {
       testGame.restore()
@@ -262,6 +390,84 @@ try {
   await page.waitForTimeout(350)
   await screenshot('mobile')
   assert.ok(await page.isVisible('#stick'))
+  if (prod) {
+    await page.goto(new URL('compare/index.html', page.url()).href)
+    for (const distance of ['230', '160']) {
+      await page.locator('[data-distance="' + distance + '"]').click()
+      const sources = await page
+        .locator('figure img')
+        .evaluateAll(async (imgs) => {
+          await Promise.all(imgs.map((img) => img.decode()))
+          return imgs.map((img) => [
+            img.getAttribute('src'),
+            img.naturalWidth,
+            img.naturalHeight,
+          ])
+        })
+      assert.deepEqual(sources, [
+        ['./' + distance + '.jpg', 1200, 720],
+        ['./' + distance + '-control.jpg', 1200, 720],
+      ])
+      await page.locator('#cut').press('Home')
+      assert.equal(await page.locator('#cut').inputValue(), '0')
+      await page.locator('[data-cut="100"]').click()
+      assert.equal(await page.locator('#cut').inputValue(), '100')
+      await page.locator('[data-cut="32"]').click()
+      await page.locator('#zoom').click()
+      assert.ok(
+        await evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      )
+      await screenshot('compare-' + distance)
+      if (distance === '230')
+        await page.setViewportSize({ width: 1280, height: 800 })
+    }
+    assert.equal(
+      await page.locator('#zoom').getAttribute('aria-pressed'),
+      'false',
+    )
+    console.log('Checked field comparisons on mobile and desktop')
+  } else {
+    // Send touch input through Chromium to exercise native pointer capture,
+    // including a second finger on Run while the stick is held forwards.
+    const device = await page.context().newCDPSession(page)
+    await device.send('Emulation.setTouchEmulationEnabled', {
+      enabled: true,
+      maxTouchPoints: 2,
+    })
+    const middle = async (selector, id) => {
+      const { x, y, width, height } = await page.locator(selector).boundingBox()
+      return { id, x: x + width / 2, y: y + height / 2 }
+    }
+    const touch = (type, ...touchPoints) =>
+      device.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const stick = await middle('#stick', 1)
+    const run = await middle('#run', 2)
+    const forward = { ...stick, y: stick.y - 42 }
+    const origin = await evaluate(() => testGame.player.toArray())
+    await touch('touchStart', stick)
+    await touch('touchMove', forward)
+    await touch('touchStart', forward, run)
+    assert.ok(await evaluate(() => testGame.keys.has('ShiftLeft')))
+    const moved = await evaluate(() => {
+      testGame.tick(1)
+      return testGame.player.toArray()
+    })
+    assert.ok(Math.hypot(moved[0] - origin[0], moved[2] - origin[2]) > 1.55)
+    await touch('touchEnd')
+    assert.equal(await evaluate(() => testGame.keys.has('ShiftLeft')), false)
+    assert.equal(
+      await page.locator('#stick>div').evaluate((s) => s.style.transform),
+      '',
+    )
+    const map = await middle('#mapButton', 1)
+    await touch('touchStart', map)
+    await touch('touchEnd')
+    await page.locator('#atlas').waitFor({ state: 'visible' })
+    await device.detach()
+    console.log('Mobile touch: movement, running, release and map')
+  }
   assert.deepEqual(errors, [])
   console.log('PASS')
 } finally {

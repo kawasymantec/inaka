@@ -1,5 +1,5 @@
 import xml.etree.ElementTree as E
-from collections import Counter
+from road_widths import road_profile, split_roads
 import math
 osm=E.parse('map.osm')
 def tag(n):return {i.get('k'):i.get('v') for i in n.findall('tag')}
@@ -29,9 +29,8 @@ for id,(t,p) in ways.items():
  poly=list(map(screen,p))
  if 'highway'in t:
   k=t['highway']
-  w={'path':1.6,'steps':1.4,'footway':1.7,'service':3,'track':2.6,'unclassified':4.3,'residential':4.2,'secondary':7.5}.get(k,3.8)
-  if t.get('width','').isdigit():w=float(t['width'])
-  roads.append([int(id),p,k,w,t.get('name',''),t.get('surface',''),t.get('bridge')=='yes'])
+  w,info=road_profile(int(id),p,t)
+  roads.append([int(id),p,k,w,t.get('name',''),t.get('surface',''),t.get('bridge')=='yes',info])
  if 'waterway'in t and t['waterway']in ['river','stream','ditch','drain']:
   rivers.append([int(id),p,{'river':9,'stream':3}.get(t['waterway'],1),t.get('name','')])
  if 'building'in t:buildings.append([int(id),p])
@@ -43,7 +42,7 @@ for id,(t,p) in ways.items():
 for _,p,w,_ in rivers:draw.line(list(map(screen,p)),fill=(0,0,1),width=int(2*w),joint='curve')
 network=[]
 for border in [True,False]:
- for id,p,k,w,name,surface,bridge in sorted(roads,key=lambda r:r[3]):
+ for id,p,k,w,name,surface,bridge in sorted(split_roads(roads),key=lambda r:r[3]):
   stone=surface in ['paving_stones','sett'] or id==161838073
   level=126 if border else 255
   color=(level,0,0) if stone else (0,level,0)

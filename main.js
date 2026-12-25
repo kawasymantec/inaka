@@ -1,13 +1,33 @@
-import { osm, nearest } from './terrain.js'
-import { path, guide } from './routing.js'
+import {
+  weather,
+  clearSky,
+  weatherLabel,
+  weatherTime,
+  rainfall,
+  changeWeather,
+} from './shower.js'
+import { openWorkshop } from './workshop.js'
+import { createFieldwork, circular, mowing } from './fieldwork.js'
+import { neighbourhood } from './postAndPears.js'
+import { createVergeWork } from './vergeWork.js'
+import { createAlbum } from './scrapbook.js'
+import './album.css'
+import { pictureLabel, nextPicture, tune } from './quality.js'
+import { fair } from './festival.js'
+import { launch, followFireworks } from './hanabi.js'
+import { fauna } from './fauna.js'
+import { develop } from './finish.js'
+import { solar } from './vista.js'
+import { osm, nearest, footing, shopAt } from './terrain.js'
+import { path, guide, dismount } from './routing.js'
 import {
   T,
   renderer,
+  loading,
   scene,
   camera,
   ambient,
   sun,
-  sky,
   panorama,
   pi,
   ground,
@@ -23,42 +43,70 @@ import {
 import {
   collides,
   lights,
-  bells,
+  bellLocations,
   breakables,
   wheel,
   smoke,
   vendors,
   glow,
+  waterLayer,
   cull,
 } from './world.js'
+import { wind } from './plants.js'
+import {
+  scenic,
+  toggleFinder,
+  expose,
+  finderInput,
+  zoom,
+  eyeLevel,
+  adjustFinder,
+} from './viewfinder.js'
+import { current } from './landscape.js'
+import { waterAt, wetStep } from './ripples.js'
+import { scatterCargo, updateCargo } from './cargoImpact.js'
+import { reflections } from './reflections.js'
+import { createCrowd } from './crowd.js'
+import { countryRide } from './countryRide.js'
+import { carBlocked, vehicleBody, overlaps, roadMargin } from './collision.js'
+import { getInOrOut } from './boarding.js'
 import { person, truck } from './people.js'
 const $ = (id) => document.getElementById(id)
-const hero = person(84.7, 61),
+import { walkingSpeed, runningSpeed, teaSpeed } from './motion.js'
+const hero = person(84.7, 61, undefined, 'haru'),
   car = truck(),
   local = person(85.8, 69.4, 0x827057, 'man')
 local.g.rotation.y = 0.2
 hero.g.rotation.y = car.rotation.y = -2.72
-import { drawMap } from './map.js'
+car.rig.ground()
+import { drawMap, markerAt } from './map.js'
 import * as audio from './sound.js'
 const { sin, cos, min, max, hypot, abs, round } = Math
+
 const clamp = (v, a, b) => max(a, min(v, b)),
   angle = (x) => Math.atan2(sin(x), cos(x))
 const player = hero.g.position,
   vec = new T.Vector3(),
   canvas = renderer.domElement
-const saveKey = 'inaka-summer-v1'
-let save = { step: 0, money: 3000, minute: 570, extras: [], visited: 0 }
-try {
-  Object.assign(save, JSON.parse(localStorage.getItem(saveKey)))
-} catch {}
+import { key as saveKey, readProgress, storeProgress } from './progress.js'
+let saveUnavailable = false
 function persist() {
-  try {
-    localStorage.setItem(saveKey, JSON.stringify(save))
-  } catch {}
+  const unavailable = !storeProgress(save)
+  if (unavailable && !saveUnavailable) {
+    setTimeout(
+      () =>
+        notify(
+          '保存できません。ブラウザの保存設定や空き容量を確認してください。',
+          5300,
+        ),
+      120,
+    )
+  }
+  saveUnavailable = unavailable
 }
-const widow = person(30, 197, 0x984443),
-  kid = person(89, 207, 0x338991, 'kid'),
-  potter = person(6, 234, 0x414d66, 'man'),
+const widow = person(46.3, 192.9, 0x984443),
+  kid = person(90.12, 207.3, 0x338991, 'kid'),
+  potter = person(6, 234, 0x414d66, 'potter'),
   girl = person(54, -9, 0xe35843, 'woman')
 kid.g.scale.setScalar(0.79)
 widow.g.rotation.y = 1.1
@@ -68,46 +116,19 @@ const police = person(0, 35, 0x4174a4, 'cop')
 police.g.visible = false
 const people = [local, widow, kid, potter, girl],
   walkers = []
-for (let [x, z, range, c] of [
+for (let [x, z, range, c, slope = 0] of [
   [78, 39, 5, 0xb44e44],
   [77, 2, 9, 0x345789],
   [69, -59, 5, 0xe6aa32],
   [122, 126, 2, 0x657a43],
-  [108, 157, 3, 0x78988f],
+  [109.56, 157, 3.91, 0x78988f, -0.443],
   [84, 232, 3, 0x924467],
 ]) {
   let actor = person(x, z, c, 'man')
-  walkers.push({ actor, z, range })
+  walkers.push({ actor, z, range, slope })
   people.push(actor)
 }
-function cat(x, z) {
-  let a = place(x, z, 2.19)
-  shadow(a, 0.98, 0.55)
-  ball(a, 0xffefd2, 0, 0.27, 0, 0.21, 0.19, 0.346, true)
-  ball(a, 0xc47b36, 0, 0.38, 0.08, 0.188, 0.114, 0.199)
-  ball(a, 0xffedc7, 0, 0.434, -0.27, 0.19, 0.18, 0.162, true)
-  for (let s of [-1, 1]) {
-    cyl(
-      a,
-      s === 1 ? 0x292729 : 0xc17837,
-      0.12 * s,
-      0.591,
-      -0.27,
-      0,
-      0.18,
-      0.085,
-      5,
-    )
-    ball(a, 0x211f1c, 0.076 * s, 0.454, -0.41, 0.021)
-    for (let k of [-1, 1])
-      cyl(a, 0xfff4db, 0.101 * s, 0.13, 0.19 * k, 0.059, 0.26)
-  }
-  cyl(a, 0xc33a1e, 0, 0.316, -0.231, 0.153, 0.061)
-  bake(a)
-  let tail = group(a, 0, 0.3, 0.21)
-  cyl(tail, 0xa35626, 0, 0.211, 0, 0.038, 0.45, 0.049)
-  return { a, tail }
-}
+import { cat } from './tama.js'
 const tama = cat(13, 258)
 const steps = [
   [
@@ -169,56 +190,91 @@ const side = [
   [
     72,
     2,
-    '回覧板の行方',
-    '公民館の回覧板がベンチに置きっぱなし。隣組のポストへ入れておこう。',
-    '回覧板を回す',
+    circular,
+    '祭りの当番表ば回しよると。橋の向こうにある二組の赤い回覧受けに入れてくれんね？',
+    '回覧板を預かる',
     250,
   ],
   [
     -211,
     -550,
     '梨のおすそ分け',
-    '袋いっぱいの伊万里梨。傷のある分は今夜のコンポートにするけん、選り分けてくれんね？',
+    '今朝もいだ伊万里梨。傷のある分は今夜のコンポートにするけん、選り分けてくれんね？',
     '梨を選り分ける',
     400,
   ],
   [
     150,
     85,
-    '夏の草刈り',
+    mowing,
     '道ばたの草が伸びて、通学路のカーブミラーが見えん。日が落ちる前に、ひと仕事しよう。',
-    '鎌で草を刈る',
+    '草刈りを引き受ける',
     600,
   ],
 ].map(([x, z, title, body, action, reward]) => {
   let npc = person(x, z, 0x656d46, 'man')
   people.push(npc)
   npc.g.rotation.y = pi
-  return { x, z, title, body, action, reward, npc }
+  return {
+    get x() {
+      return npc.g.position.x
+    },
+    get z() {
+      return npc.g.position.z
+    },
+    title,
+    body,
+    action,
+    reward,
+    npc,
+  }
 })
+const save = readProgress(
+  steps.length,
+  side.map((item) => item.title),
+)
+const work = createFieldwork({
+  hero,
+  save,
+  neighbourhood: neighbourhood(),
+  verge: createVergeWork(),
+  notify,
+  finish() {
+    const item = side.find((e) => e.title === save.errand)
+    save.errand = ''
+    save.cut = 0
+    award(item)
+  },
+  checkpoint() {
+    persist()
+    hud()
+  },
+})
+const crowd = createCrowd(people, walkers, car, alertCop)
+const cyclist = countryRide(crowd, alertCop)
+crowd.join(cyclist)
+const celebration = fair(crowd, kid, potter, widow, walkers)
 let driving = false,
   yaw = -2.72,
   pitch = 0.111,
-  phase = 0,
   speed = 0,
-  lift = 0,
-  vertical = 0,
   t = 0,
   heat = 0,
   chase = 0,
-  thrown = 0,
   action = null,
   mode = '',
   toastTimer,
   joystick = [0, 0],
   stickId = null,
   drag = null,
-  lookTime = 0,
-  fireworks = 0
+  lookTime = 0
 const keys = new Set(),
   particles = [],
   goal = () => (job >= 0 ? delivery[job] : steps[save.step]?.[0].position),
-  extras = () => side.filter((e) => !save.extras.includes(e.title))
+  extras = () =>
+    side.filter(
+      (e) => !save.extras.includes(e.title) && e.title !== save.errand,
+    )
 // Optional hot cargo run. Players choose to take it from the parked truck.
 const delivery = [
   { x: 73, z: 8, name: '集荷場', info: '荷物を積む' },
@@ -230,7 +286,8 @@ const delivery = [
 let job = -1,
   limit = 0,
   boost = 0
-const cargo = group(car, 0, 0.77, 0.59)
+const cargo = group(car, 0, 0.77, 0.56)
+cargo.scale.set(0.897, 1, 0.95)
 for (let i of [-1, 1]) {
   box(cargo, 0x804926, 0.353 * i, 0.23, 0, 0.672, 0.45, 1.13)
   for (let j of [-1, 1])
@@ -250,6 +307,8 @@ function requestRun() {
         dist(delivery[0]) < 5 ? '箱を積んで出発' : '集荷場を地図に表示',
         () => {
           close()
+          pin = null
+          album.select(null)
           job = 0
           hud()
           shipment(0)
@@ -300,6 +359,7 @@ function buy() {
         () => {
           save.money -= 140
           boost = 60
+          hero.motion.act('tea')
           persist()
           hud()
           close()
@@ -313,6 +373,75 @@ function buy() {
 }
 const pos = () => (driving ? car.position : player),
   dist = (a, b = pos()) => hypot(a.x - b.x, a.z - b.z)
+function sunPosition() {
+  const hour = clamp((save.minute - 336) / 830, 0, 1)
+  return {
+    height: 0.081 + 1.194 * sin(hour * pi),
+    azimuth: (0.5 - hour) * 3.671,
+  }
+}
+function openCamera(
+  item = album.near ? album.point : null,
+  waitForSun = false,
+) {
+  if (driving || transfer || work.busy || heat || scenic) return
+  toggleFinder()
+  if (!item || !scenic) return
+  if (waitForSun && item.id === 'field') {
+    save.minute = item.high ? 376 : 487
+    clearSky()
+    lighting()
+    persist()
+  }
+  // Frame the reflection of the actual moving sun just below the centre
+  // of the picture. In overcast weather look along the rows instead.
+  if (
+    item.id === 'field' &&
+    !item.high &&
+    weather.rain < 0.28 &&
+    save.minute < 1100
+  ) {
+    const light = sunPosition()
+    yaw = angle(light.azimuth - pi)
+    pitch = clamp(light.height - 0.139, 0.226, 1.04)
+    return
+  }
+  // The traveller can be a step to the left of the indicated spot.
+  // Aim at the subject of the composition, keeping free camera control.
+  const metres =
+    item.metres ??
+    { bell: 2.86, bridge: 1.91, ridge: 78, field: 16, fair: 12, brook: 13 }[
+      item.id
+    ]
+  const dx = player.x - item.x + sin(item.yaw) * metres
+  const dz = player.z - item.z + cos(item.yaw) * metres
+  yaw = Math.atan2(dx, dz)
+  pitch = clamp(
+    Math.atan2(
+      player.y - ground(item.x, item.z) + Math.tan(item.pitch) * metres,
+      Math.max(0.64, hypot(dx, dz)),
+    ),
+    -0.88,
+    1.25,
+  )
+  for (let i = 0; i < item.zoom; i++) finderInput('Equal')
+}
+let pin = null
+const album = createAlbum({
+  panel,
+  close,
+  distance: dist,
+  frame: openCamera,
+  available: () => job < 0 && !heat && !transfer && !work.busy,
+  onFoot: () => !driving && !transfer,
+  onSelect: (item) => {
+    if (item) pin = null
+    hud()
+    interact()
+  },
+})
+const destination = () =>
+  job >= 0 ? goal() : pin || album.point || work.target() || goal()
 function notify(s, d = 2800) {
   $('toast').textContent = s
   clearTimeout(toastTimer)
@@ -324,6 +453,25 @@ function hud() {
   $('quest').textContent = step?.[1] || '風鈴まつりの夜'
   $('goal').textContent =
     step?.[2] || '里の頼まれごと　' + save.extras.length + ' / 3　・　自由散策'
+  if (save.errand && job < 0) {
+    $('quest').textContent = save.errand
+    $('goal').textContent = work.description()
+  }
+  if (album.point) {
+    $('quest').textContent = '夏の写真帳　' + album.point.title
+    $('goal').textContent = album.near
+      ? driving
+        ? '車を降りて撮影しよう'
+        : '撮影場所に到着　・　調べる'
+      : album.point.district + 'に向かう'
+  }
+  if (pin) {
+    $('quest').textContent = '自由散策'
+    $('goal').textContent = '地図に記した場所に向かう'
+  }
+  $('hud').classList.toggle('excursion', !!pin)
+  for (const icon of [$('task'), $('marker')])
+    icon.querySelector('em').textContent = pin ? '●' : '!'
   $('money').textContent = save.money.toLocaleString('ja-JP')
   $('wanted').textContent = heat ? '★'.repeat(heat) + '☆'.repeat(3 - heat) : ''
   $('keys').innerHTML = (
@@ -333,6 +481,7 @@ function hud() {
           ['A D', 'ハンドル'],
           ['Space', 'ブレーキ'],
           ['F', '降りる'],
+          ['Q', '警笛'],
           ['M', '地図'],
         ]
       : [
@@ -340,6 +489,7 @@ function hud() {
           ['Shift', '走る'],
           ['F', '乗車'],
           ['Q', '投石'],
+          ['V', '写真'],
           ['M', '地図'],
         ]
   )
@@ -356,8 +506,12 @@ function release() {
   joystick = [0, 0]
   $('stick').firstElementChild.style.transform = ''
 }
+let speaking = null,
+  exchangeTime = 0
 function close() {
+  speaking = null
   mode = ''
+  $('hud').inert = false
   $('overlay').hidden = true
   release()
 }
@@ -365,10 +519,15 @@ function panel(name, title, body, actions) {
   release()
   audio.rev(-1)
   mode = name
+  $('hud').inert = true
   $('overlay').hidden = false
   const p = $('panel')
   p.className = name
-  p.innerHTML = '<h2>' + title + '</h2>' + body
+  p.innerHTML = '<h2 id="panel-title">' + title + '</h2>' + body
+  p.setAttribute('role', 'dialog')
+  p.setAttribute('aria-modal', 'true')
+  p.setAttribute('aria-labelledby', 'panel-title')
+  p.tabIndex = -1
   actions.forEach(([label, fn], i) => {
     let b = document.createElement('button')
     b.textContent = label
@@ -377,16 +536,23 @@ function panel(name, title, body, actions) {
     p.append(b)
   })
   p.scrollTop = 0
+  p.focus({ preventScroll: true })
 }
 function startShow() {
-  fireworks = 13
+  celebration.gather(true)
+  launch()
   yaw = 0
-  pitch = -0.095
+  pitch = -0.145
   player.set(52, ground(52, -2), -2)
   hero.g.rotation.y = 0
+  hero.motion.reset()
 }
 function complete() {
+  pin = null
+  if (album.point) album.select(null)
   let step = steps[save.step++]
+  hero.motion.act(save.step === 4 ? 'feed' : 'talk', step[0].position)
+  if (save.step === 4) tama.feed(hero.motion)
   save.money += step[6]
   save.minute = Math.min(1090, save.minute + 58)
   if (!goal()) {
@@ -407,23 +573,70 @@ function complete() {
 }
 function talk() {
   const step = steps[save.step]
+  speaking = step[0]
+  exchangeTime = 0
+  hero.motion.act('talk', step[0].position)
   panel('dialogue', step[3], '<p>' + step[4] + '</p>', [
     [step[5], complete],
     ['あとで', close],
   ])
 }
+function award(e) {
+  if (!e || save.extras.includes(e.title)) return
+  save.extras.push(e.title)
+  save.money += e.reward
+  persist()
+  close()
+  hud()
+  interact()
+  audio.chime()
+  notify('お礼をもらった　＋¥' + e.reward)
+}
+function cancelErrand() {
+  work.stop()
+  save.errand = ''
+  save.cut = 0
+  persist()
+  hud()
+  close()
+  interact()
+}
 function help(e) {
-  panel('dialogue', e.title, '<p>' + e.body + '</p>', [
+  speaking = e.npc.g
+  exchangeTime = 0
+  hero.motion.act('talk', speaking.position)
+  const outside = e.title === circular || e.title === mowing
+  const warning =
+    outside && save.errand
+      ? '<p>今の「' +
+        save.errand +
+        '」は中断します。再び声をかけると最初から手伝えます。</p>'
+      : ''
+  panel('dialogue', e.title, '<p>' + e.body + '</p>' + warning, [
     [
       e.action,
       () => {
-        save.extras.push(e.title)
-        save.money += e.reward
+        close()
+        if (!outside) {
+          mode = 'pears'
+          $('hud').inert = true
+          import('./pears.js')
+            .then(({ openPears }) => openPears(close, () => award(e)))
+            .catch((error) => {
+              console.error(error)
+              close()
+              notify('梨の選別を始められませんでした。もう一度お試しください。')
+            })
+          return
+        }
+        pin = null
+        album.select(null)
+        save.errand = e.title
+        save.cut = 0
         persist()
         hud()
-        close()
-        audio.chime()
-        notify('お礼をもらった　＋¥' + e.reward)
+        interact()
+        notify(work.description())
       },
     ],
     ['またあとで', close],
@@ -432,9 +645,10 @@ function help(e) {
 function mapState() {
   return {
     p: pos(),
-    line: guide(pos(), goal(), job),
+    line: guide(pos(), destination(), job, driving ? null : crowd.parked()),
     yaw,
-    goal: goal(),
+    goal: destination(),
+    pin: !!pin,
     car: car.position,
     cop: heat ? police.g.position : null,
     driving,
@@ -450,17 +664,69 @@ function openMap(region = null) {
       pos().z > 400 ||
       pos().x < -150 ||
       pos().x > 350 ||
-      goal()?.z < -118
+      destination()?.z < -118
   if (mode === 'map') return close()
   panel(
     'map',
     '大川内山　散策図',
-    '<canvas id="atlas" width="720" height="720"></canvas><div>▲ 現在地　<span style="color:#ffd165">◆ 目的地</span>　<span style="color:#8df5fb">？ 頼まれごと</span>　▰ 軽トラ　箱 集荷場　<span style="color:#f57f6b">■ 自販機</span></div><p>' +
+    '<canvas id="atlas" width="720" height="720" aria-label="大川内山の地図"></canvas>' +
+      '<div class="map-key"><span>▲ 現在地</span><span style="color:' +
+      (pin ? '#95f5e5' : '#ffd165') +
+      '">◆ 目的地</span><span style="color:#8df5fb">？ 頼まれごと</span><span>▰ 軽トラ</span><span>箱 集荷場</span><span style="color:#f57f6b">■ 自販機</span></div>' +
+      '<div class="map-caption"><strong>' +
       $('goal').textContent +
-      (goal() ? '　約 ' + round(dist(goal())) + ' m' : '') +
-      '</p>',
+      '</strong>' +
+      (destination() ? '　約 ' + round(dist(destination())) + ' m' : '') +
+      '<small id="plan">' +
+      (job < 0
+        ? '地図を押すと、好きな場所を目的地にできます。'
+        : '荷物の運搬中は配達ルートを表示します。') +
+      '</small></div>',
     [
       ['里に戻る', close],
+      ['夏の写真帳', album.open],
+      ...(album.point
+        ? [
+            [
+              '案内をやめる',
+              () => {
+                album.select(null)
+                close()
+              },
+            ],
+          ]
+        : []),
+      ...(save.errand && !pin && !album.point && job < 0 && !work.busy
+        ? [
+            [
+              '手伝いを中断',
+              () =>
+                panel(
+                  'menu',
+                  '手伝いを中断しますか？',
+                  '<p>「' +
+                    save.errand +
+                    '」は、声をかけると最初から手伝えます。</p>',
+                  [
+                    ['続ける', close],
+                    ['中断する', cancelErrand],
+                  ],
+                ),
+            ],
+          ]
+        : []),
+      ...(pin
+        ? [
+            [
+              '印を消す',
+              () => {
+                pin = null
+                hud()
+                close()
+              },
+            ],
+          ]
+        : []),
       [
         region ? '集落を拡大' : '広域地図',
         () => {
@@ -472,10 +738,28 @@ function openMap(region = null) {
     ],
   )
   drawMap(mapState(), $('atlas'), region)
+  if (job < 0) {
+    $('atlas').className = 'selectable'
+    $('atlas').onclick = (e) => {
+      const item = markerAt(e, region)
+      if (!item) {
+        $('plan').textContent = '里の中で足を下ろせる場所を選んでください。'
+        return
+      }
+      if (album.point) album.select(null)
+      pin = item
+      hud()
+      mode = ''
+      openMap(region)
+    }
+  }
 }
 function resetCar() {
   if (heat) return notify('追跡中は移動できません')
   endRun(false)
+  work.stop()
+  transfer = null
+  car.rig.open(1, 0)
   driving = false
   speed = 0
   yaw = -2.72
@@ -485,28 +769,125 @@ function resetCar() {
   player.set(84.7, ground(84.7, 61), 61)
   car.position.set(88.4, ground(88.4, 64.1), 64.1)
   car.rotation.y = yaw
+  car.rig.ground()
+  hero.motion.reset()
   close()
   hud()
 }
-function menu() {
+function instructions() {
+  const group = (title, items) =>
+    '<section><h3>' +
+    title +
+    '</h3>' +
+    items
+      .map(([name, key]) => '<div>' + name + '<kbd>' + key + '</kbd></div>')
+      .join('') +
+    '</section>'
   panel(
-    'menu',
+    'instructions',
+    '操作方法',
+    '<div class="control-guide">' +
+      group('里を歩く', [
+        ['移動', 'W A S D'],
+        ['走る', 'Shift'],
+        ['見回す', 'ドラッグ・矢印'],
+        ['話す・調べる', 'E'],
+        ['跳ぶ', 'Space'],
+        ['投石', 'Q'],
+      ]) +
+      group('軽トラ', [
+        ['乗る・降りる', 'F'],
+        ['進む・戻る', 'W S'],
+        ['ハンドル', 'A D'],
+        ['加速・ブレーキ', 'Shift・Space'],
+        ['警笛', 'Q'],
+        ['訳ありの荷物', 'R'],
+      ]) +
+      group('写真と散策', [
+        ['地図', 'M'],
+        ['夏の写真帳', 'B'],
+        ['写真モード', 'V'],
+        ['撮影の高さ', 'C'],
+        ['ズーム', 'ホイール・＋−'],
+        ['写真を保存', 'Enter'],
+        ['空模様の変更', 'Y'],
+      ]) +
+      '</div><p>窯元の開いた入口から中へ進み、「調べる」を使うと絵付けができます。器物を壊したり、人を傷つけたりすると、駐在さんが追いかけてきます。</p><p>スマホでは左のスティックで移動し、画面をスワイプして見回します。右のボタンで調べたり、車を運転したりできます。</p>',
+    [
+      ['メニューに戻る', menu],
+      ['続ける', close],
+    ],
+  )
+}
+function menu() {
+  const tally = (label, current, total) =>
+    '<div><span>' +
+    label +
+    '</span><b>' +
+    current +
+    ' <small>/ ' +
+    total +
+    '</small></b><i style="--done:' +
+    (100 * current) / total +
+    '%"></i></div>'
+  panel(
+    'menu pause',
     'ばあちゃんの夏休み',
-    '<p>佐賀県 伊万里市・大川内山　／　八月の風鈴まつり<br>物語 ' +
-      save.step +
-      ' / 6　　頼まれごと ' +
-      save.extras.length +
-      ' / 3　　自動保存</p><p>WASD で移動、ドラッグか矢印キーで見回す。Shift で走り、Space でジャンプ。E で話す・調べる。F で軽トラに乗り降り。運転中は Space でブレーキ、R で運搬ミッション。<br>Q で正面に投石。木箱や空き缶を壊すと駐在さんに追われます。捕まると修理代がかかります。<br>スマホでは左スティックで移動、画面をスワイプして視点を操作します。</p>',
+    '<div class="pause-place">佐賀県　伊万里市　大川内山<span>風鈴まつり</span></div>' +
+      (saveUnavailable
+        ? '<span class="unsaved">この端末では進行を保存できません</span>'
+        : '') +
+      '<div class="completion">' +
+      tally('物語', save.step, steps.length) +
+      tally('頼まれごと', save.extras.length, side.length) +
+      '</div>' +
+      '<div class="pause-goal"><small>◆　' +
+      $('quest').textContent +
+      '</small>' +
+      $('goal').textContent +
+      '</div>',
     [
       ['続ける', close],
+      ...(!driving && !transfer && !heat && !work.busy
+        ? [
+            [
+              '写真モード（V）',
+              () => {
+                close()
+                openCamera()
+              },
+            ],
+          ]
+        : []),
+      ['夏の写真帳（B）', album.open],
       ['里の地図', openMap],
+      [
+        weatherLabel(),
+        (e) => {
+          e.currentTarget.textContent = changeWeather()
+        },
+      ],
+      [
+        pictureLabel(),
+        (e) => {
+          nextPicture()
+          e.currentTarget.textContent = pictureLabel()
+        },
+      ],
+      ['操作方法', instructions],
       ['出発地点に戻る', resetCar],
       [
         '時間を進める',
         () => {
           if (heat) return notify('追跡中は休めません')
           save.minute =
-            save.minute < 900 ? 1040 : save.minute < 1100 ? 1140 : 570
+            save.minute < 520
+              ? 570
+              : save.minute < 900
+                ? 1040
+                : save.minute < 1100
+                  ? 1140
+                  : 389
           persist()
           close()
         },
@@ -545,43 +926,75 @@ $('sound').onclick = () => {
   )
   if (!audio.muted) audio.chime()
 }
+let transfer = null
 function ride() {
-  if (driving) {
-    let c = car.position
-    for (let off of [1.62, -1.62, 2.15, -2.15]) {
-      let x = c.x + cos(car.rotation.y) * off,
-        z = c.z - sin(car.rotation.y) * off
-      if (collides(x, z)) continue
-      endRun(false)
-      player.set(x, ground(x, z), z)
-      hero.g.visible = true
-      driving = false
-      speed = 0
-      hero.g.rotation.y = car.rotation.y
-      hud()
-      return
-    }
-    notify('少し広いところに停めよう')
-  } else if (dist(car.position) < 3.45) {
-    driving = true
-    speed = lift = vertical = 0
-    hero.g.visible = false
-    yaw = car.rotation.y
-    lookTime = 0
-    hud()
-    audio.tone(93, 0.34, 0.23, 47)
-  } else
+  if (transfer || work.busy || (!driving && hero.motion.busy)) return
+  if (!driving && dist(car.position) >= 3.45) {
     notify(
       '軽トラまで ' +
         Math.ceil(dist(car.position)) +
         ' m　・　地図の車マークへ',
     )
+    return
+  }
+  if (driving && abs(speed) > 1.55) {
+    notify('ブレーキで軽トラを停めてから降りよう')
+    return
+  }
+  transfer = getInOrOut(
+    hero,
+    car,
+    crowd,
+    !driving,
+    yaw,
+    (entered, cancelled) => {
+      transfer = null
+      if (cancelled) {
+        notify('ドアのそばに移動しよう')
+        return
+      }
+      driving = entered
+      hero.g.visible = !entered
+      lookTime = 0
+      if (entered) audio.tone(93, 0.34, 0.23, 47)
+      hud()
+    },
+  )
+  if (!transfer) {
+    notify('ドアを開けられる場所に移動しよう')
+    return
+  }
+  speed = 0
+  if (driving) endRun(false)
+}
+function paint(floor) {
+  release()
+  audio.rev(-1)
+  mode = 'workshop'
+  $('hud').inert = true
+  openWorkshop(floor, () => {
+    close()
+    interact()
+  })
 }
 function interact() {
   action = null
   let label = '',
     k = 'E'
-  if (job < 0 && !driving && goal() && dist(goal()) < 2.95) {
+  const floor = !driving && shopAt(player.x, player.z)
+  if (!driving && job < 0 && !work.busy && work.range() < 2.35) {
+    label = work.label()
+    action = work.begin
+  }
+  if (!action && floor) {
+    label = '器の絵付け体験'
+    action = () => paint(floor)
+  }
+  if (!action && !driving && album.near) {
+    label = '写真帳の一枚を撮る'
+    action = () => openCamera()
+  }
+  if (!action && job < 0 && !driving && goal() && dist(goal()) < 2.95) {
     label =
       save.step === 3 ? 'タマに煮干しをあげる' : steps[save.step][3] + 'と話す'
     action = talk
@@ -608,7 +1021,7 @@ function interact() {
       persist()
     }
   }
-  if (heat && action !== ride) {
+  if (transfer || work.busy || scenic || (heat && action !== ride)) {
     label = ''
     action = null
   }
@@ -627,6 +1040,7 @@ function interact() {
   }
 }
 function use() {
+  if (work.busy || transfer) return
   if (action) action()
   else openMap()
 }
@@ -640,7 +1054,7 @@ function alertCop(n) {
       let x = p.x + sin(i) * 12,
         z = p.z + cos(i) * 12
       let score = abs(sin(i) - sin(yaw)) + 0.2 * abs(cos(i) - cos(yaw))
-      if (!collides(x, z) && score < best) {
+      if (crowd.canStand(x, z, 0.29) && score < best) {
         best = score
         c.set(x, ground(x, z), z)
       }
@@ -668,11 +1082,11 @@ function clearHeat(caught) {
 }
 function move(p, x, z, r) {
   let moved = false
-  if (!collides(p.x + x, p.z, r)) {
+  if (crowd.canStand(p.x + x, p.z, r)) {
     p.x += x
     moved = true
   }
-  if (!collides(p.x, p.z + z, r)) {
+  if (crowd.canStand(p.x, p.z + z, r)) {
     p.z += z
     moved = true
   }
@@ -707,47 +1121,61 @@ function pursue(dt) {
   police.g.rotation.y = a
   police.animate(t, 1, t * 12)
 }
-function particle(x, y, z, col, r, vx, vy, vz, life, kind = 'chip') {
-  let o = ball(scene, col, x, y, z, r)
-  particles.push({ o, vx, vy, vz, life, kind })
-  if (kind === 'spark') {
-    o.material = new T.MeshBasicMaterial({ color: col })
+function splash(p, level) {
+  wetStep(p, t, 1.75)
+  audio.wade(0.89)
+  // A crown of small drops falls back onto the same patch of water.
+  for (let i = 0; i < 10; i++) {
+    const a = 2.39996 * i + 0.36 * Math.random()
+    const h = 0.096 + 0.29 * Math.random(),
+      v = 0.39 + 0.83 * Math.random()
+    const vy = Math.sqrt(20 * h)
+    const o = ball(
+      scene,
+      i % 2 ? 0xd9eff1 : 0xb4cac6,
+      p.x,
+      level + 0.012,
+      p.z,
+      0.011,
+      0.021,
+      0.011,
+    )
     o.castShadow = false
+    particles.push({
+      o,
+      vx: v * cos(a),
+      vy,
+      vz: v * sin(a),
+      life: 0.2 * vy,
+      kind: 'drop',
+    })
   }
 }
-function smash(b) {
+function smash(b, vx, vz) {
   b.g.visible = false
   b.back = t + 48
-  for (let i = 0; i < 11; i++)
-    particle(
-      b.x,
-      ground(b.x, b.z) + 0.3,
-      b.z,
-      b.can ? 0xc5c6c2 : 0xb77a45,
-      0.04 + Math.random() * 0.085,
-      Math.random() * 6 - 3,
-      Math.random() * 5,
-      Math.random() * 6 - 3,
-      1.3,
-    )
+  scatterCargo(b, vx, vz)
   audio.hit(1450, 0.3, 0.7)
   if (b.can) audio.tone(1020, 0.48, 0.21, 300)
 }
 function throwRock() {
+  if (transfer) return
   if (driving) {
+    crowd.horn()
     audio.tone(390, 0.49, 0.32)
     audio.tone(316, 0.48, 0.22)
     return
   }
-  if (thrown > 0) return
-  thrown = 0.54
-  hero.g.rotation.y = yaw
+  hero.motion.cast(yaw)
+}
+function releaseStone() {
+  const aim = hero.motion.angle
   let p = player,
-    a = yaw,
+    a = aim,
     d = 8,
     best = 0.24
   for (let b of breakables) {
-    let offset = abs(angle(Math.atan2(p.x - b.x, p.z - b.z) - yaw)),
+    let offset = abs(angle(Math.atan2(p.x - b.x, p.z - b.z) - aim)),
       r = dist(b)
     if (b.g.visible && r < 12 && offset < best) {
       d = r
@@ -755,29 +1183,31 @@ function throwRock() {
       a = Math.atan2(p.x - b.x, p.z - b.z)
     }
   }
-  let flight = clamp(d / 13, 0.18, 0.9)
-  particle(
-    p.x,
-    p.y + 1.31,
-    p.z,
-    0x555057,
-    0.093,
-    (-sin(a) * d) / flight,
-    5 * flight + (0.055 * cos(a) * d - 1.05) / flight,
-    (-cos(a) * d) / flight,
-    1.7,
-    'stone',
-  )
+  const origin = hero.motion.stoneOrigin()
+  const endX = p.x - sin(a) * d,
+    endZ = p.z - cos(a) * d
+  const flight = clamp(d / 13.4, 0.18, 0.9)
+  const level = waterAt(endX, endZ) ?? footing(endX, endZ) + 0.217
+  particles.push({
+    o: ball(scene, 0x555057, origin.x, origin.y, origin.z, 0.062, 0.043, 0.054),
+    vx: (endX - origin.x) / flight,
+    vy: 5 * flight + (level - origin.y) / flight,
+    vz: (endZ - origin.z) / flight,
+    life: 1.7,
+    kind: 'stone',
+  })
   audio.hit(2000, 0.15, 0.12)
 }
 function effects(dt) {
+  updateCargo(dt)
   for (let b of breakables)
     if (!b.g.visible && b.back < t && dist(b) > 7) b.g.visible = true
   let damage = 0
-  if (driving && abs(speed) > 1.1)
+  const vehicle = driving ? crowd.parked() : null
+  if (driving && abs(speed) > 0.68)
     for (let b of breakables)
-      if (b.g.visible && dist(b) < 1.72) {
-        smash(b)
+      if (b.g.visible && overlaps(b.x, b.z, vehicle, b.can ? 0.13 : 0.29)) {
+        smash(b, -sin(car.rotation.y) * speed, -cos(car.rotation.y) * speed)
         damage++
       }
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -786,67 +1216,74 @@ function effects(dt) {
     p.x += u.vx * dt
     p.y += u.vy * dt
     p.z += u.vz * dt
-    u.vy -= dt * (u.kind === 'spark' ? 3 : 10)
+    u.vy -= dt * 10
     u.life -= dt
     if (u.kind === 'stone') {
+      u.o.rotation.x += dt * 13.8
+      u.o.rotation.z += dt * 6.4
       let b = breakables.find(
         (b) =>
           b.g.visible && dist(b, p) < 0.48 && p.y - ground(p.x, p.z) < 0.86,
       )
       if (b) {
-        smash(b)
+        smash(b, u.vx, u.vz)
         damage++
         u.life = 0
-      } else if (collides(p.x, p.z, 0.06, true)) u.life = 0
+      } else if (crowd.stone(p, u.vx, u.vz)) {
+        damage++
+        u.life = 0
+      } else if (
+        collides(p.x, p.z, 0.06, true, p.y) ||
+        (overlaps(p.x, p.z, crowd.parked(), 0.06) &&
+          p.y < car.position.y + 1.77)
+      )
+        u.life = 0
+      if (u.life > 0) {
+        const level = waterAt(p.x, p.z)
+        if (level !== undefined) {
+          if (p.y <= level + 0.02) {
+            splash(p, level)
+            u.life = 0
+          }
+        } else if (p.y < footing(p.x, p.z)) u.life = 0
+      }
     }
-    if (u.life <= 0 || p.y < ground(p.x, p.z)) {
+    if (u.life <= 0) {
       scene.remove(u.o)
-      if (u.kind === 'spark') u.o.material.dispose()
       particles.splice(i, 1)
     }
   }
   if (damage) alertCop(damage > 2 ? 2 : 1)
-  if (fireworks > 0) {
-    if (Math.floor(fireworks * 1.4) !== Math.floor((fireworks - dt) * 1.4)) {
-      let x = Math.random() * 28 - 14,
-        c = [0xff8f45, 0xffdf75, 0xff6d92, 0x7bdfff][
-          Math.floor(Math.random() * 4)
-        ]
-      for (let i = 0; i < 55; i++) {
-        let a = 2 * pi * Math.random(),
-          b = Math.random() * 2 - 1,
-          h = Math.sqrt(1 - b * b) * 5
-        particle(
-          56 + x,
-          ground(56, -42) + 15 + Math.random(),
-          -42,
-          c,
-          0.117,
-          sin(a) * h,
-          5 * b,
-          cos(a) * h,
-          1.3 + Math.random() * 0.34,
-          'spark',
-        )
-      }
-      audio.hit(210, 0.84, 1)
-    }
-    fireworks -= dt
-  }
+  followFireworks(dt, pos())
 }
 function jump() {
-  if (!driving && lift === 0) {
-    vertical = 4.73
-    audio.hit()
-  }
+  if (!driving && !transfer) hero.motion.jump()
 }
 function input(code) {
+  if (code === 'KeyY' && !mode) {
+    const title = changeWeather()
+    if (!scenic) notify(title)
+    return
+  }
+  if (scenic) {
+    finderInput(code)
+    return
+  }
+  if (code === 'KeyB' && !mode && !transfer && !work.busy) {
+    album.open()
+    return
+  }
+  if (code === 'KeyV' && !mode && !driving && !transfer && !heat) {
+    openCamera()
+    return
+  }
   if (code === 'Escape') {
-    if (mode) close()
+    if (mode === 'instructions') menu()
+    else if (mode) close()
     else menu()
     return
   }
-  if (code === 'KeyM') {
+  if (code === 'KeyM' && (!mode || mode === 'map' || mode === 'menu pause')) {
     openMap()
     return
   }
@@ -855,6 +1292,7 @@ function input(code) {
       $('panel').querySelector('button').click()
     return
   }
+  if (transfer || work.busy) return
   if (code === 'KeyE') use()
   if (code === 'KeyF') ride()
   if (code === 'KeyR' && driving && job < 0) requestRun()
@@ -862,9 +1300,24 @@ function input(code) {
   if (code === 'KeyQ') throwRock()
 }
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (!$('loading').hidden) return
+  if (
+    mode === 'workshop' ||
+    mode === 'pears' ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey
+  )
+    return
+  if (
+    (mode || scenic) &&
+    (e.code === 'Space' || e.code === 'Enter') &&
+    e.target.tagName === 'BUTTON'
+  )
+    return
   audio.unlock()
   if (
+    (scenic && e.code === 'Enter') ||
     ['Space', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(
       e.code,
     )
@@ -882,13 +1335,18 @@ addEventListener('blur', () => {
 })
 addEventListener('pointerdown', audio.unlock, { capture: true })
 canvas.onpointerdown = (e) => {
+  if (mode) return
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
   canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove = (e) => {
   if (e.pointerId === drag?.id && !mode) {
-    yaw -= (e.clientX - drag.x) * 0.005
-    pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.18, 0.84)
+    yaw -= (e.clientX - drag.x) * 0.005 * zoom()
+    pitch = clamp(
+      pitch + (e.clientY - drag.y) * 0.004 * zoom(),
+      scenic ? -0.96 : -0.18,
+      scenic ? 1.32 : 0.84,
+    )
     drag.x = e.clientX
     drag.y = e.clientY
     lookTime = 1.2
@@ -933,99 +1391,190 @@ const key = (k) => (keys.has(k) ? 1 : 0)
 function drive(dt, x, z, fast) {
   let a = car.rotation.y,
     p = car.position
-  speed = clamp(speed - z * dt * 9, -6, fast ? 17 : 11)
+  // Lifting off the accelerator lets the truck coast. The cruising speed
+  // caps positive torque, never the truck's momentum.
+  const limit = fast ? 17 : 11
   if (abs(z) < 0.1 || key('Space'))
-    speed = Math.sign(speed) * max(0, abs(speed) - dt * (key('Space') ? 27 : 4))
-  a -= x * dt * (1.16 + min(abs(speed) * 0.08, 0.71)) * Math.sign(speed || 1)
-  car.rotation.y = a
-  car.rotation.order = 'YXZ'
-  car.rotation.x = -Math.atan(
-    (ground(p.x + sin(a), p.z + cos(a)) - ground(p.x - sin(a), p.z - cos(a))) *
-      0.5,
-  )
-  car.rotation.z = Math.atan(
-    (ground(p.x + cos(a), p.z - sin(a)) - ground(p.x - cos(a), p.z + sin(a))) *
-      0.5,
-  )
+    speed = Math.sign(speed) * max(0, abs(speed) - dt * (key('Space') ? 24 : 4))
+  else if (z < 0 && speed > limit) speed = max(limit, speed - 2.72 * dt)
+  else speed = clamp(speed - z * dt * 9, -6, Math.max(limit, speed))
+  a -=
+    x * dt * (1.16 + min(abs(speed) * 0.08, 0.71)) * clamp(speed / 1.78, -1, 1)
   let dx = -sin(a) * speed * dt,
     dz = -cos(a) * speed * dt
+  const proposed = vehicleBody(p.x + dx, p.z + dz, a)
   if (
-    collides(p.x + dx, p.z + dz, 1.06) ||
+    carBlocked(proposed) ||
+    crowd.hitCar(proposed, speed) ||
     abs(ground(p.x + dx, p.z + dz) - ground(p.x, p.z)) >
       0.47 * hypot(dx, dz) + 0.015
   ) {
     if (abs(speed) > 3) audio.hit(330, 0.3, 0.6)
     speed *= -0.23
   } else {
+    car.rotation.y = a
+    car.rig.roll(speed * dt, -x * 0.398)
     p.x += dx
     p.z += dz
   }
-  p.y = ground(p.x, p.z) + 0.018
-  if (lookTime <= 0) yaw += angle(a - yaw) * min(1, dt * 5)
+  car.rig.ground()
+  if (lookTime <= 0) yaw += angle(car.rotation.y - yaw) * min(1, dt * 5)
   audio.rev(abs(speed))
   $('speed').textContent = round(abs(speed) * 3.6) + ' km/h'
 }
+const eyeTarget = new T.Vector3()
+let shoulder = 0,
+  catView = 0,
+  room = 0,
+  armLength = 3.61
+function compose(dt) {
+  const subject =
+    !driving && !transfer && (work.busy ? work.target() : attention())
+  const distance = subject ? dist(subject) : 100
+  let frame = 0
+  if (subject && distance < 3.6) {
+    const dot =
+      ((player.x - subject.x) * sin(yaw) + (player.z - subject.z) * cos(yaw)) /
+      max(0.001, distance)
+    frame =
+      clamp((3.6 - distance) / 1.41, 0, 1) * clamp((dot - 0.18) / 0.54, 0, 1)
+  }
+  const touch = 1 - Math.exp(-dt * 7.6)
+  const inside = !driving && shopAt(player.x, player.z)
+  shoulder += ((inside ? 0 : frame) - shoulder) * touch
+  catView +=
+    ((frame && subject.y < player.y + 0.72 ? frame : 0) - catView) * touch
+  room += ((inside ? 1 : 0) - room) * (1 - Math.exp(-dt * 14.5))
+  armLength = min(7, armLength + dt * 7.4)
+}
+function attention() {
+  let closest = 3.66,
+    focus
+  for (const a of crowd.cast) {
+    const d = dist(a.p, player)
+    if (d < closest) {
+      closest = d
+      focus = eyeTarget.copy(a.p)
+      focus.y +=
+        a.actor.kind === 'kid' ? 1.21 : a.actor.kind === 'elder' ? 1.38 : 1.56
+    }
+  }
+  if (dist(tama.a.position, player) < closest) {
+    focus = eyeTarget.copy(tama.a.position)
+    focus.y += 0.317
+  }
+  return focus
+}
+// Dialogue pauses the simulation clock and pursuit. Keep the two people
+// responding to one another during the conversation.
+function converse(dt) {
+  exchangeTime += dt
+  const focus = speaking.position
+  const aim = Math.atan2(player.x - focus.x, player.z - focus.z)
+  yaw += angle(aim - yaw) * (1 - Math.exp(-dt * 4.4))
+  const npc = people.find((a) => a.g === speaking)
+  if (npc) {
+    npc.g.rotation.y +=
+      angle(aim + pi - npc.g.rotation.y) * (1 - Math.exp(-dt * 4.4))
+    const gesture = 0.31 + 0.137 * sin(exchangeTime * 3.14)
+    npc.animate(t + exchangeTime, 0, 0, 0, 0, gesture)
+    npc.trunk.rotation.y = 0.064 * sin(exchangeTime * 1.61)
+    npc.head.rotation.x += 0.046 * sin(exchangeTime * 4.84) - 0.061
+  } else tama.update(t + exchangeTime, dt, player, false)
+  hero.motion.move(dt, 0, 0, 0, () => {})
+  hero.motion.update(dt, 0, attention())
+  compose(dt)
+}
+let nextBell = 1.7
 function update(dt) {
   t += dt
+  weatherTime(dt)
+  adjustFinder(dt)
   save.minute += dt * 0.43
   if (save.minute >= 1210) save.minute = 370
   let x = clamp(key('KeyD') - key('KeyA') + joystick[0], -1, 1),
     z = clamp(key('KeyS') - key('KeyW') + joystick[1], -1, 1),
     fast = key('ShiftLeft') || key('ShiftRight')
-  yaw += (key('ArrowLeft') - key('ArrowRight')) * dt * 2.2
-  pitch = clamp(pitch + (key('ArrowDown') - key('ArrowUp')) * dt, -0.18, 0.84)
+  yaw += (key('ArrowLeft') - key('ArrowRight')) * dt * 2.2 * zoom()
+  pitch = clamp(
+    pitch + (key('ArrowDown') - key('ArrowUp')) * dt * zoom(),
+    scenic ? -0.96 : -0.18,
+    scenic ? 1.32 : 0.84,
+  )
   lookTime -= dt
-  thrown = max(0, thrown - dt)
-  if (driving) drive(dt, x, z, fast)
+  if (heat && scenic) toggleFinder()
+  if (transfer) yaw = transfer.update(dt, yaw)
+  else if (driving) drive(dt, x, z, fast)
   else {
     audio.rev(-1)
     $('speed').textContent = ''
-    let n = hypot(x, z),
-      v = ((fast ? (boost > 0 ? 8.75 : 6.7) : 3.14) * dt) / max(n, 1)
-    if (n > 0.04) {
-      let dx = (x * cos(yaw) + z * sin(yaw)) * v,
-        dz = (-x * sin(yaw) + z * cos(yaw)) * v
-      move(player, dx, dz, 0.33)
-      let a = Math.atan2(-dx, -dz)
-      hero.g.rotation.y += angle(a - hero.g.rotation.y) * min(1, dt * 14)
-      let before = phase
-      phase += dt * (fast ? 13 : 8) * min(1, n)
-      if (Math.floor(before / pi) !== Math.floor(phase / pi) && !lift)
-        audio.hit(640, 0.112, 0.19)
-    }
-    vertical -= dt * 12
-    lift = max(0, lift + vertical * dt)
-    player.y = ground(player.x, player.z) + lift
-    hero.animate(
-      t,
-      min(1, n) * (fast ? 1 : 0.73),
-      phase,
-      sin((pi * thrown) / 0.54),
+    const v =
+      (fast ? (boost > 0 ? teaSpeed : runningSpeed) : walkingSpeed) /
+      max(hypot(x, z), 1)
+    const vx = (x * cos(yaw) + z * sin(yaw)) * v,
+      vz = (-x * sin(yaw) + z * cos(yaw)) * v
+    const guided = work.pace(dt)
+    hero.motion.move(
+      dt,
+      guided ? guided[0] : vx,
+      guided ? guided[1] : vz,
+      crowd.stumble,
+      (dx, dz) => crowd.walk(player, dx, dz, !guided && fast),
     )
+    const events = hero.motion.update(
+      dt,
+      crowd.stumble,
+      work.busy ? work.target() : attention(),
+    )
+    if (events.step || events.landing) {
+      const feet = hero.motion.contacts
+      const foot = events.landing
+        ? player
+        : feet[0].age < feet[1].age
+          ? feet[0]
+          : feet[1]
+      const force = events.landing ? 1.71 : fast ? 1.29 : 1
+      if (wetStep(foot, t, force)) audio.wade(force)
+      else if (events.landing) audio.hit(400, 0.168, 0.276)
+      else
+        audio.footfall(
+          fast,
+          room < 0.35 && roadMargin(player.x, player.z) < -0.04,
+          room > 0.5,
+        )
+    }
+    if (events.takeoff) audio.hit(556, 0.091, 0.133)
+    if (events.stone) releaseStone()
   }
-  for (let [i, w] of walkers.entries()) {
-    let a = t / w.range + i * 3
-    w.actor.g.position.z = w.z + sin(a) * w.range
-    w.actor.g.position.y = ground(w.actor.g.position.x, w.actor.g.position.z)
-    w.actor.g.rotation.y = cos(a) > 0 ? pi : 0
-    w.actor.animate(t, 0.45, t * 5)
-  }
-  for (let a of people.slice(0, 5)) {
-    if (dist(a.g.position) < 4)
-      a.g.rotation.y = Math.atan2(
-        a.g.position.x - pos().x,
-        a.g.position.z - pos().z,
-      )
-    a.animate(t, 0, 0)
-  }
-  tama.tail.rotation.x = sin(t * 3) * 0.4
+  celebration.act(t, pos(), save.step === steps.length, save.minute)
+  crowd.update(dt, pos(), driving, speed)
+  cyclist.update(dt, pos(), driving, weather.rain)
+  compose(dt)
+  tama.update(t, dt, pos(), save.step > 3)
   wheel.rotation.x += dt * 0.32
-  bells.forEach((b, i) => (b.rotation.x = sin(t * 2 + i) * 0.24 + 0.19))
-  if (
-    Math.floor(t / 3.75) !== Math.floor((t - dt) / 3.75) &&
-    bells.some((b) => dist(b.getWorldPosition(vec)) < 10)
-  )
-    audio.chime(0.56)
+  if (t >= nextBell) {
+    const listener = pos()
+    let nearest = 14,
+      chime
+    for (const source of bellLocations) {
+      const d = dist(source, listener)
+      if (d < nearest) {
+        nearest = d
+        chime = source
+      }
+    }
+    if (chime) {
+      const side =
+        ((chime.x - listener.x) * cos(yaw) -
+          (chime.z - listener.z) * sin(yaw)) /
+        max(1, nearest)
+      audio.chime(
+        (0.86 - 0.054 * nearest) * (driving ? 0.36 : 1 - room * 0.53),
+        side * 0.78,
+      )
+      nextBell = t + (1.48 + 3.75 * Math.random()) * (1 - 0.35 * weather.rain)
+    } else nextBell = t + 0.68
+  }
   if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) {
     if (Math.floor(t * 2) !== Math.floor((t - dt) * 2))
       waterDistance = Math.min(
@@ -1033,11 +1582,17 @@ function update(dt) {
           .filter((b) => b[2] > 2)
           .map((b) => nearest(pos().x, pos().z, b[1])),
       )
-    audio.environment(t, waterDistance, night)
+    audio.environment(t, waterDistance, night, room, driving, weather.rain)
   }
   effects(dt)
   pursue(dt)
   shipment(dt)
+  album.update()
+  if (pin && dist(pin) < (driving ? 4.1 : 2.52)) {
+    pin = null
+    hud()
+    notify('印の場所に着きました')
+  }
   interact()
   boost = max(0, boost - dt)
   $('runJob').hidden = !driving || job >= 0
@@ -1048,12 +1603,20 @@ function update(dt) {
         ? '麦茶 ' + Math.ceil(boost) + ' 秒'
         : ''
 }
-const day = new T.Color(0xfff0d4),
-  dusk = new T.Color(0xff9874),
-  dayFog = new T.Color(0x9ebace),
+const day = new T.Color(0xfff3de),
+  dusk = new T.Color(0xff9160),
+  morning = new T.Color(0xffba76),
+  skyLight = new T.Color(0xdeeefe),
+  skyShade = new T.Color(0xaabeda),
+  warmGround = new T.Color(0xf4d8ba),
+  coolGround = new T.Color(0xd2c8bc),
+  dayFog = new T.Color(0x90adc0),
+  dawnFog = new T.Color(0xe2c299),
   eveFog = new T.Color(0xb5848a)
 let previous = -1,
-  night = -1
+  night = -1,
+  previousRain = -1
+const cloud = new T.Color(0x869fac)
 let waterDistance = 99
 // Thin smoke above the brick kiln stacks follows the same breeze as the wind bells.
 const hazeMap = texture(64, 64, (a) => {
@@ -1095,34 +1658,67 @@ function breeze() {
 }
 function lighting() {
   let m = Math.floor(save.minute)
-  if (previous === m) return
+  const rain = weather.rain
+  if (previous === m && previousRain === rain) return
+  previousRain = rain
   previous = m
   $('time').textContent =
     String(Math.floor(m / 60)).padStart(2, '0') +
     ':' +
     String(m % 60).padStart(2, '0')
-  night = clamp((m - 970) / 170, 0, 1)
-  sun.intensity = 2.59 - night * 2
-  sun.color.copy(day).lerp(dusk, night)
-  ambient.intensity = 1.51 - night * 0.77
-  scene.fog.color.copy(dayFog).lerp(eveFog, night)
+  night = clamp((m - 994) / 140, 0, 1)
+  const dawn = (solar.dawn.value = 1 - T.MathUtils.smoothstep(m, 350, 502))
+  const warm = T.MathUtils.smoothstep(m, 916, 1134)
+  sun.intensity = (3.81 - night * 3.17 - dawn * 0.62) * (1 - 0.966 * rain)
+  sun.color
+    .copy(day)
+    .lerp(morning, dawn * 0.83)
+    .lerp(dusk, warm)
+  ambient.intensity =
+    (1.866 - night * 1.041 - dawn * 0.345) * (1 + 0.076 * rain)
+  ambient.color.copy(skyLight).lerp(skyShade, Math.max(night, 0.43 * dawn))
+  ambient.groundColor
+    .copy(warmGround)
+    .lerp(coolGround, Math.max(rain, 0.6 * dawn))
+  scene.fog.color
+    .copy(dayFog)
+    .lerp(eveFog, night)
+    .lerp(dawnFog, dawn * 0.45)
+    .lerp(cloud, rain * 0.74)
+  scene.fog.density = 0.00213 + 0.00331 * rain + 0.00061 * dawn * (1 - rain)
   panorama.material.color.setRGB(
-    1 - night * 0.37,
-    1 - night * 0.67,
-    1 - night * 0.69,
+    1 - night * 0.37 - dawn * 0.124,
+    1 - night * 0.67 - dawn * 0.25,
+    1 - night * 0.69 - dawn * 0.24,
   )
-  glow.opacity = night * 0.82
+  glow.opacity = night * 0.49
   glow.visible = night > 0.05
-  lights.forEach((m) => (m.emissiveIntensity = 0.12 + night * 2.8))
-  $('sun').style.color = night > 0.55 ? '#f99a6f' : '#ffd165'
+  lights.forEach((m) => (m.emissiveIntensity = 0.054 + night * 1.83))
+  const overcast = rain > 0.5
+  $('sun').style.color = overcast
+    ? '#adcce3'
+    : night > 0.55
+      ? '#f99a6f'
+      : '#ffd165'
+  $('sun').classList.toggle('rain', overcast)
 }
 function marker() {
-  let target = goal(),
+  let target = destination(),
     m = $('marker')
-  m.hidden = !target || (dist(target) < 2.95 && job < 0) || !!mode
+  m.hidden =
+    !target ||
+    album.near ||
+    (!album.point &&
+      (target === work.target() ? work.range() < 2.35 : dist(target) < 2.95) &&
+      job < 0) ||
+    !!mode
   if (m.hidden) return
   vec.set(target.x, target.y ?? ground(target.x, target.z), target.z)
-  vec.y += save.step === 3 ? 0.91 : 2.18 + sin(t * 2.5) * 0.071
+  vec.y +=
+    target === work.target() ||
+    (!pin && !album.point && save.step === 3 && job < 0)
+      ? 0.91
+      : 2.18 + sin(t * 2.5) * 0.071
   vec.project(camera)
   let x = vec.x,
     y = vec.y
@@ -1134,54 +1730,134 @@ function marker() {
   m.style.top = clamp(50 - y * 50, 26, 82) + '%'
   m.lastElementChild.textContent = Math.ceil(dist(target)) + ' m'
 }
+const boardingCenter = new T.Vector3()
 function render() {
-  let p = pos(),
-    l = driving ? 6.65 : 3.78,
-    h = driving ? 1.54 : 1.12
-  let dx = sin(yaw) * cos(pitch),
-    dz = cos(yaw) * cos(pitch)
-  for (let i = 0.36; i <= l; i += 0.2)
-    if (collides(p.x + dx * i, p.z + dz * i, 0.18, true)) {
-      l = i - 0.21
+  const seated = transfer ? transfer.weight : Number(driving)
+  const p = transfer
+    ? boardingCenter.copy(player).lerp(car.position, seated)
+    : pos()
+  const inside = !driving && shopAt(p.x, p.z)
+  // Ease over Haru's shoulder through release and impact so her body
+  // never obscures the splash, the tumbling pail or a bystander's reaction.
+  const throwing = driving || transfer ? 0 : hero.motion.casting * (1 - room)
+  const offset = max(shoulder * (1 - room), 0.83 * throwing)
+  let l = 3.61 + 2.81 * seated - 3.33 * room - 0.84 * offset - 0.61 * catView
+  let h =
+    1.12 +
+    0.42 * seated +
+    0.297 * room -
+    0.166 * offset -
+    0.175 * catView +
+    0.39 * throwing
+  const dx = sin(yaw) * cos(pitch) + cos(yaw) * offset * 0.497
+  const dz = cos(yaw) * cos(pitch) - sin(yaw) * offset * 0.497
+  const up =
+    sin(pitch) + (driving ? 0.2 : 0.111) + 0.149 * offset + 0.222 * catView
+  const base = p.y - (driving ? 0 : hero.motion.lift * 0.54)
+  const body = crowd.parked()
+  let raise = 0
+  for (let i = 0.12; i <= l + 0.15; i += 0.118) {
+    const x = p.x + dx * i,
+      z = p.z + dz * i,
+      eye = base + h + up * i
+    if (!driving && !transfer && overlaps(x, z, body, 0.217)) {
+      const front = (x - body.x) * body.s + (z - body.z) * body.c < -0.31
+      raise = max(raise, car.position.y + (front ? 2.14 : 1.415) - eye)
+    }
+    if (!crowd.free(x, z, 0.23)) raise = max(raise, ground(x, z) + 2.093 - eye)
+    if (
+      collides(x, z, 0.208, true, eye + raise) ||
+      footing(x, z) > eye + raise - 0.26
+    ) {
+      armLength = max(0.09, i - 0.19)
       break
     }
-  camera.position.set(
-    p.x + dx * l,
-    p.y + h + (sin(pitch) + (driving ? 0.2 : 0.111)) * l,
-    p.z + dz * l,
-  )
-  camera.position.y = Math.max(
+  }
+  l = min(l, armLength)
+  if (!driving && !inside && l < 1.65) h += 0.44 * (1 - l / 1.65)
+  if (driving && l < 2.7) h += 0.69 * (1 - l / 2.7)
+  camera.position.set(p.x + dx * l, base + h + up * l + raise, p.z + dz * l)
+  camera.position.y = max(
     camera.position.y,
-    ground(camera.position.x, camera.position.z) + 0.5,
+    footing(camera.position.x, camera.position.z) + 0.42,
   )
-  camera.lookAt(p.x, p.y + h + (driving ? 0.04 : 0.12) * l, p.z)
-  if (!driving) hero.g.visible = l > 1
+  const side = (0.233 * offset + 0.441 * throwing) * min(1, l)
+  camera.lookAt(
+    p.x + cos(yaw) * side,
+    base + h + (driving ? 0.04 : 0.12) * l - 0.22 * offset - 0.356 * catView,
+    p.z - sin(yaw) * side,
+  )
+  if (!driving && !transfer) hero.g.visible = l > 0.938
+  if (scenic) {
+    hero.g.visible = false
+    camera.position.set(player.x, player.y + eyeLevel, player.z)
+    camera.rotation.set(-pitch, yaw, 0, 'YXZ')
+  }
+  work.update(t, pos(), !driving && !transfer)
   camera.updateMatrixWorld()
-  sky.position.copy(camera.position)
   panorama.position.copy(camera.position)
-  panorama.position.y += 48
   sun.target.position.copy(p)
-  sun.position.copy(p).add(vec.set(25, 48 - night * 25, -21))
+  // High midsummer noon and long afternoon shadows across the valley.
+  const { height, azimuth } = sunPosition()
+  sun.position
+    .copy(p)
+    .add(
+      vec.set(
+        66 * cos(height) * sin(azimuth),
+        66 * sin(height),
+        66 * cos(height) * cos(azimuth),
+      ),
+    )
   lighting()
+  solar.sunRay.value.subVectors(sun.position, sun.target.position).normalize()
+  solar.twilight.value = night
+  solar.drift.value = t * 0.004
   breeze()
   marker()
+  crowd.draw(camera, mode)
   cull(p.x, p.z)
-  drawMap(mapState())
-  $('district').textContent =
-    p.z < -330
-      ? '大川内の田園'
-      : p.z < -62
-        ? '関所跡'
-        : p.z < 10
-          ? 'まつり広場'
-          : p.z < 32
-            ? '鍋島藩窯橋'
-            : p.x < 43
-              ? '鍋島藩窯公園'
-              : p.x > 145
-                ? '陶祖通り坂'
-                : '窯元通り'
-  renderer.render(scene, camera)
+  if (!scenic) drawMap(mapState())
+  const end = driving && job < 0 && dismount(destination())
+  const park = end && dist(end) < 6.2 && !heat
+  const prompt = park
+    ? abs(speed) > 1.49
+      ? 'ここで停車しよう'
+      : 'ここからは歩いて行こう　・　降りる'
+    : ''
+  if ($('hint').textContent !== prompt) $('hint').textContent = prompt
+  $('district').textContent = inside
+    ? '窯元の店内'
+    : hypot(p.x - 47.5, p.z - 187) < 10
+      ? '水車小屋'
+      : p.x > 40 && p.x < 67 && p.z < -29 && p.z > -68
+        ? '関所跡の田んぼ'
+        : hypot(p.x + 763.5, p.z + 714.5) < 18
+          ? '北の林道の高台'
+          : p.z < -330
+            ? '大川内の田園'
+            : p.z < -44
+              ? '関所跡'
+              : p.z < 10 && p.x > 29 && p.x < 75
+                ? 'まつり広場'
+                : p.z < 13 && p.x >= 75
+                  ? '藩窯橋北詰'
+                  : p.z < 32 && p.x > 68 && p.x < 90
+                    ? '鍋島藩窯橋'
+                    : p.x < 44 && p.z > 65 && p.z < 288
+                      ? '鍋島藩窯公園'
+                      : p.x < 61
+                        ? '川沿いの小径'
+                        : p.x > 145
+                          ? '陶祖通り坂'
+                          : '窯元通り'
+  current(t, weather.rain, weather.wet)
+  rainfall(t)
+  wind(t)
+  fauna(t, Math.max(night, weather.rain), p)
+  car.rig.occupant?.(hero, driving, night, speed, key('Space'), t)
+  reflections(p, t, night, hero.g, car, waterLayer, scenic)
+  develop()
+  expose(album.record)
 }
 $('runJob').onclick = requestRun
 hud()
@@ -1194,41 +1870,15 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 let then = performance.now()
-let slow = 0,
-  fastFrames = 0
-function tune(dt) {
-  if (dt > 0.045) {
-    slow++
-    fastFrames = 0
-  } else if (dt < 0.024) {
-    fastFrames++
-    slow = 0
-  }
-  const ratio = renderer.getPixelRatio(),
-    limit = Math.min(
-      devicePixelRatio,
-      1.6,
-      Math.sqrt(2900000 / (innerWidth * innerHeight)),
-    )
-  let next = ratio
-  if (slow >= 24) {
-    next = Math.max(0.68, ratio * 0.8)
-    slow = 0
-  }
-  if (fastFrames > 360) {
-    next = Math.min(limit, ratio * 1.1)
-    fastFrames = 0
-  }
-  if (Math.abs(next - ratio) > 0.02) renderer.setPixelRatio(next)
-}
 renderer.setAnimationLoop((now) => {
   let dt = min(0.14, (now - then) / 1000)
   then = now
-  if (mode) return
-  tune(dt)
+  if (!loading.ready || (mode && !(mode === 'dialogue' && speaking))) return
+  tune(renderer, dt)
   while (dt > 0) {
     let s = min(0.025, dt)
-    update(s)
+    if (mode === 'dialogue') converse(s)
+    else update(s)
     dt -= s
   }
   render()

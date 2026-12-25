@@ -1,7 +1,29 @@
 import heights from './data/height.json'
 import osm from './data/osm.json'
+import { gradeStreets } from './grading.js'
 export { osm }
-export function ground(x, z) {
+// The full way stays intact for lookups and bearings. Only its physical
+// cross-section changes at a shared OSM junction.
+export const streetSections = osm.roads.flatMap((way) => {
+  const [id, path, kind, , name, surface, bridge, tags] = way
+  return (
+    tags?.sections?.map(([first, last, width]) => [
+      id,
+      path.slice(first, last + 1),
+      kind,
+      width,
+      name,
+      surface,
+      bridge,
+      tags,
+    ]) || [way]
+  )
+})
+export const { ground, graded, adjustGround } = gradeStreets(
+  streetSections,
+  dem,
+)
+function dem(x, z) {
   const i = Math.min(349.9999, Math.max(0, (x + 800) * 0.25)),
     j = Math.min(499.9999, Math.max(0, (z + 1400) * 0.25))
   const a = Math.floor(i),
@@ -47,3 +69,41 @@ export const mainRoad = [
     .slice()
     .reverse(),
 ]
+
+// Align the threshold, floor and avatar with each other even on steep lots.
+// Limits are in local facade coordinates; z=0 is the front wall.
+const thresholds = new Map()
+const tile = (x, z) => Math.floor(x / 8) * 1000 + Math.floor(z / 8)
+export function registerFloor(x, z, r, w, d, y) {
+  const f = { x, z, c: Math.cos(r), s: Math.sin(r), w: w / 2, d, y }
+  const R = w * 0.5 + d + 2
+  for (let i = Math.floor((x - R) / 8); i <= Math.floor((x + R) / 8); i++)
+    for (let j = Math.floor((z - R) / 8); j <= Math.floor((z + R) / 8); j++) {
+      const k = i * 1000 + j
+      if (!thresholds.has(k)) thresholds.set(k, [])
+      thresholds.get(k).push(f)
+    }
+  return f
+}
+export function shopAt(x, z, pad = 0) {
+  const nearby = thresholds.get(tile(x, z))
+  if (!nearby) return
+  for (const f of nearby) {
+    const dx = x - f.x,
+      dz = z - f.z,
+      u = Math.abs(dx * f.c - dz * f.s),
+      v = dx * f.s + dz * f.c
+    if (u < f.w + pad && v < pad && v > -f.d - pad) return f
+  }
+}
+export function footing(x, z) {
+  const f = shopAt(x, z, 0.78)
+  if (!f) return ground(x, z)
+  const dx = x - f.x,
+    dz = z - f.z,
+    u = Math.abs(dx * f.c - dz * f.s),
+    v = dx * f.s + dz * f.c
+  if (u > f.w || v < -f.d || (v > 0 && u > 1.47)) return ground(x, z)
+  if (v < 0.25) return f.y
+  return f.y + (ground(x, z) - f.y) * Math.min(1, (v - 0.25) / 0.5)
+}

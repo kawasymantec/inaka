@@ -11,8 +11,9 @@ import {
   bake,
   shadow,
   photo,
-  sign,
 } from './engine.js'
+import { createMotion } from './motion.js'
+export { truck } from './truck.js'
 const black = 0x282623
 const haru = photo('haru'),
   locals = photo('people')
@@ -150,7 +151,22 @@ function grandmother(p) {
     main,
   )
   apron.geometry.setDrawRange(0, apron.geometry.index.count / 2)
+  apron.material = haru.clone()
+  apron.material.side = T.DoubleSide
+  // The cloth is driven by the knees. Leave the back open and give the
+  // knotted ties their own pivot rather than painting them on the trousers.
+  apron.geometry.attributes.position.setUsage(T.DynamicDrawUsage)
+  const knot = group(trunk, 0, 51, 51)
+  for (let s of [-1, 1]) {
+    ball(knot, 0x84705e, 7 * s, 0, 0, 11, 7, 7, true).rotation.z = s * 0.57
+    const tail = group(knot, 7 * s, 0, 0, s * 0.24)
+    box(tail, s < 0 ? 0x918373 : 0x837567, 0, -50, 3, 10, 104, 3).rotation.z =
+      s * 0.11
+  }
+  bake(knot)
   let arms = [],
+    feet = [],
+    hands = [],
     legs = [],
     knees = [],
     elbows = []
@@ -194,23 +210,51 @@ function grandmother(p) {
         [281, 16, 17],
         [306, 12, 14],
         [332, 10, 11],
-        [342, 12, 16],
-        [357, 11, 18],
-        [372, 7, 15, -1],
-        [389, 4, 9, -3],
-        [393, 1, 2, -4],
+        [342, 11, 13],
+        [351, 10, 12],
       ],
       armUV,
       10,
     )
+    const hand = group(elbow, 0, -82, 0)
+    hands.push(hand)
+    build(
+      hand,
+      339,
+      [
+        [334, 9, 11],
+        [344, 10, 14],
+        [356, 11, 17],
+        [365, 9, 15],
+        [371, 6, 11, -1],
+      ],
+      armUV,
+      10,
+    )
+    for (let j = 0; j < 4; j++) {
+      const len = [11, 14, 13, 10][j]
+      ball(
+        hand,
+        0xb48971,
+        -k * (2 + j * 0.4),
+        -29 - len * 0.51,
+        (j - 1.5) * 6.6,
+        4.85,
+        len,
+        4.1,
+        true,
+      ).rotation.z = -k * 0.22
+    }
+    ball(hand, 0xb18a73, -k * 7, -18, -13, 5, 12, 6, true).rotation.x = 0.45
+    bake(hand)
     let leg = group(p, k * 40, 323, 0),
       knee = group(leg, 0, -150, 0)
     legs.push(leg)
     knees.push(knee)
     function trousers(y, s, c, side, row) {
-      let u = Math.max(0, (y - 400) * 0.077) + 47
+      let u = 46.5 + Math.max(0, y - 421) * 0.055
       return [
-        553 + k * u + s * Math.min(34, row[1] * 0.82),
+        553 + k * u + s * Math.min(23.5, row[1] * 0.706),
         Math.max(349, Math.min(620, y)),
       ]
     }
@@ -246,28 +290,70 @@ function grandmother(p) {
       trousers,
       12,
     )
-    shoe(knee, 151, 1, k)
+    feet.push(shoe(knee, 140, 1, k))
   }
-  return { arms, legs, knees, elbows, head, trunk }
+  return { arms, legs, knees, elbows, head, trunk, hands, feet, apron, knot }
 }
 function shoe(parent, y, f, k) {
   let g = group(parent, 0, -y, 0)
   g.scale.setScalar(f)
   g.rotation.y = -k * 0.07
-  ball(g, 0x242222, 0, 6, -15, 23, 15, 47, true)
-  ball(g, 0x33302c, 0, 16, -1, 21, 22, 33, true)
-  ball(g, 0x171718, 0, -2, -14, 24, 6, 49, true)
+  const offset = f === 1 ? 11 : 0
+  ball(g, 0x242222, 0, 6 - offset, -15, 23, 15, 47, true)
+  ball(g, 0x33302c, 0, 16 - offset, -1, 21, 22, 33, true)
+  ball(g, 0x171718, 0, -2 - offset, -14, 24, 6, 49, true)
+  if (f === 1) {
+    ball(g, 0x313032, 0, -8, -45, 19, 9, 21, true)
+    for (let i = 0; i < 3; i++)
+      line(
+        g,
+        0x554f46,
+        [-12, 9 - i * 3, -24 - i * 5],
+        [12, 9 - i * 3, -24 - i * 5],
+        1.66,
+        5,
+      )
+  }
   bake(g)
+  return g
 }
-function villager(p, index) {
+import { summer, fitFestival } from './cast.js'
+function villager(p, index, dye) {
   let [center, shoulder, waist, cap] = [
     [123, 67, 42, 7],
     [346, 66, 45, 6],
     [575, 81, 37, 11],
     [801, 69, 40, 5],
+    [244, 74, 39, 6],
+    [701, 74, 43, 6],
+    [1184, 74, 39, 6],
+    [1661, 74, 38, 6],
   ][index]
-  let build = (g, b, rows, fn, n = 12) =>
-    section(g, locals, 400, 920, b, rows, fn, n)
+  const garment = index === 3 && dye ? locals.clone() : locals
+  if (garment !== locals) garment.color.setHex(dye).lerp(locals.color, 0.115)
+  function build(part, side, g, b, rows, fn, n = 12) {
+    if (index >= 4)
+      return section(
+        g,
+        summer,
+        827,
+        1902,
+        b,
+        rows,
+        fitFestival(index, part, side),
+        n,
+      )
+    return section(
+      g,
+      part === 'body' ? garment : locals,
+      400,
+      920,
+      b,
+      rows,
+      fn,
+      n,
+    )
+  }
   let trunk = group(p, 0, 187, 0),
     head = group(trunk, 0, 145, -4)
   const skin = (y, s, c, back, row) => {
@@ -282,6 +368,8 @@ function villager(p, index) {
     ]
   }
   build(
+    'head',
+    0,
     head,
     63,
     [
@@ -299,6 +387,7 @@ function villager(p, index) {
     skin,
     20,
   )
+  if (index === 4) head.scale.setScalar(1.104)
   if (index === 1) {
     cyl(head, 0x192032, 0, 46, 0, 25, 12, 21)
     ball(head, black, 0, 40, -16, 23, 2, 18)
@@ -306,6 +395,8 @@ function villager(p, index) {
   if (index === 2) ball(head, black, 0, 26, 23, 13, 14, 15, true)
   let w = waist
   build(
+    'body',
+    0,
     trunk,
     208,
     [
@@ -344,6 +435,8 @@ function villager(p, index) {
       return [center + (back ? 1 : -1) * (k * x + s * row[1] * 0.75), y]
     }
     build(
+      'arm',
+      k,
       a,
       shoulder + 25,
       [
@@ -358,6 +451,8 @@ function villager(p, index) {
     )
     let elbowY = shoulder + 82
     build(
+      'arm',
+      k,
       el,
       elbowY,
       [
@@ -377,6 +472,8 @@ function villager(p, index) {
       ]
     }
     build(
+      'leg',
+      k,
       l,
       206,
       [
@@ -389,6 +486,8 @@ function villager(p, index) {
       pants,
     )
     build(
+      'leg',
+      k,
       kn,
       293,
       [
@@ -408,27 +507,50 @@ let serial = 0
 export function person(x, z, c, kind = 'elder') {
   let g = place(x, z),
     pivot = group(g),
-    old = kind === 'elder',
+    old = kind === 'haru',
     index =
-      kind === 'cop'
-        ? 1
-        : kind === 'kid'
-          ? 3
-          : kind === 'woman'
-            ? 2
-            : serial++ % 2
-              ? 0
-              : 3
-  let figure = old ? grandmother(pivot) : villager(pivot, index)
+      kind === 'elder'
+        ? 6
+        : kind === 'potter'
+          ? 5
+          : kind === 'vendor'
+            ? 7
+            : kind === 'cop'
+              ? 1
+              : kind === 'kid'
+                ? 4
+                : kind === 'woman'
+                  ? 2
+                  : serial++ % 2
+                    ? 0
+                    : 3
+  let figure = old ? grandmother(pivot) : villager(pivot, index, c)
   let { arms, legs, head, knees, elbows, trunk } = figure
-  shadow(g, 1.17, 0.87)
-  pivot.scale.setScalar(old ? 1.55 / 674 : 1.73 / 395)
+  const shade = shadow(g, 1.17, 0.87)
+  pivot.scale.setScalar(
+    old
+      ? 1.55 / 674
+      : (kind === 'elder'
+          ? 1.552
+          : kind === 'potter'
+            ? 1.687
+            : kind === 'vendor'
+              ? 1.644
+              : 1.73) / 395,
+  )
+  if (kind === 'haru') {
+    const actor = { g, pivot, ...figure, kind: 'elder', shade }
+    actor.motion = createMotion(actor)
+    return actor
+  }
   return {
     g,
     pivot,
     ...figure,
-    animate(t, pace, phase, throwing = 0) {
+    kind,
+    animate(t, pace, phase, throwing = 0, flinch = 0, guard = 0, side = 1) {
       let stride = Math.sin(phase) * pace
+      let sole = Infinity
       legs.forEach((limb, i) => {
         let k = i === 0 ? -1 : 1
         let step = k * stride,
@@ -438,143 +560,46 @@ export function person(x, z, c, kind = 'elder') {
         arms[i].rotation.x = -step * 0.48 - 0.09 + (i ? throwing * 2 : 0)
         arms[i].rotation.z = k * (0.136 + pace * 0.085)
         elbows[i].rotation.x = 0.26 + 0.44 * pace + (i ? throwing * 0.47 : 0)
+        // Catch the weight on one foot, raise open hands, then lower the guard.
+        limb.rotation.x += (0.36 + k * side * 0.42) * flinch
+        knees[i].rotation.x -= (0.54 + k * side * 0.23) * flinch
+        arms[i].rotation.x +=
+          (0.94 + k * 0.18) * flinch + (i ? 0.55 : 0.18) * guard
+        arms[i].rotation.z += k * (0.51 * flinch + 0.12 * guard)
+        elbows[i].rotation.x += 0.36 * flinch + (i ? 1.12 : 0.32) * guard
+        // Track the bottom of each elliptical shoe as the leg swings.
+        const a = limb.rotation.x,
+          b = a + knees[i].rotation.x
+        const f = old ? 1 : 0.55,
+          c = Math.cos(b),
+          s = Math.sin(b)
+        const ankle =
+          limb.position.y +
+          knees[i].position.y * Math.cos(a) -
+          (old ? 151 : 94) * c
+        sole = Math.min(
+          sole,
+          ankle + f * (-2 * c + 14 * s - Math.hypot(6 * c, 49 * s)),
+        )
       })
-      trunk.rotation.x = (old ? -0.155 : -0.035) - 0.09 * pace
-      pivot.position.y = 0.035 * Math.abs(stride) + 0.003 * Math.sin(t * 2.6)
-      head.rotation.x = old ? 0.13 : 0
+      const older = kind === 'potter' || kind === 'elder'
+      trunk.rotation.x = (older ? -0.125 : -0.035) - 0.09 * pace
+      pivot.position.y = 0.003 - sole * pivot.scale.y
+      head.rotation.x = older ? 0.096 : 0
+      if (Math.abs(pace) < 0.1) {
+        const breath = Math.sin(t * 1.59 + x)
+        trunk.rotation.x += breath * 0.0095
+        arms[0].rotation.x += breath * 0.018
+        arms[1].rotation.x += Math.sin(t * 1.11 + z) * 0.025
+        pivot.rotation.z = 0.012 * Math.sin(0.88 * t + x)
+      } else pivot.rotation.z = 0
       head.rotation.y = 0.089 * Math.sin(t * 1.4 + x)
-      trunk.rotation.y = stride * 0.14
+
+      trunk.rotation.x += 0.43 * flinch - 0.13 * guard
+      trunk.rotation.z = 0.23 * side * flinch
+      head.rotation.x += 0.25 * flinch
+      head.rotation.y += 0.18 * guard * Math.sin(t * 12)
+      trunk.rotation.y = stride * 0.14 + 0.21 * side * flinch
     },
   }
-}
-// The body panels and wheels use separate islands of one texture atlas.
-export function truck() {
-  const g = place(88.4, 64.1),
-    shell = group(g),
-    white = 0xd8d6ce,
-    mat = photo('kei')
-  mat.side = T.DoubleSide
-  const points = [],
-    uv = [],
-    faces = []
-  function panel(a, b, c, d) {
-    let i = points.length / 3
-    faces.push(i, i + 1, i + 2, i, i + 2, i + 3)
-    for (let [x, y, z, u, v] of [a, b, c, d]) {
-      points.push(x, y, z)
-      uv.push(u / 820, 1 - v / 820)
-    }
-  }
-  const front = [
-    [0.673, 1.8, -1.13, 81, 327, 19],
-    [0.788, 1.17, -1.715, 45, 361, 152],
-    [0.81, 0.72, -1.754, 34, 371, 260],
-    [0.81, 0.32, -1.767, 37, 369, 344],
-  ]
-  const rear = [
-    [0.67, 1.8, -0.39, 500, 731, 18],
-    [0.79, 1.17, -0.35, 470, 754, 133],
-    [0.807, 0.78, -0.34, 464, 764, 218],
-  ]
-  const tail = [
-    [0.826, 1.1, 1.76, 425, 802, 167],
-    [0.826, 0.702, 1.76, 425, 802, 255],
-    [0.808, 0.48, 1.76, 431, 798, 301],
-  ]
-  for (let rows of [front, rear, tail]) {
-    for (let i = 1; i < rows.length; i++) {
-      let edge = ([w, y, z, l, r, v], s) => [w * s, y, z, s < 0 ? l : r, v]
-      panel(
-        edge(rows[i - 1], -1),
-        edge(rows[i - 1], 1),
-        edge(rows[i], 1),
-        edge(rows[i], -1),
-      )
-    }
-  }
-  g.rotation.order = 'YXZ'
-  g.rotation.x = 0.075
-  box(shell, white, 0, 1.797, -0.76, 1.36, 0.066, 0.79)
-  box(shell, 0x272628, 0, 0.432, 0, 1.43, 0.27, 3.36)
-  box(shell, 0x504f49, 0, 0.694, 0.71, 1.62, 0.116, 2.06)
-  for (let i = -5; i <= 5; i++)
-    box(shell, 0x85817b, i * 0.137, 0.758, 0.71, 0.063, 0.028, 2)
-  for (let s of [-1, 1]) {
-    const row = ([width, y, z, u, v]) => [s * width, y, z, u, v]
-    const side = [
-      [0.673, 1.8, -1.13, 177, 426],
-      [0.67, 1.8, -0.39, 321, 424],
-      [0.79, 1.17, -0.35, 329, 573],
-      [0.788, 1.17, -1.715, 49, 571],
-      [0.81, 0.72, -1.754, 26, 668],
-      [0.813, 0.72, -0.35, 330, 668],
-      [0.811, 0.32, -0.35, 330, 744],
-      [0.81, 0.32, -1.767, 25, 744],
-    ]
-    for (let arr of [
-      [0, 1, 2, 3],
-      [3, 2, 5, 4],
-      [4, 5, 6, 7],
-    ])
-      panel(...arr.map((i) => row(side[i])))
-    panel(
-      ...[
-        [0.826, 1.1, -0.35, 336, 579],
-        [0.826, 1.1, 1.76, 801, 579],
-        [0.826, 0.67, 1.76, 802, 671],
-        [0.826, 0.67, -0.35, 336, 671],
-      ].map(row),
-    )
-    box(shell, white, s * 0.79, 0.93, 0.71, 0.048, 0.31, 2.12)
-    box(shell, white, s * 0.808, 1.1, 0.71, 0.068, 0.036, 2.14)
-    box(shell, 0x252526, s * 0.881, 0.997, -1.385, 0.112, 0.048, 0.051)
-    box(shell, 0x28292a, s * 0.953, 1.122, -1.385, 0.158, 0.23, 0.074)
-    box(shell, 0x232221, s * 0.692, 0.359, 1.66, 0.222, 0.377, 0.051)
-    for (let z of [-0.953, 1.071]) {
-      let wheel = group(shell, 0.769 * s, 0.307, z)
-      cyl(wheel, 0x161618, 0, 0, 0, 0.305, 0.213, 0.305, 32).rotation.z = pi / 2
-      for (let i = 0; i < 32; i++) {
-        const pt = (a, r) => [
-          s * 0.88,
-          0.307 + r * 0.302 * cosine(a),
-          z + r * 0.302 * Math.sin(a),
-          199 + r * 65 * Math.sin(a),
-          751 - r * 65 * cosine(a),
-        ]
-        panel(
-          pt((i * pi) / 16, 0),
-          pt((i * pi) / 16, 1),
-          pt(((i + 1) * pi) / 16, 1),
-          pt(((i + 1) * pi) / 16, 0),
-        )
-      }
-    }
-  }
-  function cosine(a) {
-    return Math.cos(a)
-  }
-  box(shell, white, 0, 1.09, 1.704, 1.63, 0.035, 0.081)
-  box(shell, 0x595853, 0, 0.928, 1.713, 1.62, 0.32, 0.026)
-  let geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setIndex(faces)
-  geo.computeVertexNormals()
-  mesh(shell, geo, mat, 0, 0, 0)
-  sign(
-    shell,
-    '・７７７',
-    0,
-    0.477,
-    1.777,
-    0.362,
-    0.179,
-    '#eeb72d',
-    '#372a1b',
-    false,
-  )
-  shadow(g, 3.48, 5.16)
-  shadow(g, 2.57, 3.91)
-  bake(shell)
-  return g
 }
