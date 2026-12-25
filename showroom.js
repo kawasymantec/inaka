@@ -210,7 +210,7 @@ const runner = local(
   new T.MeshLambertMaterial({
     map: texture(384, 192, (a, w, h) => {
       const rng = randFactory(983)
-      a.fillStyle = '#49413b'
+      a.fillStyle = '#37322f'
       a.fillRect(0, 0, w, h)
       a.fillStyle = '#857362'
       a.fillRect(10, 10, w - 20, h - 20)
@@ -227,44 +227,65 @@ function carpet(g, mat, x, y, z, w, d) {
   o.rotation.x = -pi / 2
   return o
 }
-const floorMap = texture(768, 768, (a, w, h) => {
-  const rng = randFactory(9205)
-  // Honey-coloured planks with staggered joints and a dark nail at each end.
-  for (let i = 0; i < 12; i++) {
-    const x = (i * w) / 12,
-      dx = w / 12,
-      at = Math.round(rng() * h)
-    a.fillStyle = ['#9b7850', '#9b714c', '#855f42', '#95714d', '#8b644b'][i % 5]
-    a.fillRect(x, 0, dx, h)
-    for (let j = 0; j < 215; j++) {
-      const u = x + rng() * dx
-      a.strokeStyle =
-        j % 3
-          ? 'rgba(80,41,12,' + rng() * 0.13 + ')'
-          : 'rgba(255,225,191,' + rng() * 0.2 + ')'
-      a.lineWidth = 0.5 + rng() * 1.72
-      a.beginPath()
-      a.moveTo(u, 0)
-      a.bezierCurveTo(u - 3 * rng(), h * 0.28, u + 5 * rng(), h * 0.63, u, h)
-      a.stroke()
-    }
-    a.fillStyle = '#5d412ecd'
-    a.fillRect(x, 0, 1.5, h)
-    a.fillRect(x, at, dx, 1.5)
-    a.fillStyle = '#d4b29099'
-    a.fillRect(x + 1.5, 0, 1, h)
-    a.fillRect(x, at + 1.5, dx, 1)
-    for (let j of [7, dx - 8])
-      for (let s of [-1, 1]) {
-        a.fillStyle = '#483727'
-        a.fillRect(x + j, at + s * 8, 1.67, 1.76)
-      }
-  }
-})
-floorMap.wrapS = floorMap.wrapT = T.RepeatWrapping
-floorMap.repeat.set(1 / 1.72, 1 / 2.38)
-const floorWood = cladding('m2', 1, 1)
-floorWood.map = floorMap
+// Fourteen boards across 2.1 m of floor. A metre here has the same
+// texture density in the smallest workshop and the widest gallery.
+const floorWood = cladding('boards', 2.1, 2.38)
+floorWood.color.setRGB(0.78, 0.85, 0.93)
+const scaleFloor = floorWood.onBeforeCompile
+floorWood.onBeforeCompile = (shader) => {
+  scaleFloor(shader)
+  shader.vertexShader =
+    'varying vec4 floorPlan; varying vec3 reflectedView;\n' +
+    shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `
+      #include <project_vertex>
+      // Work in the room's frame. Distance from the front wall is positive
+      // towards the rear shelves. The camera can be outside the door.
+      #ifdef USE_INSTANCING
+        mat4 roomMatrix = modelMatrix * instanceMatrix;
+      #else
+        mat4 roomMatrix = modelMatrix;
+      #endif
+      vec3 floorPoint=(roomMatrix*vec4(position,1.)).xyz;
+      vec3 towardEye=cameraPosition-floorPoint;
+      vec3 axis=normalize(roomMatrix[0].xyz);
+      vec3 front=normalize(roomMatrix[2].xyz);
+      reflectedView=vec3(-dot(towardEye,axis),towardEye.y,-dot(towardEye,front));
+      floorPlan=vec4(position.x*stretch.x,(.5-position.z)*stretch.z,stretch.x*.5,stretch.z);
+      // Vary the cut length across adjacent rows of boards.
+      vMapUv.y+=.451*floor(vMapUv.x)+fract(dot(roomMatrix[3].xz,vec2(.73,.89)));
+    `,
+    )
+  shader.fragmentShader =
+    'varying vec4 floorPlan; varying vec3 reflectedView;\n' +
+    shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      // Contact shade along the plaster, rear cabinet, door jambs and apron.
+      float side=abs(floorPlan.x);
+      float depthIn=floorPlan.y;
+      float rear=floorPlan.w-depthIn-.56;
+      float walls=min(floorPlan.z-side,rear);
+      float sill=floorPlan.z<3.7?.86:.955;
+      float jamb=length(vec2(max(sill-side,0.),max(depthIn-.81,0.)));
+      float contact=.48+.52*smoothstep(.01,.54,min(jamb,walls));
+      float skyLight=(1.-smoothstep(.02,3.6,depthIn))*
+                     (1.-smoothstep(sill-.27,sill+.82+.31*depthIn,side));
+      // A blurred reflection of the actual opening in the worn finish.
+      // It moves with the eye and vanishes when viewed towards the back.
+      vec2 hit=vec2(floorPlan.x,0.)+reflectedView.xy*depthIn/max(.01,reflectedView.z);
+      float glint=smoothstep(.02,.46,reflectedView.z)*
+        (1.-smoothstep(sill-.49,sill+.48,abs(hit.x)))*
+        (1.-smoothstep(1.85,3.12,hit.y));
+      float sheen=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      outgoingLight*=contact*(.77+.584*skyLight);
+      outgoingLight+=reflectedLight.indirectDiffuse*glint*contact*
+           (.19+1.06*sheen*sheen)*vec3(.9,1.17,1.38);
+      #include <opaque_fragment>
+    `,
+    )
+}
 function framedScreen(g, x, y, z, w, h) {
   face(g, washWall, x, y, z, w, h)
   for (let i = 0; i <= 6; i++)
@@ -340,20 +361,15 @@ function alcove(g, x, z, w, kind, style, deep) {
   box(g, trim, x, 2.644, z + 0.084, w - 0.05, 0.111, 0.177)
   box(g, lampLight, x, 2.582, z + 0.105, w * 0.5, 0.016, 0.062)
 }
-export function finishRoom(g, w, d, rear, id, modern) {
+export function finishRoom(g, w, d, rear, id, modern, recess) {
   // The first shop by the bridge keeps its mixed collection and table layout.
   const show =
     id === 1219538113 ? null : exhibit(group(g, 0, 0, -d + 0.041), rear, id)
   box(g, floorWood, 0, 0.147, -d * 0.5, w, 0.097, d)
-  carpet(
-    g,
-    runner,
-    0,
-    0.207,
-    -Math.min(0.694, d * 0.375),
-    1.37,
-    Math.min(0.755, d * 0.35),
-  )
+  // Leave the sliding door track clear. The shallowest room has a
+  // low display cabinet less than a metre behind the track.
+  const rugDepth = Math.min(0.755, d - recess - 0.88)
+  carpet(g, runner, 0, 0.204, -recess - 0.061 - rugDepth / 2, 1.37, rugDepth)
   for (let s of [-1, 1]) {
     const side = (w - rear) * 0.5
     if (side > 0.94) {

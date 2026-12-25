@@ -1,6 +1,7 @@
 // The turn in the kiln street. Reuse the forest atlas and verge grass, with
 // the near leaves, seed heads and trailing stems modelled on both sides.
 import { T, ground, group, mesh, photo, scene } from './engine.js'
+import { plantRoom } from './planting.js'
 import { solar } from './vista.js'
 
 const { sin, cos, PI } = Math
@@ -59,6 +60,7 @@ function foliage(g, name) {
       }
     }
     const o = mesh(g, geo, m, 0, 0, 0)
+    o.name = 'Kiln garden ' + (name || 'leaves')
     o.castShadow = name === 'canopy'
     o.layers.set(1)
   }
@@ -121,7 +123,11 @@ export function kilnGarden() {
     }
   }
   function tuft(x, z, w) {
-    spray([x, ground(x, z), z], w, w * 0.57, 2, 0xb4bc92)
+    // Include the outer corners of all three curved sprays and their
+    // maximum wind excursion. The two shops above the kiln share a
+    // narrow, sloping alley with this hand-planted garden.
+    w = Math.min(w, (plantRoom(x, z) - 0.032) / 0.633)
+    if (w > 0.065) spray([x, ground(x, z), z], w, w * 0.57, 2, 0xb4bc92)
   }
   // Hollow, tapered stems are part of the same batch as the folded leaves.
   // All open ends are buried in another branch, the ground or a crown.
@@ -321,7 +327,11 @@ export function kilnGarden() {
     [5.19, 1.03, 0],
     [5.94, 0.77, 1],
   ]) {
-    spray(brick(t, -0.176, 0.121), w, w * 0.68, k, k ? 0xe2da99 : 0xe8f5be)
+    // Prune both ends of the wall, where it skirts a window. Allow
+    // the leafy crown to extend across its coping on the street side.
+    const root = brick(t, -0.036, 0.121)
+    const width = Math.min(w, (plantRoom(root[0], root[2]) - 0.04) / 0.641)
+    spray(root, width, w * 0.68, k, k ? 0xe2da99 : 0xe8f5be)
   }
   for (const [at, t, n] of [
     [brick, 1.16, 5],
@@ -395,20 +405,20 @@ export function kilnGarden() {
       )
   }
   // Planted pockets at each edge of the sloping alley between workshops.
-  tree(99.74, 203.64, 2.33, 0.718, 2.82, 1, 0.77)
-  tree(97.92, 205.07, 1.68, 0.505, 1.37, 0, 0.84)
+  tree(99.74, 203.74, 2.33, 0.718, 2.82, 1, 0.68)
+  tree(97.92, 205.07, 1.68, 0.505, 1.37, 0, 0.59)
   for (const [x, z, w] of [
     [100.57, 203.54, 0.69],
-    [101.24, 203.51, 0.73],
-    [98.41, 205.45, 0.74],
+    [101.24, 203.71, 0.73],
+    [98.41, 205.37, 0.74],
     [99.05, 205.54, 0.62],
-    [99.61, 205.59, 0.77],
+    [99.61, 205.49, 0.77],
   ]) {
     spray([x, ground(x, z) + w * 0.12, z], w, w * 0.71, 0, 0xe8eac6)
     tuft(x - 0.21, z - 0.083, w * 0.55)
   }
-  tuft(99.69, 203.07, 0.7)
-  tuft(97.42, 205.73, 0.48)
+  tuft(99.69, 203.47, 0.64)
+  tuft(97.42, 205.36, 0.48)
   // The stepped garden wall below the first side lane is lined with
   // clipped shrubs, a tall garden tree at the gate, and cedar tips behind.
   for (const [x, z, h, r] of [

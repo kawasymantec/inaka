@@ -9,12 +9,118 @@ import { scenes, lookout } from './scrapbook.js'
 const folder = process.env.SHOTS
 if (folder) mkdirSync(folder, { recursive: true })
 const testModule = `
+import {vines} from "./vergeShrubs.js"
 import {galleries} from "./gallery.js"
+import {pads as barnPads} from "./farmyards.js"
 import {printPhoto} from "./scrapbook.js"
 import {creditedPhoto} from "./viewfinder.js"
 let waterWithoutGlint
 const view=()=>({weather:{...weather},eating:tama.eating,inside:!!shopAt(player.x,player.z),walkingSpeed,runningSpeed,x:player.x,z:player.z,y:player.y,yaw,pitch,facing:hero.g.rotation.y,transfer:transfer?.phase,door:Math.max(...car.rig.doors.map(d=>Math.abs(d.rotation.y))),time:t,mode,step:save.step,goal:goal(),car:car.position,action:$('action').dataset.label,hero:hero.g.visible,contact:crowd.cast[0].kind,elapsed:crowd.cast[0].elapsed,local:local.g.position,near:player.distanceTo(local.g.position),stumble:crowd.stumble,speed,arm:local.arms[1].rotation.x,angle:car.rotation.y,district:$('district').innerText,cam:camera.position,heat,driving})
 window.walk={
+  sights,
+  route(to){return guide(player,to,-1,crowd.parked()).map(p=>[p.x,p.z])},
+  posture(){
+    const [a,b]=hero.hands.map(h=>h.localToWorld(new T.Vector3(0,-18,0)))
+    return {praying:hero.motion.praying,palms:a.distanceTo(b),bend:hero.trunk.rotation.x}
+  },
+  onFoot(x,z,dir=-.43,down=.58,m=851){
+    if(scenic)toggleFinder()
+    player.set(x,footing(x,z),z)
+    release()
+    yaw=hero.g.rotation.y=dir
+    hero.motion.reset()
+    pitch=down
+    save.minute=m
+    update(.002)
+    return view()
+  },
+  riceCover(){
+    frameCamera()
+    wind(t,driving?null:player,crowd.parked())
+    // Same camera culling, wind and instance update as a drawn frame.
+    const m=scene.children.find(o=>o.geometry?.attributes?.rootPoint)
+    const p=m.geometry.attributes.rootPoint,n=m.geometry.instanceCount
+    let close=0,d=Infinity
+    for(let i=0;i<n;i++){
+      let r=Math.hypot(p.getX(i)-player.x,p.getZ(i)-player.z)
+      if(r<1)close++
+      d=Math.min(d,r)
+    }
+    return {visible:m.visible,n,close,d}
+  },
+  plantsInRooms(){
+    // Check final geometry after instance packing. Open doors and empty
+    // spaces inside are the cases a survey of collision boxes would miss.
+    const g=new T.Matrix4(),m=new T.Matrix4(),q=new T.Vector3()
+    let plants=0,points=0,rows=0
+    const bad=[]
+    const sills=galleries.map(f=>({
+      ...f, kind:'sill', half:Math.min(1.435,f.opening*.5+.39),
+      near:0,far:.75
+    }))
+    const barns=barnPads.map(([x,z,r,w,d])=>({
+      x,z,c:Math.cos(r),s:Math.sin(r),y:ground(x,z),kind:'barn',
+      half:w*.5,near:-d*.5,far:d*.5+.606
+    }))
+    const bins=new Map(), tile=v=>Math.floor(v/16)
+    for(const pad of [...sills,...barns]){
+      const radius=Math.hypot(pad.half,pad.far)+1
+      for(let i=tile(pad.x-radius);i<=tile(pad.x+radius);i++)
+        for(let j=tile(pad.z-radius);j<=tile(pad.z+radius);j++){
+          const k=i*1000+j
+          if(!bins.has(k))bins.set(k,[])
+          bins.get(k).push(pad)
+        }
+    }
+    function check(x,y,z,kind,extra=0){
+      points++
+      const floor=shopAt(x,z,extra)
+      if(floor && y>floor.y-.03 && y<floor.y+2.9 && bad.length<15)
+        bad.push([kind,x,y,z,floor.x,floor.z])
+      const list=bins.get(tile(x)*1000+tile(z))
+      if(!list||bad.length>=15)return
+      for(const p of list){
+        const u=(x-p.x)*p.c-(z-p.z)*p.s
+        const v=(x-p.x)*p.s+(z-p.z)*p.c
+        if(Math.abs(u)>=p.half+extra||v<p.near-extra||v>p.far+extra)continue
+        const level=p.kind==='sill'?footing(x,z):p.y
+        if(y>level-.01 && y<level+2.9) bad.push([p.kind,kind,x,y,z,p.x,p.z])
+      }
+    }
+    scene.traverse(o=>{
+      const hill=o.geometry?.attributes.hill
+      if(hill){
+        for(let i=0;i<hill.count;i++) {
+          rows++
+          check(hill.getX(i),hill.getY(i)+.6,hill.getZ(i),'rice',.72)
+        }
+        return
+      }
+      if(!o.isMesh)return
+      const kind=o.name.startsWith('Kiln garden ')?o.name:o.material===vines?'vines':o.material.map?.image?.src?.split('/').pop()
+      if(kind!=='vines' && !kind?.startsWith('flower') && !kind?.startsWith('Kiln garden ')) return
+      const pos=o.geometry.attributes.position
+      const n=o.isInstancedMesh?o.count:1
+      for(let i=0;i<n;i++){
+        plants++
+        if(o.isInstancedMesh){
+          o.getMatrixAt(i,g)
+          m.multiplyMatrices(o.matrixWorld,g)
+        }else m.copy(o.matrixWorld)
+        for(let j=0;j<pos.count;j++){
+          q.fromBufferAttribute(pos,j).applyMatrix4(m)
+          check(q.x,q.y,q.z,kind,kind==='vines'?.045:kind.startsWith('Kiln garden ')?.023:.002)
+        }
+      }
+    })
+    for(const f of galleries){
+      for(let u of [-.99,0,.99])for(let v of [-.99,-.01,-.5])
+        if(surfaceAt(f.x+f.w*u*f.c+v*f.d*f.s,f.z-f.w*u*f.s+v*f.d*f.c)!=='wood')bad.push(['floor',f.x,f.z,u,v])
+      for(let u of [-1.22,0,1.22])for(let v of [.12,.48,.74])
+        if(surfaceAt(f.x+u*f.c+v*f.s,f.z-u*f.s+v*f.c)!=='stone')bad.push(['sill',f.x,f.z,u,v])
+    }
+    return {galleries:galleries.length,barns:barns.length,plants,points,rows,bad}
+  },
   view,
   jobView(){return {save,spot:work.spot(),target:work.target(),busy:work.busy,range:work.range()}},
   advance(seconds){
@@ -31,8 +137,8 @@ window.walk={
     if(scenic)toggleFinder()
     player.set(x,footing(x,z),z)
     release()
-    hero.motion.reset()
     yaw=hero.g.rotation.y=dir
+    hero.motion.reset()
     pitch=down
     save.minute=m
     update(.002)
@@ -117,14 +223,22 @@ window.walk={
   check(x,z,r=.33){return collides(x,z,r)},
   budget(){
     const old=renderer.renderBufferDirect,byType={},passes={},byMesh=[],seen=new Set()
+    const bytes=attr=>{
+      const buffer=attr?.array?.buffer
+      if(!buffer||seen.has(buffer))return 0
+      seen.add(buffer)
+      return buffer.byteLength
+    }
     let cpu=performance.now()
     const stat={objects:0,frozen:0,dataMB:0,active:0,sizes:{}}
     scene.traverse(o=>{
       stat.objects++
       if(!o.matrixAutoUpdate)stat.frozen++
-      if (o.geometry&&!seen.has(o.geometry)){
-        seen.add(o.geometry)
-        const n=Object.values(o.geometry.attributes).reduce((x,a)=>x+a.array.byteLength,0)+(o.geometry.index?.array.byteLength||0)
+      if (o.geometry){
+        // LOD meshes may share vertex buffers. Count their storage once,
+        // along with per-instance transforms and colours on each mesh.
+        const n=Object.values(o.geometry.attributes).reduce((x,a)=>x+bytes(a),0)+
+          bytes(o.geometry.index)+bytes(o.instanceMatrix)+bytes(o.instanceColor)
         stat.dataMB+=n/1e6
         const k=(o.material.map?.image?.src||'').split('/').at(-1)+' '+o.geometry.type+' '+(o.material.vertexColors?'rgb':'')
         stat.sizes[k]=(stat.sizes[k]||0)+n/1e6
@@ -237,7 +351,52 @@ const browser = await chromium.launch({
 })
 const width = Number(process.env.WIDTH || 960),
   height = Number(process.env.HEIGHT || 576)
-const page = await browser.newPage({ viewport: { width, height } })
+const page = await browser.newPage({
+  viewport: { width, height },
+  hasTouch: Boolean(process.env.TOUCH),
+  isMobile: Boolean(process.env.TOUCH),
+  deviceScaleFactor: +process.env.DPR || 1,
+})
+if (
+  process.argv[2] === 'grass' ||
+  (process.argv[2] === 'film' && process.env.PART === 'footsteps')
+) {
+  await page.addInitScript(() => {
+    window.steps = []
+    const proto = AudioBufferSourceNode.prototype
+    const start = proto.start
+    const decode = BaseAudioContext.prototype.decodeAudioData
+    BaseAudioContext.prototype.decodeAudioData = async function (...args) {
+      const buffer = await decode.apply(this, args)
+      if (Math.abs(buffer.duration - 8) < 0.08) window.audioReady = true
+      return buffer
+    }
+    const connect = AudioNode.prototype.connect
+    const ramp = AudioParam.prototype.linearRampToValueAtTime
+    AudioParam.prototype.linearRampToValueAtTime = function (value, end) {
+      this.peak = value
+      return ramp.apply(this, arguments)
+    }
+    AudioNode.prototype.connect = function (dest, ...args) {
+      if (dest instanceof AudioNode) this.route = dest
+      return connect.call(this, dest, ...args)
+    }
+    proto.start = function (when, offset, length) {
+      if (length === 0.451 || length === 0.458 || length === 0.407) {
+        window.steps.push({
+          kind: length === 0.407 ? 'stone' : offset >= 3.5 ? 'water' : 'grass',
+          id: offset,
+          time: +window.walk.view().time.toFixed(4),
+          gain: this.route?.gain?.peak,
+          length,
+          side: this.route?.route?.pan?.value ?? 0,
+          rate: this.playbackRate.value,
+        })
+      }
+      return start.apply(this, arguments)
+    }
+  })
+}
 page.setDefaultTimeout(145000)
 const errors = []
 page.on('pageerror', (e) => {
@@ -317,8 +476,9 @@ async function toward(x, z, run = false) {
   if (run) await page.keyboard.up('Shift')
   await step(p.stumble > 0 ? 0.01 : 0.16)
 }
-async function follow(x, z, label, interval = 24) {
-  let line = await page.evaluate(([x, z]) => walk.go(x, z), [x, z])
+async function follow(x, z, label, interval = 24, planned) {
+  const line =
+    planned ?? (await page.evaluate(([x, z]) => walk.go(x, z), [x, z]))
   console.log('walk', label, x, z, 'path nodes', line.length)
   let last = distance,
     index = 0
@@ -542,6 +702,8 @@ async function motions() {
     ['talk', 0.125],
     ['feed', 0.242],
     ['tea', 0.26],
+    ['pray', 0.286],
+    ['bow', 0.286],
   ]) {
     await page.evaluate((name) => walk.gesture(name), name)
     await sequence(name, 9, dt, 1.35)
@@ -849,7 +1011,105 @@ async function workshop() {
   assert.ok(!p.inside)
   await snap('workshop-return')
 }
+// Inspect actual decoded Web Audio buffer starts. A shuffled bag of
+// samples must not repeat, stop on a slope or turn a wet step into gravel.
+async function grass() {
+  const at = async (...args) => {
+    p = await page.evaluate((a) => walk.onFoot(...a), args)
+    await step(0.76)
+    await page.evaluate(() => {
+      window.steps = []
+    })
+  }
+  await page.keyboard.press('Shift')
+  await page.waitForFunction(() => window.audioReady, null, { timeout: 12000 })
+  const audioSteps = () => page.evaluate(() => window.steps)
+  const stick = await page.locator('#stick').boundingBox()
+  const forward = async () => {
+    if (!stick) return page.keyboard.down('w')
+    const x = stick.x + stick.width / 2,
+      y = stick.y + stick.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y - 45, { steps: 6 })
+  }
+  const stop = () => (stick ? page.mouse.up() : page.keyboard.up('w'))
+  for (const [x, z] of [
+    [-263, -323],
+    [-265.55, -315.18],
+    [-121, -221],
+    [69, -151],
+    [-235, -235],
+  ]) {
+    const atTruck = x === -265.55
+    await at(
+      x,
+      z,
+      atTruck ? -0.146 : -0.43,
+      +(process.env.DOWN || (atTruck ? 0.676 : 0.58)),
+    )
+    await forward()
+    const cover = []
+    for (let j = 0; j < 6; j++) {
+      await step(0.531)
+      await snap('grass' + x + '-' + j, x === -263 || !j)
+      const green = await page.evaluate(() => walk.riceCover())
+      cover.push(green.close)
+      if (atTruck || x === -263 || !j)
+        assert.ok(green.visible && green.close >= 17, JSON.stringify(green))
+    }
+    await stop()
+    await step(0.3)
+    console.log(
+      'slope',
+      x,
+      z,
+      cover.join(' '),
+      'travel',
+      Math.hypot(p.x - x, p.z - z).toFixed(2),
+    )
+    assert.ok(Math.hypot(p.x - x, p.z - z) > 2.8)
+  }
+  for (const [x, z, dir, material] of [
+    [-263, -323, -0.43, 'grass'],
+    [58.87, -48.21, -0.43, 'water'],
+    [84.7, 61, -3.02, 'stone'],
+  ]) {
+    await at(x, z, dir)
+    await forward()
+    await step(material === 'stone' ? 3 : material === 'grass' ? 6 : 5)
+    await stop()
+    await step(0.54)
+    const steps = await audioSteps()
+    console.log(
+      material,
+      steps
+        .map((s) => [s.kind[0], s.id, Math.sign(s.side), s.time].join('/'))
+        .join(' '),
+    )
+    assert.ok(steps.length >= (material === 'stone' ? 5 : 8))
+    assert.ok(steps.every((s) => s.kind === material))
+    if (material === 'stone') continue
+    const n = material === 'grass' ? 7 : 9
+    // The walk on the slopes above can finish halfway through a bag.
+    // Every 2*n - 1 steps must contain at least one full shuffle.
+    if (steps.length >= 2 * n - 1)
+      assert.equal(new Set(steps.map((s) => s.id)).size, n)
+    for (let i = 1; i < steps.length; i++) {
+      assert.notEqual(steps[i].id, steps[i - 1].id)
+      assert.ok(steps[i].time - steps[i - 1].time > 0.22)
+      assert.ok(steps[i].side * steps[i - 1].side < 0)
+    }
+  }
+}
 async function entrances() {
+  const geometry = await page.evaluate(() => walk.plantsInRooms())
+  console.log('vegetation audit', geometry)
+  assert.ok(
+    geometry.galleries >= 35 && geometry.plants > 1000 && geometry.rows > 10000,
+  )
+  assert.deepEqual(geometry.bad, [])
+  assert.equal(geometry.barns, 4)
   const entries = await page.evaluate(() => walk.entries)
   entries.sort((a, b) => a.z - b.z)
   console.log('Galleries', entries.length)
@@ -1247,6 +1507,155 @@ async function slope() {
     await press('v')
   }
 }
+// Choose the destination with the actual map, then use its pedestrian
+// guidance. The starting position is not reset between any of these trips.
+async function waypoints(farms = false) {
+  const start = { x: p.x, z: p.z }
+  const points = await page.evaluate(() => walk.sights)
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const visit = async (item, label) => {
+    const before = distance
+    await press('m')
+    await click('散策先を選ぶ')
+    await click(item.name)
+    assert.equal(
+      await page.locator('#goal').textContent(),
+      item.name + 'に向かう',
+    )
+    const guide = await page.evaluate(() => walk.walkGuide())
+    await click('里に戻る')
+    await step(0.08)
+    assert.ok(guide.length > 1)
+    await follow(item.x, item.z, label, 75, guide)
+    await toward(item.x, item.z)
+    await turn(item.yaw)
+    await step(0.33)
+    assert.ok(Math.hypot(p.x - item.x, p.z - item.z) < 0.19)
+    assert.notEqual(await page.locator('#quest').textContent(), '自由散策')
+    console.log('On foot:', label, Math.round(distance - before), 'm')
+    await snap(label + '-stop')
+  }
+  if (farms) {
+    for (let i = 0; i < 4; i++) {
+      const b = points.filter((o) => o.kind === 'barn')[i]
+      const label = 'farm-' + i
+      await visit(b, label)
+      const s = Math.sin(b.yaw),
+        c = Math.cos(b.yaw)
+      await toward(b.x - s * 3.28, b.z - c * 3.28)
+      await turn(b.yaw + 0.43)
+      await step(0.14)
+      await snap(label + '-tractor')
+      await toward(b.x - s * 6.24, b.z - c * 6.24)
+      await turn(b.yaw)
+      await step(0.32)
+      await snap(label + '-bench')
+      assert.equal(p.action, 'カレンダーを読む')
+      await press('e')
+      assert.match(await page.locator('#panel-title').innerText(), /八月/)
+      await snap(label + '-august')
+      await press('e')
+      await toward(b.x, b.z)
+      assert.ok(Math.hypot(p.x - b.x, p.z - b.z) < 0.27)
+    }
+    return
+  }
+  for (const kind of ['memorial', 'hall', 'shrine']) {
+    const site = points.find((o) => o.kind === kind)
+    await visit(site, kind)
+    assert.equal(p.action, kind === 'shrine' ? 'お参りする' : '手を合わせる')
+    if (kind === 'shrine') assert.ok(p.inside)
+    const [x, z] = [p.x, p.z]
+    await press('e')
+    await step(1.27)
+    const pose = await page.evaluate(() => walk.posture())
+    console.log('prayer:', kind, pose)
+    assert.ok(pose.bend < -0.28 && pose.praying)
+    if (kind !== 'shrine') assert.ok(pose.palms > 0.025 && pose.palms < 0.062)
+    await snap(kind + '-gesture')
+    await step(1.74)
+    assert.ok(!(await page.evaluate(() => walk.posture())).praying)
+    assert.ok(Math.hypot(p.x - x, p.z - z) < 0.075)
+    const back = await page.evaluate((a) => walk.route(a), start)
+    await follow(start.x, start.z, kind + '-return', 110, back)
+    await toward(start.x, start.z)
+    await step(0.12)
+    assert.ok(Math.hypot(p.x - start.x, p.z - start.z) < 0.28)
+  }
+}
+async function landmarks() {
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const goal = async (name) =>
+    assert.equal(await page.locator('#goal').textContent(), name + 'に向かう')
+  const checkButtons = async () => {
+    assert.equal(await page.locator('.sight-link').count(), 7)
+    assert.ok(
+      await page.locator('#panel').evaluate((panel) => {
+        const rects = Array.from(panel.querySelectorAll('button'), (el) =>
+          el.getBoundingClientRect(),
+        )
+        return (
+          panel.scrollWidth <= panel.clientWidth + 1 &&
+          rects.every(
+            (r, i) =>
+              r.width >= 44 &&
+              r.height >= 32 &&
+              r.left >= 0 &&
+              r.right <= innerWidth &&
+              rects
+                .slice(i + 1)
+                .every(
+                  (q) =>
+                    q.left >= r.right ||
+                    r.left >= q.right ||
+                    q.bottom <= r.top ||
+                    r.bottom <= q.top,
+                ),
+          )
+        )
+      }),
+      'the seven destinations and back button fit without overlap',
+    )
+  }
+  await press('m')
+  await snap('sights-village')
+  const point = await page.evaluate(() =>
+    walk.sights.find((o) => o.kind === 'memorial'),
+  )
+  const rect = await page.locator('#atlas').boundingBox()
+  await page.mouse.click(
+    rect.x + rect.width * (0.5 + ((point.x - 104) * 1.34) / 720),
+    rect.y + rect.height * (0.5 + ((point.z - 143) * 1.34) / 720),
+  )
+  await goal(point.name)
+  await click('広域地図')
+  await snap('sights-area')
+  await click('散策先を選ぶ')
+  await checkButtons()
+  await snap('sights-list')
+  await page.setViewportSize({ width: 390, height: 760 })
+  await checkButtons()
+  await snap('sights-portrait')
+  await click('岳神社')
+  await goal('岳神社')
+  await snap('sights-shrine')
+  await click('散策先を選ぶ')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await checkButtons()
+  await snap('sights-landscape')
+  await click('清正公堂')
+  await goal('清正公堂')
+  await snap('sights-hall')
+  await page.setViewportSize({ width: 390, height: 740 })
+  await snap('sights-phone')
+  await click('里に戻る')
+  await step(0.1)
+  assert.ok(!p.mode)
+  await goal('清正公堂')
+  await snap('sights-back')
+}
 async function maps() {
   const click = (name) =>
     page.getByRole('button', { name, exact: true }).click()
@@ -1542,6 +1951,43 @@ async function film() {
       await hold(tilt > 0 ? 'ArrowDown' : 'ArrowUp', Math.abs(tilt))
     for (let i = 0; i < item.zoom; i++) await press('=')
   }
+  if (part === 'river') {
+    p = await page.evaluate(
+      (a) => walk.viewpoint(...a),
+      [25.47, 52.39, 671, -1.07, 0.417, 1],
+    )
+    await step(0.32)
+    await render('river', 5.6)
+  }
+  if (part === 'footsteps') {
+    await page.keyboard.press('Shift')
+    await page.waitForFunction(() => window.audioReady)
+    for (const [name, x, z, down, time] of [
+      ['grass', -263, -323, 0.551, 851],
+      ['water', 58.87, -48.21, 0.465, 487],
+    ]) {
+      p = await page.evaluate(
+        (a) => walk.onFoot(...a),
+        [x, z, -0.43, down, time],
+      )
+      await step(0.63)
+      await page.evaluate(() => {
+        window.steps = []
+      })
+      const start = p.time
+      await page.keyboard.down('w')
+      await render(name, 3.8)
+      await page.keyboard.up('w')
+      const steps = await page.evaluate(() => window.steps)
+      assert.ok(
+        steps.length >= 7 && steps.every((s) => s.kind === name && s.gain > 0),
+      )
+      writeFileSync(
+        folder + '/' + name + '.json',
+        JSON.stringify({ start, steps }),
+      )
+    }
+  }
   if (selected('walk')) {
     await follow(105.53, 170.3, 'street', 175)
     await toward(105.53, 170.3)
@@ -1624,6 +2070,9 @@ try {
     details,
     probes,
     maps,
+    landmarks,
+    pilgrimage: waypoints,
+    farms: () => waypoints(true),
     film,
     slope,
     workshop,
@@ -1645,6 +2094,7 @@ try {
     vehicle,
     horn: vehicle,
     entrances,
+    grass,
   }[process.argv[2] || 'story']()
   console.log('Walked', Math.round(distance), 'm')
   assert.deepEqual(errors, [])

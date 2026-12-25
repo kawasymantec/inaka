@@ -117,7 +117,7 @@ export function getInOrOut(hero, car, crowd, enter, yaw, finish) {
     return facing
   }
   return {
-    update(dt, yaw) {
+    update(dt, yaw, onStep) {
       if (steps.length) {
         const target = steps[0]
         const d = max(0.001, length(target, p))
@@ -130,7 +130,7 @@ export function getInOrOut(hero, car, crowd, enter, yaw, finish) {
           (dx, dz) => crowd.walk(p, dx, dz, false),
         )
         const events = hero.motion.update(dt, crowd.stumble, null)
-        if (events.step) audio.footfall(false, false, false)
+        if (events.step) onStep(events.step, false)
         if (length(p, target) < 0.086) steps.shift()
         stuck = length(p, target) > d - 0.00065 ? stuck + dt : 0
         if (stuck > 0.85) {

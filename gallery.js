@@ -13,6 +13,7 @@ import {
   sign,
 } from './engine.js'
 import { registerFloor, footing } from './terrain.js'
+import { reserveGround } from './planting.js'
 import { block } from './collision.js'
 import { glass, glassFront, darkGlass } from './reflections.js'
 import { plaster, clusterSurface, woodwork } from './architecture.js'
@@ -362,6 +363,17 @@ function landing(g, f, opening) {
   const half = Math.min(1.435, opening * 0.5 + 0.39)
   const n = 6
   const treads = [0.11, 0.25, 0.41, 0.59, 0.75]
+  // The granite doorstep projects beyond the wooden floor. Its centre
+  // has no collision box because it is the way into the shop.
+  const depth = treads.at(-1)
+  reserveGround(
+    f.x + f.s * depth * 0.5,
+    f.z + f.c * depth * 0.5,
+    Math.atan2(f.s, f.c),
+    half * 2,
+    depth,
+    'stone',
+  )
   for (let row = 0; row < treads.length; row++) {
     const v = treads[row]
     for (let i = 0; i <= n; i++) {
@@ -440,7 +452,9 @@ export function gallery(
   box(g, planks, 0, 2.868, -depth * 0.5, w, 0.124, depth)
 
   landing(g, floor, opening)
-  box(g, 0xb19d7d, 0, 0.167, 0.121, opening + 0.16, 0.062, 0.35)
+  // End the sill on the level part of the granite. A long bottom rail
+  // cuts through the face when one end of the frontage falls away.
+  box(g, 0x917758, 0, 0.17, 0.057, opening + 0.16, 0.065, 0.178)
   const side = (w - opening) * 0.5
   const recess = Math.min(depth * 0.29, 0.97)
   screens(g, style, opening, recess, type)
@@ -468,7 +482,7 @@ export function gallery(
     }
   }
   const rear = Math.min(w - 0.55, 7.95)
-  const exhibition = finishRoom(g, w, depth, rear, id, modern)
+  const exhibition = finishRoom(g, w, depth, rear, id, modern, recess)
   box(g, planks, 0, 0.414, -depth + 0.28, rear, 0.58, 0.57)
   if (!exhibition) shelf(g, 0, -depth + 0.32, rear, 0.69, 3, id % 8, false)
   for (let i = -1; i <= 1; i++)

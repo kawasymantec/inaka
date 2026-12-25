@@ -3,11 +3,15 @@
 import { T, pi, scene, ground, texture } from './engine.js'
 import { osm, shopAt, mainRoad, streetSections } from './terrain.js'
 import { riverMargin, roadMargin, collides, block } from './collision.js'
+import { plantRoom } from './planting.js'
+import { brush, vines, vineDepth } from './vergeShrubs.js'
 
-let seed = 249561
+// Preserve the original seed at the start of the bamboo texture. Variation
+// of the low brush now has a separate stream and never moves canes or trees.
+let seed = 2363929369
 const rand = () =>
   (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-function leafCluster(reed) {
+function bambooLeaves() {
   const map = texture(576, 424, (a, w, h) => {
     const twig = (x, y, X, Y, tint, weight) => {
       a.strokeStyle = tint
@@ -18,8 +22,8 @@ function leafCluster(reed) {
       a.stroke()
     }
     function leaf(x, y, angle, d, shade) {
-      const r = reed ? d * (0.051 + rand() * 0.08) : d * (0.19 + rand() * 0.23)
-      const hue = (reed ? 72 : 78) + 17 * rand()
+      const r = d * (0.051 + rand() * 0.08)
+      const hue = 72 + 17 * rand()
       a.save()
       a.translate(x, y)
       a.rotate(angle)
@@ -38,7 +42,7 @@ function leafCluster(reed) {
       a.fill()
       a.restore()
     }
-    const n = reed ? 24 : 112
+    const n = 24
     for (let layer = 0; layer < 3; layer++) {
       for (let i = 0; i < n; i++) {
         const side = rand() > 0.5 ? 1 : -1
@@ -46,33 +50,20 @@ function leafCluster(reed) {
         const X =
           w * 0.5 + side * (29 + rand() * 167) * Math.min(1, 0.39 + Y / 130)
         const root = w * 0.5 + (rand() - 0.5) * 141
-        twig(
-          root,
-          h + 32,
-          X,
-          Y,
-          reed ? '#586239' : '#4a4726',
-          rand() * 2.3 + 1.2,
-        )
+        twig(root, h + 32, X, Y, '#586239', rand() * 2.3 + 1.2)
         for (let j = 0; j < 13; j++) {
-          const x = X + (rand() - 0.5) * (reed ? 75 : 113),
+          const x = X + (rand() - 0.5) * 75,
             y = Y + rand() * 53
           const light =
             16 + (2 - layer) * 4 + rand() * 16 + Math.max(0, 16 - 0.064 * y)
-          twig(X, Y, x, y, reed ? '#707633' : '#445226', 1.34)
-          leaf(
-            x,
-            y,
-            -side * (rand() * 1.82 + 0.22),
-            reed ? 48 + rand() * 62 : 13 + rand() * 25,
-            light,
-          )
+          twig(X, Y, x, y, '#707633', 1.34)
+          leaf(x, y, -side * (rand() * 1.82 + 0.22), 48 + rand() * 62, light)
         }
       }
     }
     const bottom = a.createLinearGradient(0, 0, 0, h)
     bottom.addColorStop(0, '#07130000')
-    bottom.addColorStop(0.54, reed ? '#1e250826' : '#151f0d4c')
+    bottom.addColorStop(0.54, '#1e250826')
     bottom.addColorStop(1, '#0c1304d1')
     a.globalCompositeOperation = 'source-atop'
     a.fillStyle = bottom
@@ -94,8 +85,7 @@ function leafCluster(reed) {
   }
   return m
 }
-const vines = leafCluster(false),
-  fronds = leafCluster(true)
+const fronds = bambooLeaves()
 const shoot = new T.MeshLambertMaterial({
   map: texture(128, 512, (a, w, h) => {
     const shade = a.createLinearGradient(0, 0, w, 0)
@@ -120,42 +110,16 @@ const shoot = new T.MeshLambertMaterial({
   }),
 })
 
-// Curl three sprays of leaves outwards around a common buried root. This
-// keeps the silhouette irregular at every angle, using 24 triangles per shrub.
-function thicket() {
-  const pos = [],
-    uv = [],
-    triangles = []
-  for (let side = 0; side < 3; side++) {
-    const a = (2 * pi * side) / 3,
-      c = Math.cos(a),
-      s = Math.sin(a)
-    for (let j = 0; j < 3; j++)
-      for (let i = 0; i < 3; i++) {
-        const edge = Math.abs(i - 1),
-          k = pos.length / 3
-        const x = (i - 1) * (j === 0 ? 0.24 : 0.474)
-        const z =
-          j === 0 ? 0 : j === 1 ? 0.303 - edge * 0.22 : 0.062 - edge * 0.136
-        const y =
-          j === 0
-            ? -1.12
-            : j === 1
-              ? -0.027
-              : 0.49 - edge * 0.093 + 0.065 * Math.cos(7 * i + 9 * side)
-        pos.push(c * x + s * z, y, c * z - s * x)
-        uv.push(i * 0.5, j * 0.5)
-        if (i && j) triangles.push(k - 4, k - 3, k - 1, k - 3, k, k - 1)
-      }
-  }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  g.setIndex(triangles)
-  g.computeVertexNormals()
-  return g
+// Gently bend the smaller flower and grass clumps around their roots.
+const tuft = new T.PlaneGeometry(1, 1, 2, 2)
+const tip = tuft.getAttribute('position')
+for (let i = 0; i < tip.count; i++) {
+  const x = tip.getX(i),
+    y = tip.getY(i)
+  tip.setX(i, x * (0.91 + 0.1 * y))
+  tip.setZ(i, (y + 0.5) * (0.068 - 0.748 * x * x))
 }
-const brush = thicket()
+tuft.computeVertexNormals()
 const plane = new T.PlaneGeometry(),
   stem = new T.CylinderGeometry(0.61, 1, 1, 6)
 const fieldKey = (x, z) => Math.floor(x / 32) * 1000 + Math.floor(z / 32)
@@ -210,6 +174,21 @@ export function verges(treeM, shrubs) {
   }
   const groups = new Map()
   function add(mat, x, y, z, w, h, r, tilt = 0, side = 0, tint = 0xffffff) {
+    const room = plantRoom(x, z),
+      radius = Math.hypot(w, h) * 0.5
+    if (room < Math.min(4.9, radius + 0.03)) return
+    if (mat === vines || shrubs.includes(mat)) {
+      // Foundations project past the wall line. Keep only a few leaf tips
+      // over the road edge and keep the root planted when trimming a crown.
+      const fit = Math.min(
+        1,
+        (room - 0.13) / radius,
+        (-roadMargin(x, z) + 0.04) / radius,
+      )
+      y -= (1 - fit) * h * (mat === vines ? 0.224 : 0.25)
+      w *= fit
+      h *= fit
+    }
     const k = mat.id + '/' + Math.floor(x / 52) + '/' + Math.floor(z / 52)
     if (!groups.has(k)) groups.set(k, { mat, items: [] })
     groups.get(k).items.push({ x, y, z, w, h, r, tilt, side, tint })
@@ -442,7 +421,7 @@ export function verges(treeM, shrubs) {
     const stalk = mat === shoot
     const trees = stalk || mat === fronds || mat === treeM[0]
     const batch = new T.InstancedMesh(
-      stalk ? stem : mat === vines ? brush : plane,
+      stalk ? stem : trees ? plane : mat === vines ? brush : tuft,
       mat,
       items.length,
     )
@@ -450,19 +429,27 @@ export function verges(treeM, shrubs) {
     for (const { x, y, z, w, h, r, tilt, side, tint } of items) {
       transform.position.set(x, y, z)
       transform.rotation.set(tilt, r, side, 'YXZ')
-      transform.scale.set(w, h, stalk ? w : mat === vines ? w * 0.848 : 1)
+      transform.scale.set(
+        w,
+        h,
+        trees ? (stalk ? w : 1) : mat === vines ? w * 0.848 : w,
+      )
       transform.updateMatrix()
       batch.setMatrixAt(i, transform.matrix)
       batch.setColorAt(i++, tone.setHex(tint))
     }
     batch.computeBoundingSphere()
     const sphere = batch.boundingSphere
+    if (mat === vines) {
+      batch.customDepthMaterial = vineDepth
+      sphere.radius += 0.29
+    }
     batch.userData.tile = [
       sphere.center.x,
       sphere.center.z,
       sphere.radius + (trees ? 114 : 66),
     ]
-    batch.castShadow = trees
+    batch.castShadow = trees || mat === vines
     batch.receiveShadow = true
     scene.add(batch)
   }

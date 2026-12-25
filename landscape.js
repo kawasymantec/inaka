@@ -1,11 +1,24 @@
+import { streamVertex, recordStream } from './riverSurface.js'
 import { bindWakes } from './ripples.js'
+import { rippleMap, streamMotion } from './stream.js'
 import { floodedBlock, paddyRadius } from './irrigation.js'
-import { T, pi, scene, photo, group, mesh, ground, texture } from './engine.js'
-import { osm, shopAt, graded } from './terrain.js'
+import {
+  T,
+  pi,
+  scene,
+  renderer,
+  photo,
+  group,
+  mesh,
+  ground,
+  texture,
+} from './engine.js'
+import { osm, shopAt, graded, tosoBridge } from './terrain.js'
 import { riverMargin, roadMargin } from './collision.js'
 import { riverbanks } from './riverbanks.js'
 import { lotAt, treeSite } from './residentialLots.js'
 import { flagstoneMap, flagstoneShader } from './flagstones.js'
+import { loadSurface, surfaceShader } from './surfaceMasks.js'
 import { bindReflection, blendHorizon } from './reflections.js'
 import { fillPaddies } from './riceWater.js'
 import layout from './data/layout.json'
@@ -52,11 +65,10 @@ function forestShade() {
 }
 const canopy = forestShade()
 const land = new T.MeshLambertMaterial()
-const pattern = new T.TextureLoader().load('./surface.png')
-pattern.anisotropy = 4
+const surface = loadSurface(renderer.capabilities?.maxTextureSize)
 const maps = ['m0', 'land0', 'land1', 'land2', 'land3'].map((n) => photo(n).map)
 land.onBeforeCompile = (shader) => {
-  shader.uniforms.surf = { value: pattern }
+  Object.assign(shader.uniforms, surface)
   shader.uniforms.canopy = { value: canopy }
   shader.uniforms.flagGrid = { value: flagstoneMap }
   maps.forEach((m, i) => (shader.uniforms['layer' + i] = { value: m }))
@@ -69,7 +81,8 @@ land.onBeforeCompile = (shader) => {
   shader.fragmentShader =
     `
   varying vec2 xz; varying float altitude; varying vec3 pavingUV;
-  uniform sampler2D surf,layer0,layer1,layer2,layer3,layer4,canopy,flagGrid;
+  uniform sampler2D surf,stonePatch,distantStone,layer0,layer1,layer2,layer3,layer4,canopy,flagGrid;
+  uniform bool splitSurface;
   float patchNoise(vec2 p){
     vec2 t=fract(p); t=t*t*(3.-2.*t);
     vec2 b=floor(p);
@@ -86,7 +99,7 @@ land.onBeforeCompile = (shader) => {
     shader.fragmentShader.replace(
       '#include <map_fragment>',
       `
-    vec3 types=texture2D(surf,vec2((xz.x+800.)/1400.,(600.-xz.y)/2000.)).rgb;
+    ${surfaceShader}
     if(xz.x>33.&&xz.x<71.&&xz.y> -20.&&xz.y<3.) types=vec3(1.,0.,0.);
     float macro=patchNoise(xz/5.3);
     float fine=patchNoise(xz/.81);
@@ -367,6 +380,7 @@ const pebbles = texture(768, 768, (a, w, h) => {
   }
 })
 pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
+const riffles = rippleMap()
 const water = new T.MeshPhongMaterial({
   color: 0x6a9997,
   side: T.DoubleSide,
@@ -380,7 +394,7 @@ function streamProgram(shader, wet) {
   Object.assign(shader.uniforms, {
     uTime: time,
     gravel: { value: pebbles },
-    ripple: { value: maps[1] },
+    ripple: { value: riffles },
   })
   shader.vertexShader =
     'attribute vec3 flow; varying vec3 river;\n' +
@@ -393,25 +407,17 @@ function streamProgram(shader, wet) {
   varying vec3 river;
   uniform sampler2D gravel,ripple;
   uniform float uTime;
+  ${streamMotion}
   ` +
     shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
     vec3 at=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
     vec3 eye=normalize(at-cameraPosition);
-    vec2 drift=river.xy*uTime;
     vec2 p=at.xz;
-    vec2 a=p-vec2(.29,.17)*uTime-.23*drift;
-    vec2 b=mat2(.83,.55,-.55,.83)*p+.17*drift;
-    // Layer travelling waves in unrelated directions and break up the
-    // phases so specular glints do not form a regular chequerboard.
-    float eddy=texture2D(ripple,(a+.5*b)*.48).r-.185;
-    float f=sin(3.54*a.x+4.23*a.y+.86*uTime)+2.46*eddy;
-    vec2 waves=vec2(sin(11.4*a.x-7.8*a.y+1.5*sin(a.y*3.)+f),
-       sin(b.x*12.1+b.y*10.6-uTime*2.6-.91*f))*.426+
-       vec2(sin(17.7*b.y+5.3*b.x-uTime*4.4+eddy),cos(a.x*5.1+a.y*6.3-uTime*.72+1.7*f))*.317;
-    vec2 noise=vec2(texture2D(ripple,a*.23).g,texture2D(ripple,b*.34).g)-.17;
-    waves+=clamp(noise*4.5,-.59,.59);
+    vec2 velocity=river.xy;
+    vec4 moving=carry(p,velocity,uTime);
+    vec2 waves=moving.xy*(.715+.456*length(velocity));
     float nearWave=1.-smoothstep(10.,38.,length(vViewPosition));
     ${
       wet
@@ -424,7 +430,7 @@ function streamProgram(shader, wet) {
     `
         : ''
     }
-    vec3 wake=ripples(p,uTime,river.xy*.254);
+    vec3 wake=ripples(p,uTime,velocity);
     waves+=wake.xy*16.;
     vec3 N=normalize(vec3(waves.x*.048*nearWave,1.,waves.y*.051*nearWave));
     vec3 ray=reflect(eye,N);
@@ -441,10 +447,10 @@ function streamProgram(shader, wet) {
       *(1.-twilight)*(1.-showers)*clamp(reflectedLight.directDiffuse.g*3.,0.,1.);
     // Let the stream bed show through the shallows. Flecks of white water
     // stretch along the direction of flow before breaking around the bank.
-    float froth=smoothstep(.46,.583,abs(waves.x*waves.y));
-    froth*=smoothstep(.13,.29,noise.y+.17)*smoothstep(.14,.37,river.z)*(1.-smoothstep(.79,1.66,river.z));
+    float shore=1.-smoothstep(.81,1.97,river.z);
+    float froth=clamp(moving.z*(1.1+2.25*shore),0.,1.)*smoothstep(.055,.34,river.z);
     outgoingLight=mix(base,mirror*specularTint,.32+.61*fresnel-.13*edge);
-    outgoingLight=mix(outgoingLight,vec3(.54,.59,.54)*(.53+outgoingLight),froth*.51*nearWave);
+    outgoingLight=mix(outgoingLight,vec3(.593,.684,.696)*(.41+outgoingLight),froth*.66*nearWave);
     ${wet ? 'glitter*=1.-.88*showerRate;' : ''}
     outgoingLight+=glitter*mix(vec3(1.,.92,.71),vec3(1.,.61,.315),max(twilight,dawn));
     outgoingLight+=wake.z*nearWave*vec3(.25,.34,.38)*uSkyTint;
@@ -501,25 +507,18 @@ function terrainTile(x, z, lots) {
     let y = ground(u, v)
     const f = shopAt(u, v, 0.56)
     if (f) y = Math.min(y, f.y - 0.132)
-    const edge = riverMargin(u, v, center)
     let bank = 0
-    if (edge > -1.52) {
-      const span = roadMargin(u, v, true)
-      // Keep a rim beneath the deck. A cut wider than the actual planks
-      // becomes a visible sliver of water at a one-metre lattice corner.
-      const dry = span > 0.075 ? Infinity : -roadMargin(u, v) - 0.218
-      const depth = Math.min(dry, edge)
-      const level = Math.min(center.level, y - 0.36 + Math.max(0, depth) * 0.39)
+    if (streamVertex(u, v, y, center)) {
+      const { level, depth, vx, vz } = center
       if (depth > -0.05) {
         const cut = Math.min(1, Math.max(0, (depth + 0.03) / 0.68))
         y += (level - 0.51 - y) * cut
         bank = Math.min(1, cut * 1.7)
       }
-      if (depth > -1.46) {
-        wet.set(index, waterPos.length / 3)
-        waterPos.push(u, level, v)
-        flow.push(center.dx, center.dz, depth)
-      }
+      wet.set(index, waterPos.length / 3)
+      waterPos.push(u, level, v)
+      flow.push(vx, vz, depth)
+      recordStream(u, v, center)
     }
     pos.push(u, y, v)
     uv(u, v, bank || -lotAt(lots, u, v), tex)
@@ -750,6 +749,7 @@ export function landscape(lots) {
   )
   for (let x = -800; x < 600; x += 100)
     for (let z = -1400; z < 600; z += 100) terrainTile(x, z, lots)
+  span(tosoBridge[1], tosoBridge[3])
   for (const [id, p, , w, , , bridge] of osm.roads)
     if (bridge && id !== 777419306 && id !== 777427602)
       span(p, id === 161838073 ? 12.19 : w)

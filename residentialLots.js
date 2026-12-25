@@ -4,6 +4,7 @@
 // collision queries and plants all see the resulting ground surface.
 import { adjustGround, ground, mainRoad, nearest, osm } from './terrain.js'
 import { riverMargin, roadMargin } from './collision.js'
+import { reserveHouse } from './planting.js'
 
 const stride = 1401
 const key = (x, z) => x + 800 + stride * (z + 1400)
@@ -81,6 +82,7 @@ export function gradeDwellings({ houses, trees }) {
   const mask = new Uint8Array(delta.length)
   const protectedSites = []
   for (const [id, x, z, r, width, depth] of houses) {
+    reserveHouse(x, z, r, width, depth)
     const c = Math.cos(r),
       s = Math.sin(r)
     const w = width * 0.5,

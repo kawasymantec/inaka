@@ -2,7 +2,9 @@
 // Reuse one fan of tapered, twisted leaves and vary its heading, height,
 // colour and wind phase per hill. Roots remain fixed to the real bed.
 import { T, camera, ground, scene } from './engine.js'
-import { paddyLevel } from './irrigation.js'
+import { paddyLevel, rowSpacing } from './irrigation.js'
+import { plantRoom } from './planting.js'
+import { bindTracks, trackShader } from './wheelTracks.js'
 const { sin, cos, floor, PI } = Math
 const reach = 7.42
 const size = 2600
@@ -64,16 +66,12 @@ function sheaf() {
   geo.setIndex(tri)
   geo.computeVertexNormals()
   geo.instanceCount = 0
-  for (const [name, stride] of [
-    ['rootPoint', 4],
-    ['growth', 2],
-  ]) {
+  for (const name of ['rootPoint', 'growth']) {
     geo.setAttribute(
       name,
-      new T.InstancedBufferAttribute(
-        new Float32Array(size * stride),
-        stride,
-      ).setUsage(T.DynamicDrawUsage),
+      new T.InstancedBufferAttribute(new Float32Array(size * 4), 4).setUsage(
+        T.DynamicDrawUsage,
+      ),
     )
   }
   return geo
@@ -82,13 +80,13 @@ const attributes = `
 uniform float time;
 uniform vec3 observer;
 attribute vec4 rootPoint;
-attribute vec2 growth;
+attribute vec4 growth;
 varying vec4 curl;
 `
 const blade = `
   vec2 p=rootPoint.xz;
   float range=distance(observer.xz,p);
-  float coverage=1.-smoothstep(5.75,6.93,range);
+  float coverage=1.-smoothstep(5.97,6.93,range);
   float gust=sin(dot(p,vec2(.538,.284))-time*1.86+.79*sin(p.y*.71-time*.694));
   float wave=sin(dot(p,vec2(1.41,-.636))-time*3.44+.39*sin(p.x*2.13+time));
   float wind=.39+.45*gust+.21*wave;
@@ -97,14 +95,33 @@ const blade = `
   float strength=uv.y*uv.y;
   float y=position.y*growth.x*(1.-.054*wind*wind)-.014;
   vec2 drift=vec2(.137*wind-.036,.059*wind+.032*wave);
-  vec2 offset=(wing+drift*strength*min(.93,position.y*1.39))*coverage;
-  transformed=rootPoint.xyz+vec3(offset.x,y*coverage,offset.y);
+  vec2 offset=wing+drift*strength*min(.93,position.y*1.39);
+  // Rotate the wind-blown sections around a fixed root. Ramp the angle
+  // up the blade so the lower stalks flex less than the free ends.
+  if(dot(growth.zw,growth.zw)>0.){
+    float flex=uv.y*(2.-uv.y);
+    vec2 lean=growth.zw*(.59*flex*(2.-flex));
+    float upright=sqrt(1.-dot(lean,lean));
+    float along=dot(offset,lean);
+    offset+=lean*(y+.014-along/(1.+upright));
+    y=(y+.014)*upright-along-.014;
+  }
+  if(trackArea.w>0.){
+    // Pin each root to the bank. The tips keep the direction of the
+    // wind while the wheels fold the stalks nearly level with the bed.
+    float bent=max(compression(p),compression(p+offset));
+    y=(y+.014)*(1.-.963*bent)-.014;
+    offset+=strength*bent*vec2(.102,.037);
+  }
+  transformed=rootPoint.xyz+vec3(offset.x,y,offset.y)*coverage;
   curl=vec4(uv,wind,growth.y);
 `
 function leafProgram(shader, time) {
+  bindTracks(shader)
   shader.uniforms.time = time
   shader.uniforms.observer = { value: camera.position }
   shader.vertexShader =
+    trackShader +
     attributes +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -163,6 +180,60 @@ function foliage(time, dewShader) {
   }
   return mat
 }
+// Cache a bend only across a rebuild of the moving buffer. Its slot may
+// change as rows enter or leave the view, but its bed coordinates do not.
+const hillId = (x, z) => Math.round(x * 1000) * 1e7 + Math.round(z * 1000)
+
+function brush(shape, player, dt, refreshed) {
+  const { rootPoint, growth } = shape.attributes
+  const press = 1 - Math.exp(-dt * 32),
+    release = 1 - Math.exp(-dt * 3.9)
+  let first = size,
+    last = -1
+  for (let i = 0; i < shape.instanceCount; i++) {
+    const x = rootPoint.getX(i),
+      z = rootPoint.getZ(i)
+    const dx = player ? x - player.x : Infinity,
+      dz = player ? z - player.z : Infinity
+    const distanceSq = dx * dx + dz * dz
+    const near = distanceSq < 0.32 * 0.32
+    const bx = growth.getZ(i),
+      bz = growth.getW(i)
+    if (!near && !bx && !bz) continue
+    const held = Math.sqrt(bx * bx + bz * bz)
+    let load = 0
+    if (near && Math.abs(player.y - rootPoint.getY(i)) < 0.46) {
+      load = 1 - T.MathUtils.smoothstep(Math.sqrt(distanceSq), 0.096, 0.32)
+      // Leave the normal wind envelope in place alongside walls and paving.
+      load *= T.MathUtils.smoothstep(plantRoom(x, z), 0.39, 0.77)
+    }
+    if (!held && !load) continue
+    // At closest approach the stalk is already leaning. Keep that
+    // direction on release instead of flipping as the heel passes.
+    const pushing = load > held
+    let u = pushing ? dx + bx * 0.12 : bx,
+      v = pushing ? dz + bz * 0.12 : bz
+    if (!u && !v) {
+      u = sin(rootPoint.getW(i))
+      v = cos(rootPoint.getW(i))
+    }
+    const scale = load / Math.sqrt(u * u + v * v)
+    const ramp = pushing ? press : release
+    u = bx + (scale * u - bx) * ramp
+    v = bz + (scale * v - bz) * ramp
+    if (!player || u * u + v * v < 0.000004) u = v = 0
+    growth.setZ(i, u).setW(i, v)
+    first = Math.min(first, i)
+    last = i
+  }
+  if (last >= 0 && !refreshed) {
+    growth.clearUpdateRanges()
+    growth.addUpdateRange(4 * first, 4 * (last - first + 1))
+    growth.needsUpdate = true
+  }
+  return last >= 0 && !!player
+}
+
 export function nearRice(rows, time, dewShader) {
   const shape = sheaf()
   const mesh = new T.Mesh(shape, foliage(time, dewShader))
@@ -177,13 +248,24 @@ export function nearRice(rows, time, dewShader) {
   mesh.visible = false
   scene.add(mesh)
   const { rootPoint, growth } = shape.attributes
+  const bends = new Map()
+  let active = false,
+    previous = time.value
   let prevX = Infinity,
     prevZ = Infinity
-  return () => {
+  function refresh() {
     const { x, z } = camera.position
     if ((prevX - x) ** 2 + (prevZ - z) ** 2 < 0.37 * 0.37) return
     prevX = x
     prevZ = z
+    bends.clear()
+    if (active)
+      for (let i = 0; i < shape.instanceCount; i++) {
+        const u = growth.getZ(i),
+          v = growth.getW(i)
+        if (u || v)
+          bends.set(hillId(rootPoint.getX(i), rootPoint.getZ(i)), [u, v])
+      }
     let n = 0
     // A small camera-centred vertex buffer is shared by every field. Only
     // the rows in the adjoining 37 m tiles can contribute to this update.
@@ -214,28 +296,17 @@ export function nearRice(rows, time, dewShader) {
                 11563.138
               const rnd = key - floor(key)
               const l = j * 0.2818 + 0.026 * (rnd - 0.5),
-                d = k * 0.332 + 0.011 * sin(key)
+                d = k * rowSpacing + 0.011 * sin(key)
               const a = u + c * l + s * d,
                 b = v - s * l + c * d
               if ((x - a) ** 2 + (z - b) ** 2 > reach ** 2 || n >= size)
                 continue
               const y = ground(a, b)
               const water = paddyLevel(a, b)
-              // Avoid planting the face of an embankment. The first row can
-              // stand in the muddy shallows within centimetres of the rim.
-              if (water !== undefined && y > water + 0.003) continue
-              if (water === undefined) {
-                if (
-                  Math.abs(ground(a + 0.16, b) - ground(a - 0.16, b)) +
-                    Math.abs(ground(a, b + 0.16) - ground(a, b - 0.16)) >
-                    0.043 ||
-                  paddyLevel(a + 0.42, b) !== undefined ||
-                  paddyLevel(a - 0.42, b) !== undefined ||
-                  paddyLevel(a, b + 0.42) !== undefined ||
-                  paddyLevel(a, b - 0.42) !== undefined
-                )
-                  continue
-              }
+              // The whole parcel is planted, but only level stretches can
+              // hold water. A dry slope still needs every hill represented
+              // in the distant rows. Keep shorter wild blades on raised lips.
+              const bank = water !== undefined && y > water + 0.003
               const vigour =
                 sin(a * 0.23 + b * 0.16) + 0.53 * sin(b * 0.69 - a * 0.38)
               const gain =
@@ -244,7 +315,16 @@ export function nearRice(rows, time, dewShader) {
                 0.182 * (rnd - 0.5) +
                 0.065 * sin(key * 47)
               rootPoint.setXYZW(n, a, y, b, angle + rnd * PI * 2)
-              growth.setXY(n, gain, 0.5 + 0.499 * cos(key * 26.9))
+              const bend =
+                bends.size &&
+                bends.get(hillId(rootPoint.getX(n), rootPoint.getZ(n)))
+              growth.setXYZW(
+                n,
+                gain * (bank ? 0.32 + 0.24 * rnd : 1),
+                0.5 + 0.499 * cos(key * 26.9),
+                bend?.[0] || 0,
+                bend?.[1] || 0,
+              )
               n++
             }
         }
@@ -257,5 +337,12 @@ export function nearRice(rows, time, dewShader) {
         attr.addUpdateRange(0, n * attr.itemSize)
         attr.needsUpdate = true
       }
+    return true
+  }
+  return (player) => {
+    const refreshed = refresh()
+    const dt = Math.max(0, Math.min(0.1, time.value - previous))
+    previous = time.value
+    if (player ? dt > 0 : active) active = brush(shape, player, dt, refreshed)
   }
 }

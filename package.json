@@ -10,7 +10,12 @@
     "test:walk": "node tools/walk-all.mjs",
     "test:roads": "python3 -B tools/test_roads.py",
     "test:routes": "node routing.test.mjs",
-    "test:rice": "node irrigation.test.mjs",
+    "test:water": "node channel.test.mjs",
+    "test:properties": "node propertyEdges.test.mjs",
+    "test:planting": "node --test planting.test.mjs",
+    "test:details": "node detailBatches.test.mjs",
+    "test:surface": "node surfaceMasks.test.mjs",
+    "test:rice": "node irrigation.test.mjs && node wheelTracks.test.mjs",
     "test:distance": "node walk.mjs distance",
     "test:render": "node walk.mjs probes"
   },

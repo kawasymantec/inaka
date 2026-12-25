@@ -13,11 +13,18 @@ const server = prod
           name: 'test-simulation',
           enforce: 'pre',
           transform(code, id) {
+            if (id.endsWith('/ripples.js')) return code + '\nexport {wakes}\n'
             if (id.endsWith('/main.js'))
               return (
                 code.split('renderer.setAnimationLoop')[0] +
                 `
+ import {wakes} from './ripples.js'
  window.testGame={
+ wheelWakes(x,z,v){
+   const body=vehicleBody(x,z,0)
+   tyreWakes(body,v)
+   return wakes.filter(w=>w.z===t).map(w=>[w.x,w.y])
+ },
  player,walkingSpeed,save,goal,extras,work,car,keys,delivery,roads:osm.roads,ground,collides,breakables,police,path,menu,close,
  get state(){return {driving,heat,chase,speed,mode,t,job,limit}},
  get drops(){return particles.filter(p=>p.kind==='drop').length},
@@ -103,6 +110,27 @@ try {
     assert.ok(diagnostic[0].every(([, blocked]) => !blocked))
     assert.deepEqual(diagnostic[1], [])
     assert.ok(!diagnostic[2].includes(true))
+    const splashes = await evaluate(() => {
+      const sample = (x, z, v) => {
+        testGame.tick(0.26)
+        return testGame.wheelWakes(x, z, v)
+      }
+      return [
+        sample(58.87, -48.21, 4),
+        sample(58.87, -48.21, -4),
+        sample(58.87, -48.21, 0),
+        sample(-265.55, -315.18, 4),
+      ]
+    })
+    for (const [i, v] of [1.017, -0.905].entries()) {
+      assert.equal(splashes[i].length, 2)
+      for (const [j, side] of [-0.648, 0.648].entries()) {
+        assert.ok(Math.abs(splashes[i][j][0] - (58.87 + side)) < 1e-5)
+        assert.ok(Math.abs(splashes[i][j][1] - (-48.21 + v)) < 1e-5)
+      }
+    }
+    assert.deepEqual(splashes.slice(2), [[], []])
+    console.log('Checked forward, reverse, stopped and dry tyre wakes')
   }
   await page.keyboard.press('m')
   assert.equal(await page.locator('#atlas').isVisible(), true)
@@ -119,6 +147,17 @@ try {
   if (prod) console.log('Checked minimap and valley map')
   if (prod) {
     assert.equal(await evaluate(() => typeof window.testGame), 'undefined')
+    await page.keyboard.press('m')
+    const choose = (name) =>
+      page.getByRole('button', { name, exact: true }).click()
+    await choose('散策先を選ぶ')
+    assert.equal(await page.locator('.sight-link').count(), 7)
+    await choose('清正公堂')
+    assert.equal(await page.locator('#goal').textContent(), '清正公堂に向かう')
+    await choose('印を消す')
+    assert.ok(await page.locator('#atlas').isHidden())
+    assert.match(await page.locator('#quest').textContent(), /風鈴まつり/)
+    console.log('Selected a landmark from the list and cancelled the route')
     await page.keyboard.press('b')
     await page
       .locator('[data-photo] img')
@@ -427,7 +466,51 @@ try {
       await page.locator('#zoom').getAttribute('aria-pressed'),
       'false',
     )
-    console.log('Checked field comparisons on mobile and desktop')
+    for (const [scene, label, w, h] of [
+      ['shop', '店の床', 848, 492],
+      ['grass', '足元の稲', 588, 1047],
+    ]) {
+      const url = new URL('#' + scene, page.url()).href
+      await page.goto(url)
+      for (const size of [
+        { width: 375, height: 712 },
+        { width: 844, height: 390 },
+        { width: 1200, height: 824 },
+      ]) {
+        await page.setViewportSize(size)
+        await page.getByRole('button', { name: label, exact: true }).click()
+        const dims = await page
+          .locator('figure img')
+          .evaluateAll(async (imgs) => {
+            await Promise.all(imgs.map((img) => img.decode()))
+            return imgs.map((img) => [img.naturalWidth, img.naturalHeight])
+          })
+        assert.deepEqual(dims, [
+          [w, h],
+          [w, h],
+        ])
+        assert.equal(
+          await page.locator('#cut').inputValue(),
+          scene === 'shop' ? '70' : '50',
+        )
+        await page.locator('#cut').press('End')
+        assert.equal(await page.locator('#cut').inputValue(), '100')
+        await page.getByRole('button', { name: '修正後', exact: true }).click()
+        assert.equal(await page.locator('#cut').inputValue(), '0')
+        await page.getByRole('button', { name: '比較', exact: true }).click()
+        const rect = await page.locator('figure').boundingBox()
+        assert.ok(Math.abs(rect.width / rect.height - w / h) < 0.002)
+        assert.ok(
+          await evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        )
+        if (size.width === 375) await screenshot('compare-' + scene)
+      }
+    }
+    console.log(
+      'Checked shops and near and distant field comparisons on mobile and desktop',
+    )
   } else {
     // Send touch input through Chromium to exercise native pointer capture,
     // including a second finger on Run while the stick is held forwards.

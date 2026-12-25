@@ -16,9 +16,10 @@ import { block } from './collision.js'
 import { bindReflection } from './reflections.js'
 
 const { sin, cos, max, min } = Math
+const mirrorX = 147.2
 
 function roadsideMirror() {
-  const x = 147.2,
+  const x = mirrorX,
     z = 88.44
   const pole = place(x, z, 3.04)
   const orange = 0xc55719,
@@ -348,13 +349,17 @@ function verge(targets, time, cut) {
     front = p.z - base.z
     for (let j = 0; j < 17; j++) {
       const u = (j + random()) / 17
-      const x = p.x - base.x + (u - 0.5) * 1.11
+      // Keep the cutting line in front of Haru. Taper just the end of the
+      // first swath and lay its clippings along the concrete mirror foot.
+      const x = p.x - base.x + (u - 0.5) * 1.11 - (i === 0 ? 0.064 * u * u : 0)
       const z = front + 0.042 + (random() - 0.5) * 0.383
+      const bend = 1 - T.MathUtils.smoothstep(mirrorX - base.x - x, 0.56, 1.18)
       const height = (0.69 + random() * 0.2) * (0.91 + 0.09 * sin(pi * u))
       const n = 3 + Math.floor(random() * 3)
       for (let k = 0; k < n; k++) {
         const r = random() * 2 * pi
-        const angle = 0.28 + random() * 0.99
+        const heading = 0.28 + random() * 0.99
+        const angle = heading + (pi * 0.5 - heading) * bend
         release = i + 0.154 * u + 0.071 * random()
         layX = 0.82 * cos(angle)
         layZ = 0.72 * sin(angle)

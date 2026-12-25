@@ -1,8 +1,18 @@
 import { osm, streetSections } from './terrain.js'
 import { breakables } from './world.js'
 import { collides } from './collision.js'
+import { sights, sightMarks } from './sights.js'
 const village = { x: 104, z: 143, pixels: 1.34 }
 const valley = { x: -100, z: -400, pixels: 0.34 }
+const markRadius = 12.5
+const boxRadius = 2.39
+const collectionLabels = new WeakMap()
+const glyphs = Object.fromEntries(
+  Object.entries(sightMarks).map(([kind, mark]) => [
+    kind,
+    new Path2D(mark.path),
+  ]),
+)
 // Use the inverse of the drawing transform, regardless of CSS canvas size.
 // A tap on a chimney, a building or a roof goes to the nearest open ground.
 export function markerAt(event, region) {
@@ -19,6 +29,14 @@ export function markerAt(event, region) {
       view.pixels
   const [west, north, east, south] = osm.bounds
   if (x < west || x > east || z < north || z > south) return
+  // Only the round mark is a target. The surrounding fields and the
+  // ground below a printed place name still accept a free pin.
+  for (const item of sights)
+    if (Math.hypot(x - item.x, z - item.z) * view.pixels <= markRadius)
+      return item
+  const box = collectionLabels.get(canvas)
+  if (box && Math.hypot(x - box.x, z - box.z) <= box.r)
+    return { x: box.target.x, z: box.target.z }
   if (!collides(x, z, 0.55)) return { x, z }
   for (let r = 1; r <= 19; r++) {
     for (let j = 0; j < 24; j++) {
@@ -114,6 +132,76 @@ function nearby(a, p) {
   }
   a.drawImage(cache, cachedX - radius, cachedZ - radius, radius * 2, radius * 2)
 }
+
+function landmarks(a, state, atlas, frame, pixels, rotation, compact) {
+  const { p, goal, pin } = state
+  const radius = atlas ? markRadius : 17
+  const region = frame === valley
+  for (const item of sights) {
+    if (atlas) {
+      if (
+        Math.abs(item.x - frame.x) * pixels > atlas.width * 0.5 ||
+        Math.abs(item.z - frame.z) * pixels > atlas.height * 0.5
+      )
+        continue
+    } else {
+      const d = Math.hypot(item.x - p.x, item.z - p.z)
+      if (d > 57 || d < 4.1) continue
+    }
+    // Cancel the map rotation as well as its zoom so that each glyph
+    // stays upright and the hit circle matches the drawing in pixels.
+    a.save()
+    a.translate(item.x, item.z)
+    a.rotate(-rotation)
+    a.scale(1 / pixels, 1 / pixels)
+    const color = sightMarks[item.kind].color
+    const chosen =
+      pin && goal && Math.hypot(item.x - goal.x, item.z - goal.z) < 0.01
+    a.lineCap = a.lineJoin = 'round'
+    a.beginPath()
+    a.arc(0, 0, radius, 0, 2 * Math.PI)
+    a.fillStyle = color
+    a.fill()
+    a.lineWidth = 4
+    a.strokeStyle = '#11211ee6'
+    a.stroke()
+    a.lineWidth = 1.8
+    a.strokeStyle = chosen ? '#95f5e5' : '#fff2d9'
+    a.stroke()
+    if (atlas) {
+      // Give the two neighbouring barns opposite labels. The mountain
+      // shrine's name belongs on the valley side of the map edge.
+      const left = region && (item.kind === 'shrine' || item.x < -300)
+      a.font =
+        'bold ' +
+        (compact ? 22 : 19) +
+        'px Arial, "Noto Sans CJK JP", sans-serif'
+      a.textBaseline = 'middle'
+      a.textAlign = left ? 'right' : 'left'
+      const width = a.measureText(item.name).width
+      const x = (left ? -1 : 1) * (radius + 6)
+      const mid = x + (left ? -0.5 : 0.5) * width
+      const behind = (q) =>
+        q &&
+        Math.abs((q.x - item.x) * pixels - mid) < width * 0.5 + 11 &&
+        Math.abs(q.z - item.z) * pixels < 20
+      const y = behind(p) || behind(goal) ? -27 : 1
+      a.strokeStyle = '#172629'
+      a.lineWidth = 4.7
+      a.strokeText(item.name, x, y)
+      a.fillStyle = chosen ? '#95f5e5' : '#fff1ce'
+      a.fillText(item.name, x, y)
+    }
+    if (!chosen) {
+      a.scale(radius / 15, radius / 15)
+      a.translate(-12, -12)
+      a.lineWidth = 2.35
+      a.strokeStyle = '#fff9e9'
+      a.stroke(glyphs[item.kind])
+    }
+    a.restore()
+  }
+}
 export function drawMap(state, atlas, region = false) {
   const { p, yaw, goal, car, cop, driving, extras } = state
   const frame = region ? valley : village
@@ -124,6 +212,7 @@ export function drawMap(state, atlas, region = false) {
     u = atlas ? frame.pixels : 3.92,
     r = atlas ? 0 : yaw
   let scale = atlas ? 4.2 / u : 1.47
+  const compact = atlas && (atlas.clientWidth || w) < 400
   function rect(x, z, b, d, c) {
     a.fillStyle = c
     a.fillRect(x - b / 2, z - d / 2, b, d)
@@ -169,12 +258,13 @@ export function drawMap(state, atlas, region = false) {
     a.strokeStyle = ink
     a.stroke()
   }
+  landmarks(a, state, atlas, frame, u, r, compact)
   a.scale(scale, scale)
   const convert = (o) => ({ x: o.x / scale, z: o.z / scale })
   if (atlas) {
     for (let [s, x, z] of region
       ? [
-          ['大川内山', 91, 121],
+          ['大川内山', -93, 99],
           ['大川内の田園', -310, -780],
           ['伊万里川', -570, -1140],
         ]
@@ -184,22 +274,48 @@ export function drawMap(state, atlas, region = false) {
           ['まつり広場', 48, -22],
           ['鍋島藩窯橋', 26, 30],
           ['窯元通り', 145, 219],
-          ['陶祖通り坂', 183, 72],
+          ['陶祖通り坂', 191, 61],
           ['関所跡', 112, -91],
         ])
-      label(s, x / scale, z / scale, 4.1)
+      label(s, x / scale, z / scale, compact ? 4.66 : 4.1)
   } else
     for (let o of breakables)
       if (o.g.visible && !o.can) rect(o.x / scale, o.z / scale, 1, 1, '#895133')
+  if (atlas || driving) {
+    let { x, z } = convert(state.depot)
+    // The collection box, a vending machine and the festival volunteer
+    // are neighbours. Lead the box label out of the cluster on the atlas.
+    if (atlas) {
+      a.beginPath()
+      a.moveTo(x, z)
+      x -= 5.95
+      a.lineTo(x, z)
+      a.lineWidth = 0.85
+      a.strokeStyle = '#563121'
+      a.stroke()
+      a.lineWidth = 0.36
+      a.strokeStyle = '#ffd893'
+      a.stroke()
+      collectionLabels.set(atlas, {
+        x: x * scale,
+        z: z * scale,
+        r: boxRadius * scale,
+        target: state.depot,
+      })
+    }
+    dot(x, z, atlas ? boxRadius : 1.9, '#563121')
+    label('箱', x, z, atlas ? 3.57 : 2.7, '#ffd893')
+  }
   for (let v of state.vendors.map(convert)) {
     rect(v.x, v.z, 1.4, 1.4, '#e04735')
   }
-  if (atlas || driving) {
-    let { x, z } = convert(state.depot)
-    dot(x, z, 1.9, '#563121')
-    label('箱', x, z, 2.7, '#ffd893')
-  }
   for (let e of extras.map(convert)) {
+    if (
+      atlas &&
+      region &&
+      Math.hypot(e.x - state.depot.x / scale, e.z - state.depot.z / scale) < 2
+    )
+      e.x -= 0.72
     dot(e.x, e.z, 2, '#264950')
     label('?', e.x, e.z, 3.1, '#8df5fb')
   }

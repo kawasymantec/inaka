@@ -16,6 +16,8 @@ const mime = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+  '.bin': 'application/octet-stream',
   '.txt': 'text/plain',
 }
 const prefix = '/inaka/'
@@ -35,6 +37,34 @@ for (const name of await readdir(root, {
 assert.ok(files.has(prefix + '.nojekyll'))
 assert.ok(files.has(prefix + 'index.html'))
 assert.ok(files.has(prefix + 'compare/index.html'))
+for (const name of [
+  'surface.bin',
+  'surface.png',
+  'boards.webp',
+  'compare/streams.mp4',
+]) {
+  const data = files.get(prefix + name)?.data
+  assert.ok(
+    data?.equals(await readFile(new URL('../public/' + name, import.meta.url))),
+    name + ' was not built',
+  )
+}
+for (const name of [
+  'steps',
+  'foley',
+  'grove',
+  'brook',
+  'bell',
+  'shower',
+  'motor',
+  'contact',
+]) {
+  const sound = files.get(prefix + name + '.mp3')
+  assert.ok(
+    sound?.type === 'audio/mpeg' && sound.data.length > 1024,
+    'Missing sound ' + name,
+  )
+}
 files.set(prefix, files.get(prefix + 'index.html'))
 const missing = []
 const server = createServer((req, res) => {

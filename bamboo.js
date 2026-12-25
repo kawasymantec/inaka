@@ -4,6 +4,7 @@
 import { T, pi, scene, ground, texture } from './engine.js'
 import { osm } from './terrain.js'
 import { block, collides, roadMargin, riverMargin } from './collision.js'
+import { plantRoom } from './planting.js'
 import { solar } from './vista.js'
 
 const { cos, sin, min, max, sqrt, hypot } = Math
@@ -317,6 +318,14 @@ function nursery() {
     { leaves, shadow } = leafMaterials()
   const tiles = new Map()
   function add(kind, x, y, z, w, h, yaw, pitch, roll, tint, cell = 0) {
+    // Wind and curling tips can reach beyond the collision cylinder. Scale
+    // the foliage about its attachment, keeping all solid canes in place.
+    if (kind) {
+      const fit = min(1, (plantRoom(x, z) - 0.14) / hypot(0.59 * w, 1.1 * h))
+      if (fit < 0.22) return
+      w *= fit
+      h *= fit
+    }
     const key = kind + Math.floor(z / 46) * 3
     if (!tiles.has(key)) tiles.set(key, { kind, items: [] })
     tiles.get(key).items.push({ x, y, z, w, h, yaw, pitch, roll, tint, cell })
@@ -329,7 +338,7 @@ function nursery() {
         cover = kind === 2
       const shape = stalk
         ? stem
-        : new T.PlaneGeometry(1, 1, cover ? 1 : 2, 2).translate(0, 0.5, 0)
+        : new T.PlaneGeometry(1, 1, 2, 2).translate(0, 0.5, 0)
       const batch = new T.InstancedMesh(
         shape,
         stalk ? culm : leaves,
@@ -429,7 +438,12 @@ function litter(patches) {
           uv.push(u / 3.21, v / 3.21)
           const falloff = max(0, 1 - dx * dx - dz * dz)
           const edge = min(1, max(0, -riverMargin(u, v) - 0.43))
-          colors.push(1, 1, 1, edge * falloff)
+          colors.push(
+            1,
+            1,
+            1,
+            edge * falloff * min(1, max(0, plantRoom(u, v) - 0.28)),
+          )
           if (i && j) tri.push(n - 12, n - 1, n, n - 12, n, n - 11)
         }
     }
@@ -449,12 +463,12 @@ function litter(patches) {
     scene.add(batch)
   }
 }
-export function riverGroves() {
+export function riverGroves(surface = ground, joint = surface) {
   const { add, finish } = nursery()
   const rand = sequence(517127)
   const nearMill = (x, z) => x > 43 && x < 56.4 && z > 182 && z < 193.2
   function cover(x, z, extent, fern) {
-    const y = ground(x, z) - 0.047
+    const y = surface(x, z) - 0.047
     const angle = rand() * 2 * pi,
       n = fern ? 5 : 3
     const tint = rand() < 0.29 ? 0xc4cf9a : 0xf2efc7
@@ -594,7 +608,7 @@ export function riverGroves() {
         add(
           2,
           u,
-          ground(u, v) - 0.082,
+          surface(u, v) - 0.082,
           v,
           h * 1.17,
           h,
@@ -651,21 +665,23 @@ export function riverGroves() {
           )
             cover(a, c, 0.37 + rand() * 0.49, rand() < 0.574)
           if (rand() < 0.686) {
-            const y = ground(u, v) + 0.012
+            const rootX = u - nx * 0.254,
+              rootZ = v - nz * 0.254
+            const y = joint(rootX, rootZ) - 0.036
             const angle = Math.atan2(-nx, -nz)
             for (let k = 0; k < 3; k++) {
-              const h = 0.49 + rand() * 0.544
+              const h = 0.376 + rand() * 0.479
               add(
                 2,
-                u - nx * 0.462,
+                rootX,
                 y,
-                v - nz * 0.462,
-                h * 0.921,
+                rootZ,
+                h * (k === 0 ? 0.637 : 0.92),
                 h,
                 angle + 0.71 * (k - 1),
-                1.17 + 0.89 * rand(),
+                1.21 + 0.73 * rand(),
                 rand() * 0.59 - 0.312,
-                0xe2e6b8,
+                k === 0 ? 0x97a481 : 0xc1cc9a,
                 k === 0 ? 2 : 5,
               )
             }

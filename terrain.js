@@ -1,6 +1,8 @@
 import heights from './data/height.json'
 import osm from './data/osm.json'
 import { gradeStreets } from './grading.js'
+import { shrineFooting } from './shrineSteps.js'
+import { reserveGround } from './planting.js'
 export { osm }
 // The full way stays intact for lookups and bearings. Only its physical
 // cross-section changes at a shared OSM junction.
@@ -19,6 +21,59 @@ export const streetSections = osm.roads.flatMap((way) => {
     ]) || [way]
   )
 })
+// A footbridge visible on GSI mapping at the potters' memorial is absent
+// from this OSM extract. A negative local ID keeps it out of OSM counts.
+export const tosoBridge = [
+  -1,
+  [
+    [116.4, 11.7],
+    [125.3, 5.8],
+  ],
+  'footway',
+  2.1,
+  '陶祖橋',
+  '',
+  true,
+  {},
+]
+export const memorialApproaches = [
+  [
+    -2,
+    [
+      [83.7, 26.8],
+      [83.64, 28.36],
+      [84.03, 28.93],
+      [84.76, 28.93],
+      [86.8, 26.35],
+      [95.3, 20.8],
+      [98.6, 19.3],
+      [102.8, 19.3],
+      [109, 16.4],
+      [116.4, 11.7],
+    ],
+    'footway',
+    1.52,
+    '',
+    '',
+    false,
+    {},
+  ],
+  [
+    -3,
+    [
+      [125.3, 5.8],
+      [129.84, 2.79],
+      [133.1, -7.5],
+    ],
+    'footway',
+    1.62,
+    '',
+    '',
+    false,
+    {},
+  ],
+]
+streetSections.push(tosoBridge, ...memorialApproaches)
 export const { ground, graded, adjustGround } = gradeStreets(
   streetSections,
   dem,
@@ -76,6 +131,7 @@ const thresholds = new Map()
 const tile = (x, z) => Math.floor(x / 8) * 1000 + Math.floor(z / 8)
 export function registerFloor(x, z, r, w, d, y) {
   const f = { x, z, c: Math.cos(r), s: Math.sin(r), w: w / 2, d, y }
+  reserveGround(x - f.s * d * 0.5, z - f.c * d * 0.5, r, w, d, 'wood')
   const R = w * 0.5 + d + 2
   for (let i = Math.floor((x - R) / 8); i <= Math.floor((x + R) / 8); i++)
     for (let j = Math.floor((z - R) / 8); j <= Math.floor((z + R) / 8); j++) {
@@ -97,6 +153,10 @@ export function shopAt(x, z, pad = 0) {
   }
 }
 export function footing(x, z) {
+  if (x > 425 && x < 458 && z > 312 && z < 390) {
+    const h = shrineFooting(x, z)
+    if (h !== undefined) return h
+  }
   const f = shopAt(x, z, 0.78)
   if (!f) return ground(x, z)
   const dx = x - f.x,

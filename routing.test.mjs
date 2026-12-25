@@ -9,6 +9,16 @@ const vite = await createServer({
   appType: 'custom',
   optimizeDeps: { noDiscovery: true },
   server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  plugins: [
+    {
+      name: 'barn-coordinates-only',
+      load(id) {
+        // Use the real doors and grades without starting a WebGL renderer.
+        if (id.endsWith('/engine.js'))
+          return "export * as T from 'three'\nexport {ground} from './terrain.js'"
+      },
+    },
+  ],
 })
 try {
   const { path, guide, dismount } = await vite.ssrLoadModule('/routing.js')
@@ -173,6 +183,66 @@ try {
   assert.ok(gap(drive(origin, depot, 0).at(-1), depot) < 5)
   assert.deepEqual(guide(origin, null, -1, null), [])
   assert.equal(dismount(depot), null)
+
+  // The two southern sheds face parallel roads. Joining only the nearest
+  // four points used to send walkers back about 30 metres to a junction.
+  const { barnDoors, gradeFarmyards } =
+    await vite.ssrLoadModule('/farmyards.js')
+  const { fitDwellings, gradeDwellings } = await vite.ssrLoadModule(
+    '/residentialLots.js',
+  )
+  const { irrigate, paddyLevel } = await vite.ssrLoadModule('/irrigation.js')
+  const layout = fitDwellings(
+    (await vite.ssrLoadModule('/data/layout.json')).default,
+  )
+  const mask = gradeDwellings(layout)
+  gradeFarmyards(mask)
+  irrigate(mask, layout.trees)
+  for (const [, x, z, r, w, d] of layout.houses) block(x, z, w, d, true, r)
+  // Rebuild the graph after adding the houses. Edges cache their clearance.
+  const { guide: farmGuide } = await vite.ssrLoadModule('/routing.js?barns')
+  function farmWalk(from, to, limit, garden) {
+    const line = farmGuide(from, to, -1, parked)
+    checkWalk(from, to, line)
+    let prev = from,
+      length = 0
+    for (const p of line) {
+      const d = gap(prev, p)
+      for (let i = 0; i < d && length + i < 25; i += 0.09) {
+        const x = prev.x + ((p.x - prev.x) * i) / d,
+          z = prev.z + ((p.z - prev.z) * i) / d
+        for (const dx of [-0.33, 0.33])
+          for (const dz of [-0.33, 0.33])
+            assert.equal(
+              paddyLevel(x + dx, z + dz),
+              undefined,
+              'shortcut through a paddy',
+            )
+        if (garden)
+          assert.ok(!overlaps(x, z, garden, 0.33), 'cut across a private yard')
+      }
+      length += d
+      prev = p
+    }
+    assert.ok(length < limit, 'detour from farm gate: ' + length)
+  }
+  const [a, b, c, d] = barnDoors
+  farmWalk(point(84.7, 61), a, 275)
+  farmWalk(a, b, 335)
+  farmWalk(b, c, 195)
+  farmWalk(c, d, 820)
+  // A join near the northern fields saves two metres but crosses four
+  // metres of flooded ground. Take the dry shoulder alongside it.
+  farmWalk(point(-261, -910), a, 915)
+  // An open front yard beside the first shed narrows the direct approach.
+  // The physical wall misses the shortcut, but the yard does not.
+  const cottage = block(-5.3, -160.5, 4.5, 3.7, true, Math.PI / 2)
+  farmWalk(a, b, 335, {
+    ...cottage,
+    x: cottage.x + 1.36,
+    w: cottage.w + 2.76,
+    d: cottage.d + 3.96,
+  })
   console.log('Routing checks passed')
 } finally {
   await vite.close()

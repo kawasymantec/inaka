@@ -1,4 +1,14 @@
-import { T, pi, mesh, box, cyl, ball, photo, cladding } from './engine.js'
+import {
+  T,
+  pi,
+  mesh,
+  box,
+  cyl,
+  ball,
+  photo,
+  cladding,
+  ground,
+} from './engine.js'
 import { stock } from './stallGoods.js'
 import { woodwork } from './architecture.js'
 import { glass } from './reflections.js'
@@ -55,6 +65,33 @@ function strip(g, x, y, z, w, h, c) {
 export function stall(g, kind, lamp) {
   const blue = 0x273968,
     vermillion = 0x9b3624
+  // The counter stays level while the pavement falls away beneath each
+  // booth. Fit the timber sills separately at the rear, sides and front.
+  const c = Math.cos(g.rotation.y),
+    s = Math.sin(g.rotation.y)
+  function bearer(x, z, w, d) {
+    const nx = Math.ceil(w / 0.38),
+      nz = Math.ceil(d / 0.38)
+    let foot = -0.06
+    for (let i = 0; i <= nx; i++)
+      for (let j = 0; j <= nz; j++) {
+        const u = x + (i / nx - 0.5) * w,
+          v = z + (j / nz - 0.5) * d
+        const y = ground(
+          g.position.x + c * u + s * v,
+          g.position.z - s * u + c * v,
+        )
+        foot = Math.min(foot, y - g.position.y - 0.038)
+      }
+    box(g, backBoard, x, (foot + 0.017) * 0.5, z, w, 0.017 - foot, d)
+    box(g, 0x5e4330, x, 0.029, z, w + 0.006, 0.03, d + 0.006)
+  }
+  bearer(0, -1.21, 4.103, 0.151)
+  bearer(0, 0.85, 4.017, 0.786)
+  for (const side of [-1, 1]) {
+    bearer(side * 1.97, -0.697, 0.116, 0.904)
+    bearer(side * 1.97, 0.97, 0.123, 0.128)
+  }
   box(g, wood, 0, 1.397, -1.21, 4.07, 2.901, 0.12)
   box(g, backBoard, 0, 2.696, -1.087, 4.08, 0.133, 0.174)
   for (let k = -3; k <= 3; k++)

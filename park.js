@@ -18,6 +18,8 @@ import {
 } from './engine.js'
 import { block, overhang, roadMargin, riverMargin } from './collision.js'
 import { nearest } from './terrain.js'
+import { plantRoom } from './planting.js'
+import { readStream } from './riverSurface.js'
 import { darkGlass, glassFront } from './reflections.js'
 import { pottery } from './ceramics.js'
 
@@ -912,10 +914,24 @@ function maple(x, z, h) {
 }
 function tuft(g, mat, x, y, z, w, h) {
   const yaw = rand() * pi
+  const c = cos(g.rotation.y),
+    s = sin(g.rotation.y)
+  const X = g.position.x + c * x + s * z,
+    Z = g.position.z - s * x + c * z
+  const fit = T.MathUtils.clamp(
+    (plantRoom(X, Z) - 0.038) / (0.5 * w + 0.031 * h),
+    0,
+    1,
+  )
+  w *= fit
+  h *= fit
+  y = min(y, ground(X, Z) - g.position.y + 0.091 * h)
   for (let i = 0; i < 2; i++) {
+    const lean = 0.12 * (rand() - 0.5)
+    if (fit < 0.25) continue
     const plant = mesh(g, plane, mat, x, y + h * 0.384, z, w, h, 1)
     plant.rotation.y = yaw + i * pi * 0.5
-    plant.rotation.z = 0.12 * (rand() - 0.5)
+    plant.rotation.z = lean
   }
 }
 // Replace just these two close tree cards behind the kiln with full trunks
@@ -1158,9 +1174,30 @@ function millHouse(chimes) {
   bake(g)
   chimes(g, 5, 2.767, 2.569, f + 0.628)
 }
+const axleHeight = 1.943
+const paddleRadius = 2.114
+const bladeCount = 36
 // The same angle drives the wheel and the little wake at the downstream
 // edge. Follow the sloping water surface so the crest stays in the stream.
-function ripple(g, at, wheel) {
+function ripple(g, at, wheel, spin) {
+  const edge = {}
+  function water(x, z) {
+    const [a, b] = at(x, z)
+    if (!readStream(a, b, edge)) riverMargin(a, b, edge)
+    return edge.level - g.position.y
+  }
+  // Find where the tip actually comes out on the downstream slope.
+  let low = 0,
+    high = pi * 0.5
+  for (let i = 0; i < 11; i++) {
+    const angle = (low + high) * 0.5
+    const z = -spin * paddleRadius * sin(angle)
+    if (-paddleRadius * cos(angle) < water(0, z)) low = angle
+    else high = angle
+  }
+  const from = -spin * paddleRadius * sin(high),
+    to = from - spin * 0.152
+  const release = new T.Vector4(from, water(0, from), to, water(0, to))
   const map = texture(256, 512, (c, w, h) => {
     for (const [v, s] of [
       [145, 1],
@@ -1203,7 +1240,7 @@ function ripple(g, at, wheel) {
         '#include <map_fragment>',
         [
           'vec2 q=vMapUv;',
-          'float t=buckets*36.;',
+          'float t=buckets;',
           'q.x+=.013*sin(51.*q.y+t*.38);',
           'q.y+=.021*sin(t*.41+24.*q.x)+.016*sin(t*.67+94.*q.x);',
           'diffuseColor*=texture2D(map,q);',
@@ -1213,22 +1250,22 @@ function ripple(g, at, wheel) {
   }
   const ribbon = new T.PlaneGeometry(2.21, 4.42, 4, 12)
   const p = ribbon.attributes.position
-  const edge = {}
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
-      z = p.getY(i)
-    riverMargin(...at(x, z), edge)
-    p.setXYZ(i, x, edge.level - g.position.y + 0.021, z)
+      z = -spin * p.getY(i)
+    p.setXYZ(i, x, water(x, z) + 0.014, z)
   }
   foam.side = T.DoubleSide
   const froth = mesh(g, ribbon, foam, 0, 0, 0)
   froth.castShadow = froth.receiveShadow = false
   froth.layers.set(1)
-  froth.onBeforeRender = () => {
-    elapsed.value = wheel.rotation.x
+  const sync = () => {
+    // One full phase per passing paddle, measured from its tilted lip.
+    elapsed.value = (spin * wheel.rotation.x - high + 0.0155) * bladeCount
   }
+  froth.onBeforeRender = sync
   const drops = new T.PointsMaterial({
-    size: 0.029,
+    size: 0.023,
     color: 0xcceee7,
     transparent: true,
     opacity: 0.74,
@@ -1236,25 +1273,41 @@ function ripple(g, at, wheel) {
   })
   drops.onBeforeCompile = (shader) => {
     shader.uniforms.buckets = elapsed
+    shader.uniforms.exitLine = { value: release }
+    shader.uniforms.bucketPeriod = {
+      value:
+        (2 * pi) /
+        (bladeCount * Math.max(0.001, Math.abs(wheel.userData.omega))),
+    }
     shader.vertexShader =
-      'uniform float buckets;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        [
+      'uniform float buckets,bucketPeriod; uniform vec4 exitLine;\n' +
+      shader.vertexShader
+        .replace(
           '#include <begin_vertex>',
-          'float t=fract(5.73*buckets+position.z);',
-          'transformed.y=-1.959+t*(1.-t)*position.y;',
-          'transformed.z=-.925-t*.512;',
-        ].join('\n'),
-      )
+          [
+            '#include <begin_vertex>',
+            'float age=fract(buckets*.159154943-.184*position.z)*bucketPeriod;',
+            'float duration=.139+.16*position.y;',
+            'float t=min(1.,age/duration);',
+            'vec2 water=mix(exitLine.xy,exitLine.zw,t*(.53+.34*position.y));',
+            'transformed.z=water.x;',
+            'transformed.y=water.y+4.905*age*(duration-age);',
+          ].join('\n'),
+        )
+        .replace(
+          '#include <project_vertex>',
+          // Stop rendering a drop as soon as it hits the transparent water.
+          '#include <project_vertex>\nif(age>=duration)gl_Position=vec4(2.,2.,2.,1.);',
+        )
   }
   const dots = new T.BufferGeometry(),
     points = []
   for (let i = 0; i < 38; i++)
     points.push((rand() - 0.5) * 1.128, 0.29 + rand() * 0.814, rand())
   dots.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  dots.boundingSphere = new T.Sphere(new T.Vector3(0, -1.86, -1.16), 1)
+  dots.boundingSphere = new T.Sphere(new T.Vector3(0, release.y, from), 1)
   const spray = new T.Points(dots, drops)
+  spray.onBeforeRender = sync
   spray.layers.set(1)
   g.add(spray)
 }
@@ -1262,14 +1315,23 @@ function millRace(shrub) {
   const x = 52.95,
     z = 189.07,
     reach = {}
-  riverMargin(x, z, reach)
-  const r = Math.atan2(reach.dx, reach.dz)
+  if (!readStream(x, z, reach)) {
+    riverMargin(x, z, reach)
+    reach.vx = reach.dx * reach.speed
+    reach.vz = reach.dz * reach.speed
+  }
+  const r = Math.atan2(reach.vx, reach.vz)
   const direction = r > pi / 2 ? r - pi : r < -pi / 2 ? r + pi : r
-  const axis = reach.level + 1.943
+  const axis = reach.level + axleHeight
   const { g, height, at, solid } = site(x, z, direction)
   g.position.y = axis
   const wheel = place(x, z, direction)
   wheel.position.y = axis
+  // With the shaft along local X a positive turn drives the bottom bucket
+  // towards -Z. A loaded undershot wheel moves slower than the local water.
+  const flow = reach.vx * sin(direction) + reach.vz * cos(direction)
+  wheel.userData.omega = (-0.74 * flow) / ((axleHeight + paddleRadius) * 0.5)
+  const spin = Math.sign(wheel.userData.omega) || 1
   // Keep the horizontal shaft fixed to the banks while the buckets rotate.
   wheel.rotation.order = 'YXZ'
   for (let s of sides) {
@@ -1318,15 +1380,15 @@ function millRace(shrub) {
       ).rotation.z = pi / 2
     }
   }
-  for (let j = 0; j < 36; j++) {
+  for (let j = 0; j < bladeCount; j++) {
     const jg = group(wheel, 0, 0, 0)
-    jg.rotation.x = (j * pi) / 18
+    jg.rotation.x = (j * 2 * pi) / bladeCount
     const col = j % 3 === 0 ? 0x6b432f : j % 3 === 1 ? 0x795239 : 0x63452f
-    box(jg, col, 0, 1.931, 0, 1.106, 0.36, 0.068).rotation.x = 0.182
-    box(jg, 0x432f25, 0, 1.817, -0.14, 1.086, 0.097, 0.289)
+    box(jg, col, 0, 1.931, 0, 1.106, 0.36, 0.068).rotation.x = spin * 0.182
+    box(jg, 0x432f25, 0, 1.817, -spin * 0.14, 1.086, 0.097, 0.289)
     for (let s of sides) {
-      box(jg, beam, s * 0.524, 1.894, -0.147, 0.069, 0.287, 0.293)
-      box(jg, iron, s * 0.557, 1.894, -0.154, 0.023, 0.291, 0.046)
+      box(jg, beam, s * 0.524, 1.894, -spin * 0.147, 0.069, 0.287, 0.293)
+      box(jg, iron, s * 0.557, 1.894, -spin * 0.154, 0.023, 0.291, 0.046)
     }
   }
   const o = bake(wheel)
@@ -1366,7 +1428,7 @@ function millRace(shrub) {
     for (let sign of sides)
       cyl(g, bronze, u, 0, 0.213 * sign, 0.046, 0.298, 0.041, 8)
   }
-  ripple(g, at, wheel)
+  ripple(g, at, wheel, spin)
   for (let i = 0; i < 14; i++) {
     const v = -5.61 + i * 0.696
     const u = -0.866 - 0.151 * rand()

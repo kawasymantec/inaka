@@ -62,7 +62,9 @@ import {
   eyeLevel,
   adjustFinder,
 } from './viewfinder.js'
+import { surfaceAt } from './planting.js'
 import { current } from './landscape.js'
+import { driftOnStream } from './drifters.js'
 import { waterAt, wetStep } from './ripples.js'
 import { scatterCargo, updateCargo } from './cargoImpact.js'
 import { reflections } from './reflections.js'
@@ -80,6 +82,8 @@ local.g.rotation.y = 0.2
 hero.g.rotation.y = car.rotation.y = -2.72
 car.rig.ground()
 import { drawMap, markerAt } from './map.js'
+import { sights, openSights } from './sights.js'
+import { calendars } from './farmyards.js'
 import * as audio from './sound.js'
 const { sin, cos, min, max, hypot, abs, round } = Math
 
@@ -467,7 +471,9 @@ function hud() {
   }
   if (pin) {
     $('quest').textContent = '自由散策'
-    $('goal').textContent = '地図に記した場所に向かう'
+    $('goal').textContent = pin.name
+      ? pin.name + 'に向かう'
+      : '地図に記した場所に向かう'
   }
   $('hud').classList.toggle('excursion', !!pin)
   for (const icon of [$('task'), $('marker')])
@@ -657,6 +663,13 @@ function mapState() {
     depot: delivery[0],
   }
 }
+function setPin(item, region = null) {
+  if (album.point) album.select(null)
+  pin = item
+  hud()
+  mode = ''
+  openMap(region)
+}
 function openMap(region = null) {
   if (typeof region !== 'boolean')
     region =
@@ -664,7 +677,9 @@ function openMap(region = null) {
       pos().z > 400 ||
       pos().x < -150 ||
       pos().x > 350 ||
-      destination()?.z < -118
+      destination()?.z < -118 ||
+      destination()?.x > 350 ||
+      destination()?.x < -147
   if (mode === 'map') return close()
   panel(
     'map',
@@ -684,6 +699,14 @@ function openMap(region = null) {
       '</small></div>',
     [
       ['里に戻る', close],
+      ...(job < 0
+        ? [
+            [
+              '散策先を選ぶ',
+              () => openSights(panel, dist, setPin, () => openMap(region)),
+            ],
+          ]
+        : []),
       ['夏の写真帳', album.open],
       ...(album.point
         ? [
@@ -746,11 +769,7 @@ function openMap(region = null) {
         $('plan').textContent = '里の中で足を下ろせる場所を選んでください。'
         return
       }
-      if (album.point) album.select(null)
-      pin = item
-      hud()
-      mode = ''
-      openMap(region)
+      setPin(item, region)
     }
   }
 }
@@ -977,6 +996,33 @@ function paint(floor) {
     interact()
   })
 }
+const wishes = {
+  shrine: 'ハル「どうか、まつりの晩まで晴れてくんしゃい」',
+  hall: 'ハル「今年も、みんなで風鈴の音を聞けますように」',
+  memorial: 'ハル「今年も、こがんきれいな器が焼けましたよ」',
+}
+function pray(site) {
+  if (hero.motion.busy || hero.motion.praying) return
+  const shrine = site.kind === 'shrine'
+  // Look at the box, doorway or stone offering table, even from the side.
+  const distance = shrine ? 0.87 : 1.54
+  hero.motion.act(shrine ? 'bow' : 'pray', {
+    x: site.x - sin(site.yaw) * distance,
+    z: site.z - cos(site.yaw) * distance,
+  })
+  notify(wishes[site.kind], 3700)
+}
+const calendarNotes = [
+  '八日、朝六時。水路の泥上げ。長靴とスコップを持って集合。終わったら橋の下でスイカを冷やすこと。',
+  '十三日、孫を駅まで迎えに。畑のキュウリ、もう一本もぎっておく。馬の足にする割り箸も忘れんごと。',
+  '十八日、夕方から公民館の草刈り。カーブミラーの下も伸びとる。軽トラに麦茶を二本、多めに積む。',
+  '二十四日、朝のうちに梨の箱詰め。傷ものはハルさんへ。去年のジャムの空き瓶も一緒に返すこと。',
+]
+function readCalendar(i) {
+  panel('dialogue', '八月のカレンダー', '<p>' + calendarNotes[i] + '</p>', [
+    ['読み終える', close],
+  ])
+}
 function interact() {
   action = null
   let label = '',
@@ -986,7 +1032,25 @@ function interact() {
     label = work.label()
     action = work.begin
   }
-  if (!action && floor) {
+  if (!action && !driving && job < 0 && !work.busy && !hero.motion.praying) {
+    const site = sights.find(
+      (a) =>
+        a.kind !== 'barn' &&
+        (a.kind !== 'shrine' || floor?.shrine) &&
+        dist(a) < 1.69,
+    )
+    if (site) {
+      label = site.kind === 'shrine' ? 'お参りする' : '手を合わせる'
+      action = () => pray(site)
+    } else if (surfaceAt(player.x, player.z) === 'stone') {
+      const i = calendars.findIndex((a) => dist(a) < 2.55)
+      if (i >= 0) {
+        label = 'カレンダーを読む'
+        action = () => readCalendar(i)
+      }
+    }
+  }
+  if (!action && floor && !floor.shrine) {
     label = '器の絵付け体験'
     action = () => paint(floor)
   }
@@ -1278,12 +1342,16 @@ function input(code) {
     return
   }
   if (code === 'Escape') {
-    if (mode === 'instructions') menu()
+    if (mode === 'sights') $('panel').querySelector('.primary').click()
+    else if (mode === 'instructions') menu()
     else if (mode) close()
     else menu()
     return
   }
-  if (code === 'KeyM' && (!mode || mode === 'map' || mode === 'menu pause')) {
+  if (
+    code === 'KeyM' &&
+    (!mode || mode === 'map' || mode === 'sights' || mode === 'menu pause')
+  ) {
     openMap()
     return
   }
@@ -1388,6 +1456,21 @@ for (let [id, k] of [
   b.onlostpointercapture = () => keys.delete(k)
 }
 const key = (k) => (keys.has(k) ? 1 : 0)
+// Leave two short wakes behind the trailing axle. Reuse the same water
+// test and ripple budget as a footstep, including when backing out.
+let lastWake = -1
+function tyreWakes(body, speed) {
+  const pace = abs(speed)
+  if (pace < 0.54 || t - lastWake < max(0.123, 0.46 / pace)) return
+  lastWake = t
+  const axle = speed > 0 ? 1.017 : -0.905
+  const force = min(1.6, 0.69 + pace * 0.13)
+  for (const side of [-0.648, 0.648]) {
+    const x = body.x + body.c * side + body.s * axle
+    const z = body.z - body.s * side + body.c * axle
+    if (!surfaceAt(x, z)) wetStep({ x, z }, t, force)
+  }
+}
 function drive(dt, x, z, fast) {
   let a = car.rotation.y,
     p = car.position
@@ -1416,6 +1499,7 @@ function drive(dt, x, z, fast) {
     car.rig.roll(speed * dt, -x * 0.398)
     p.x += dx
     p.z += dz
+    tyreWakes(proposed, speed)
   }
   car.rig.ground()
   if (lookTime <= 0) yaw += angle(car.rotation.y - yaw) * min(1, dt * 5)
@@ -1444,7 +1528,9 @@ function compose(dt) {
   shoulder += ((inside ? 0 : frame) - shoulder) * touch
   catView +=
     ((frame && subject.y < player.y + 0.72 ? frame : 0) - catView) * touch
-  room += ((inside ? 1 : 0) - room) * (1 - Math.exp(-dt * 14.5))
+  room +=
+    ((inside?.shrine ? 0.33 : inside ? 1 : 0) - room) *
+    (1 - Math.exp(-dt * 14.5))
   armLength = min(7, armLength + dt * 7.4)
 }
 function attention() {
@@ -1486,6 +1572,24 @@ function converse(dt) {
   compose(dt)
 }
 let nextBell = 1.7
+// Use the planted foot, including on the walk around the truck. The
+// shoes can be on opposite sides of a threshold, grass verge or paddy.
+function soundStep(foot, fast, landing = false) {
+  const { x, z, side } = foot
+  const floor = surfaceAt(x, z)
+  const force = landing ? 1.71 : fast ? 1.29 : 1
+  if (!floor && wetStep(foot, t, force)) {
+    audio.wade(force, side)
+    return
+  }
+  audio.footfall(
+    fast,
+    !floor && roadMargin(x, z) < -0.04,
+    floor === 'wood',
+    side,
+    landing,
+  )
+}
 function update(dt) {
   t += dt
   weatherTime(dt)
@@ -1503,7 +1607,7 @@ function update(dt) {
   )
   lookTime -= dt
   if (heat && scenic) toggleFinder()
-  if (transfer) yaw = transfer.update(dt, yaw)
+  if (transfer) yaw = transfer.update(dt, yaw, soundStep)
   else if (driving) drive(dt, x, z, fast)
   else {
     audio.rev(-1)
@@ -1526,23 +1630,8 @@ function update(dt) {
       crowd.stumble,
       work.busy ? work.target() : attention(),
     )
-    if (events.step || events.landing) {
-      const feet = hero.motion.contacts
-      const foot = events.landing
-        ? player
-        : feet[0].age < feet[1].age
-          ? feet[0]
-          : feet[1]
-      const force = events.landing ? 1.71 : fast ? 1.29 : 1
-      if (wetStep(foot, t, force)) audio.wade(force)
-      else if (events.landing) audio.hit(400, 0.168, 0.276)
-      else
-        audio.footfall(
-          fast,
-          room < 0.35 && roadMargin(player.x, player.z) < -0.04,
-          room > 0.5,
-        )
-    }
+    if (events.landing) soundStep(player, fast, true)
+    else if (events.step) soundStep(events.step, fast)
     if (events.takeoff) audio.hit(556, 0.091, 0.133)
     if (events.stone) releaseStone()
   }
@@ -1551,7 +1640,7 @@ function update(dt) {
   cyclist.update(dt, pos(), driving, weather.rain)
   compose(dt)
   tama.update(t, dt, pos(), save.step > 3)
-  wheel.rotation.x += dt * 0.32
+  wheel.rotation.x += dt * wheel.userData.omega
   if (t >= nextBell) {
     const listener = pos()
     let nearest = 14,
@@ -1588,10 +1677,14 @@ function update(dt) {
   pursue(dt)
   shipment(dt)
   album.update()
-  if (pin && dist(pin) < (driving ? 4.1 : 2.52)) {
+  if (
+    pin &&
+    dist(pin) < (pin.name ? (driving ? 3.25 : 1.48) : driving ? 4.1 : 2.52)
+  ) {
+    const arrival = pin.name || '印の場所'
     pin = null
     hud()
-    notify('印の場所に着きました')
+    notify(arrival + 'に着きました')
   }
   interact()
   boost = max(0, boost - dt)
@@ -1731,7 +1824,7 @@ function marker() {
   m.lastElementChild.textContent = Math.ceil(dist(target)) + ' m'
 }
 const boardingCenter = new T.Vector3()
-function render() {
+function frameCamera() {
   const seated = transfer ? transfer.weight : Number(driving)
   const p = transfer
     ? boardingCenter.copy(player).lerp(car.position, seated)
@@ -1793,6 +1886,11 @@ function render() {
     camera.position.set(player.x, player.y + eyeLevel, player.z)
     camera.rotation.set(-pitch, yaw, 0, 'YXZ')
   }
+  return p
+}
+function render() {
+  const p = frameCamera()
+  const inside = !driving && shopAt(p.x, p.z)
   work.update(t, pos(), !driving && !transfer)
   camera.updateMatrixWorld()
   panorama.position.copy(camera.position)
@@ -1825,34 +1923,40 @@ function render() {
       : 'ここからは歩いて行こう　・　降りる'
     : ''
   if ($('hint').textContent !== prompt) $('hint').textContent = prompt
-  $('district').textContent = inside
-    ? '窯元の店内'
-    : hypot(p.x - 47.5, p.z - 187) < 10
-      ? '水車小屋'
-      : p.x > 40 && p.x < 67 && p.z < -29 && p.z > -68
-        ? '関所跡の田んぼ'
-        : hypot(p.x + 763.5, p.z + 714.5) < 18
-          ? '北の林道の高台'
-          : p.z < -330
-            ? '大川内の田園'
-            : p.z < -44
-              ? '関所跡'
-              : p.z < 10 && p.x > 29 && p.x < 75
-                ? 'まつり広場'
-                : p.z < 13 && p.x >= 75
-                  ? '藩窯橋北詰'
-                  : p.z < 32 && p.x > 68 && p.x < 90
-                    ? '鍋島藩窯橋'
-                    : p.x < 44 && p.z > 65 && p.z < 288
-                      ? '鍋島藩窯公園'
-                      : p.x < 61
-                        ? '川沿いの小径'
-                        : p.x > 145
-                          ? '陶祖通り坂'
-                          : '窯元通り'
+  const sight = sights.find(
+    (a) => dist(a, p) < (a.kind === 'barn' ? 9.4 : 12.7),
+  )
+  $('district').textContent =
+    sight?.name ??
+    (inside
+      ? '窯元の店内'
+      : hypot(p.x - 47.5, p.z - 187) < 10
+        ? '水車小屋'
+        : p.x > 40 && p.x < 67 && p.z < -29 && p.z > -68
+          ? '関所跡の田んぼ'
+          : hypot(p.x + 763.5, p.z + 714.5) < 18
+            ? '北の林道の高台'
+            : p.z < -330
+              ? '大川内の田園'
+              : p.z < -44
+                ? '関所跡'
+                : p.z < 10 && p.x > 29 && p.x < 75
+                  ? 'まつり広場'
+                  : p.z < 13 && p.x >= 75
+                    ? '藩窯橋北詰'
+                    : p.z < 32 && p.x > 68 && p.x < 90
+                      ? '鍋島藩窯橋'
+                      : p.x < 44 && p.z > 65 && p.z < 288
+                        ? '鍋島藩窯公園'
+                        : p.x < 61
+                          ? '川沿いの小径'
+                          : p.x > 145
+                            ? '陶祖通り坂'
+                            : '窯元通り')
   current(t, weather.rain, weather.wet)
   rainfall(t)
-  wind(t)
+  wind(t, driving ? null : player, crowd.parked())
+  driftOnStream(t)
   fauna(t, Math.max(night, weather.rain), p)
   car.rig.occupant?.(hero, driving, night, speed, key('Space'), t)
   reflections(p, t, night, hero.g, car, waterLayer, scenic)

@@ -3,6 +3,7 @@
 import { T, camera, scene, ground, texture } from './engine.js'
 import { roadMargin, riverMargin, collides } from './collision.js'
 import { paddyLevel } from './irrigation.js'
+import { plantRoom, branchLimits } from './planting.js'
 import { solar } from './vista.js'
 
 const { PI, sin, cos, floor, max, min } = Math,
@@ -369,11 +370,21 @@ function form(kind) {
   return geo
 }
 
+// Apply after wind to the silhouette, the detailed forks and their shadows.
+// Close to a wall the outer growth curves in smoothly. The stem and the
+// side facing open ground retain their original position and spread.
+export const prune = `
+    if(dot(wallGap,wallGap)>0.){
+      vec2 arm=(instanceMatrix*vec4(transformed.x,0.,transformed.z,0.)).xz;
+      float reach=max(dot(arm,wallGap.xy),dot(arm,wallGap.zw));
+      if(reach>.8) transformed.xz*=(1.-.04/(reach-.6))/reach;
+    }
+`
 function wind(shader) {
   shader.uniforms.drift = solar.drift
   shader.uniforms.showers = solar.showers
   shader.vertexShader =
-    'uniform float drift,showers; attribute vec3 tipOffset;\n' +
+    'uniform float drift,showers; attribute vec3 tipOffset; attribute vec4 wallGap;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
@@ -392,7 +403,7 @@ function wind(shader) {
       float wave=gust*(.0029+.0041*showers)*flex;
       transformed.x+=wave;
       transformed.z+=wave*(uv.y>.39?.61:.071);
-    }`,
+    }` + prune,
     )
 }
 
@@ -427,6 +438,12 @@ depth.onBeforeCompile = wind
 const patch = new T.LOD()
 const parts = [0, 1, 2, 3, 4].map((kind) => {
   const o = new T.InstancedMesh(form(kind), brush, kind === 4 ? 288 : 76)
+  o.geometry.setAttribute(
+    'wallGap',
+    new T.InstancedBufferAttribute(new Float32Array(o.count * 4), 4).setUsage(
+      T.DynamicDrawUsage,
+    ),
+  )
   o.castShadow = kind !== 4
   o.receiveShadow = true
   o.customDepthMaterial = depth
@@ -447,6 +464,16 @@ export function underTree(x, y, z, h, angle, kind) {
 function grow(kind, x, y, z, angle, w, h) {
   const part = parts[kind]
   if (part.count >= part.instanceMatrix.count) return
+  if (kind !== 4) {
+    const room = branchLimits(
+      part.geometry.attributes.wallGap,
+      part.count,
+      x,
+      z,
+      h,
+    )
+    w = Math.min(w, room * 1.82)
+  }
   model.position.set(x, y, z)
   model.rotation.y = angle
   model.scale.set(w, h, w)
@@ -463,6 +490,7 @@ function grasses(x, z, phase, show) {
       roadMargin(X, Z) > -0.76 ||
       riverMargin(X, Z) > -0.75 ||
       paddyLevel(X, Z) !== undefined ||
+      plantRoom(X, Z) < 0.62 ||
       collides(X, Z, 0.21)
     )
       continue
@@ -521,6 +549,7 @@ patch.update = (view) => {
     m.clearUpdateRanges()
     m.addUpdateRange(0, part.count * 16)
     m.needsUpdate = true
+    if (part !== parts[4]) part.geometry.attributes.wallGap.needsUpdate = true
   }
 }
 scene.add(patch)

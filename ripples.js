@@ -4,15 +4,15 @@
 import { T } from './engine.js'
 import { ground } from './terrain.js'
 import { paddyLevel } from './irrigation.js'
-import { riverMargin, crossing } from './collision.js'
+import { readStream } from './riverSurface.js'
+import { crossing } from './collision.js'
 
 const reach = {}
 export function waterAt(x, z) {
   const paddy = paddyLevel(x, z)
   if (paddy !== undefined && paddy > ground(x, z) + 0.003) return paddy
-  const edge = riverMargin(x, z, reach)
-  if (edge > 0.19 && !crossing(x, z))
-    return Math.min(reach.level, ground(x, z) - 0.36 + edge * 0.39)
+  if (readStream(x, z, reach) && reach.depth > 0.28 && !crossing(x, z))
+    return reach.level
 }
 const wakes = Array.from({ length: 6 }, () => new T.Vector4(0, 0, -100, 0))
 let next = 0

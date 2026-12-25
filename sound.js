@@ -123,6 +123,7 @@ export function chime(n = 1, pan = 0) {
 let insects,
   brook,
   foley,
+  meadow,
   shower,
   rainStarted = false
 async function clip(name) {
@@ -169,6 +170,9 @@ function loadSounds() {
   bed('brook').then((level) => {
     brook = level
   })
+  clip('steps').then((buffer) => {
+    meadow = buffer
+  })
   clip('foley').then((buffer) => {
     foley = buffer
   })
@@ -208,54 +212,75 @@ export function environment(
   )
 }
 let steps = 0
-function play(offset, d, volume, rate = 1) {
-  if (!ctx || muted || !foley) return
+function play(offset, d, volume, rate = 1, buffer = foley, side = 0) {
+  if (!ctx || muted || !buffer) return
   const source = ctx.createBufferSource(),
     level = ctx.createGain()
-  source.buffer = foley
+  source.buffer = buffer
   source.playbackRate.value = rate
-  source.connect(level).connect(gain)
-  level.gain.value = volume
-  level.gain.setTargetAtTime(
-    0.0001,
-    ctx.currentTime + (d - 0.063) / rate,
-    0.019,
-  )
-  source.start(ctx.currentTime, offset, d)
+  source.connect(level)
+  if (side && ctx.createStereoPanner) {
+    const stereo = ctx.createStereoPanner()
+    stereo.pan.value = side * 0.096
+    level.connect(stereo).connect(gain)
+  } else level.connect(gain)
+  const start = ctx.currentTime
+  level.gain.setValueAtTime(0, start)
+  level.gain.linearRampToValueAtTime(volume, start + 0.005)
+  level.gain.setTargetAtTime(0.0001, start + (d - 0.063) / rate, 0.019)
+  source.start(start, offset, d)
 }
-// A low entry into soft mud followed by a brief, higher spray. Keep
-// this distinct from the continuous river bed and the gravel footfalls.
-export function wade(force = 1) {
-  if (!ctx || muted) return
-  hit(265, 0.231, 0.207 * force)
-  const t = ctx.currentTime
-  for (let i = 0; i < 4; i++) {
-    const onset = t + 0.019 + i * 0.026 + 0.009 * Math.random()
-    const s = ctx.createBufferSource(),
-      filter = ctx.createBiquadFilter(),
-      g = ctx.createGain()
-    s.buffer = noise
-    filter.type = 'bandpass'
-    filter.Q.value = 0.98 + Math.random() * 1.72
-    const pitch = 536 + i * 296 + Math.random() * 693
-    filter.frequency.setValueAtTime(pitch, onset)
-    filter.frequency.exponentialRampToValueAtTime(pitch * 1.93, onset + 0.083)
-    g.gain.setValueAtTime(0.175 * force, onset)
-    g.gain.exponentialRampToValueAtTime(0.0001, onset + 0.162)
-    s.connect(filter).connect(g).connect(gain)
-    s.start(onset, Math.random() * 0.56, 0.176)
+// One half-second cell per isolated landing. Keep the final brush of
+// grass or spray of droplets, including during the next stride. Shuffle
+// without replacement, with no repeat across two rounds.
+function stepSet(start, count) {
+  const pool = Array.from({ length: count }, (_, i) => start + i)
+  let left = 0,
+    last = -1
+  return () => {
+    if (!left) left = count
+    let i = Math.floor(Math.random() * left)
+    if (pool[i] === last) i = (i + 1) % left
+    last = pool[i]
+    pool[i] = pool[--left]
+    pool[left] = last
+    return last * 0.5
   }
 }
-export function footfall(fast, soil, interior) {
-  if (!foley) return hit(fast ? 760 : 610, 0.092, fast ? 0.21 : 0.14)
-  const times = soil
-    ? [5.39, 6.303, 7.26]
-    : [0.17, 0.696, 1.34, 1.957, 2.51, 3.164]
+const grassStep = stepSet(0, 7),
+  waterStep = stepSet(7, 9)
+export function wade(force = 1, side = 0) {
+  if (!ctx || muted) return
+  if (!meadow) return hit(268, 0.15, 0.119 * force)
   play(
-    times[steps++ % times.length],
-    soil ? 0.47 : 0.407,
-    soil ? 0.51 : fast ? 0.676 : 0.485,
+    waterStep(),
+    0.458,
+    0.684 * Math.min(force, 1.47),
+    0.941 + Math.random() * 0.099 + 0.035 * force,
+    meadow,
+    side,
+  )
+}
+const paving = [0.17, 0.696, 1.34, 1.957, 2.51, 3.164]
+export function footfall(fast, soil, interior, side = 0, landing = false) {
+  if (!ctx || muted) return
+  if (soil && !interior) {
+    if (!meadow) return hit(302, 0.115, 0.076)
+    const rate = (fast ? 1.07 : 0.965) + 0.087 * (Math.random() - 0.5)
+    const gain =
+      (landing ? 0.966 : fast ? 0.78 : 0.646) * (0.94 + 0.12 * Math.random())
+    play(grassStep(), 0.451, gain, landing ? rate * 0.916 : rate, meadow, side)
+    return
+  }
+  if (landing) return hit(400, 0.168, 0.276)
+  if (!foley) return hit(fast ? 760 : 610, 0.092, fast ? 0.21 : 0.14)
+  play(
+    paving[steps++ % paving.length],
+    0.407,
+    fast ? 0.676 : 0.485,
     (interior ? 0.826 : fast ? 1.167 : 1) + 0.105 * (Math.random() - 0.5),
+    foley,
+    side,
   )
 }
 export function door(close) {

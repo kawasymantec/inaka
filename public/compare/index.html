@@ -128,6 +128,39 @@
       }
       nav {
         gap: 7px;
+        flex-wrap: wrap;
+      }
+      .row {
+        flex-wrap: wrap;
+      }
+      figure[data-scene='shop'] {
+        aspect-ratio: 848/492;
+      }
+      figure[data-scene='shop'] img {
+        transform-origin: 70% 81%;
+      }
+      figure[data-scene='shop'] .knob {
+        top: 52%;
+      }
+      figure[data-scene='grass'] {
+        aspect-ratio: 588/1047;
+        width: min(100%, max(202px, 36svh));
+        margin-inline: auto;
+      }
+      figure[data-scene='grass'] img {
+        transform-origin: 50% 68%;
+      }
+      figure[data-scene='grass'] .tag {
+        top: 39%;
+        background: #101c1ce8;
+      }
+      figure[data-scene='grass'] .knob {
+        top: 50%;
+      }
+      @media (max-width: 399px) {
+        nav button {
+          padding-inline: 7px;
+        }
       }
       figure {
         --cut: 32%;
@@ -229,6 +262,11 @@
       .note strong {
         font-weight: 600;
         color: #f6f2e9;
+      }
+      .note a {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        color: #f5d590;
       }
       footer {
         padding: 12px 0 20px;
@@ -353,7 +391,9 @@
             <span class="time">北の林道　午前 6:11</span>
             <h1 id="title">青田に映る光</h1>
           </div>
-          <nav aria-label="水田までの距離">
+          <nav aria-label="比較する場所">
+            <button data-distance="shop" aria-pressed="false">店の床</button>
+            <button data-distance="grass" aria-pressed="false">足元の稲</button>
             <button data-distance="160" aria-pressed="false">約160 m</button>
             <button data-distance="230" aria-pressed="true">約230 m</button>
           </nav>
@@ -409,8 +449,12 @@
           <button id="zoom" aria-pressed="false">中央を拡大</button>
         </div>
         <p class="note" id="where" aria-live="polite"></p>
-        <p class="note">
+        <p class="note" id="guide">
           境界線を左右に動かして比べられます。左右は同じ時刻と視点のゲーム画面です。左は対象範囲だけ朝日の反射を消し、稲や水、空の映り込みを残しています。
+        </p>
+        <p class="note">
+          <a href="./streams.mp4">草地と水田の足音、川の流れを映像で見る</a
+          >　13秒・音声あり
         </p>
       </section>
       <footer>
@@ -431,6 +475,33 @@
       const $ = (id) => document.getElementById(id)
       const distances = document.querySelectorAll('[data-distance]')
       const buttons = document.querySelectorAll('[data-cut]')
+      const notes = {
+        shop: {
+          title: '窯元の板の間',
+          time: '窯元通り　午前 11:22',
+          size: [848, 492],
+          left: '敷物と床から草が突き出ていた入口',
+          right: '敷物を引き戸の内側に置き直した入口',
+          where:
+            '<strong>引き戸のレール付近</strong>　以前は敷物の端と、右奥の棚の横にも草が生えていました。',
+          guide:
+            '敷居から展示棚までを植生の対象から外しました。板の幅は約15 cm。引き戸を動かせるように敷物も少し奥に寄せています。',
+        },
+        grass: {
+          title: '足元まで続く青田',
+          time: '関所跡　午後 2:11',
+          size: [588, 1047],
+          left: '手前の稲が消えて地面が露出している斜面',
+          right: '同じ斜面で足元まで稲が続く様子',
+          where:
+            '<strong>軽トラの横の斜面</strong>　同じ場所、同じ視点で描画しています。ばあちゃんから半径1 mの稲は、修正前の0株から33株になりました。',
+          guide:
+            '稲に近づくと、葉を一枚ずつ描くように切り替わります。このとき、水がたまらない斜面の株が抜けていました。今は足元に根を張り、人や車が通ったところだけ葉がしなります。',
+        },
+      }
+      const intro = $('guide').textContent
+      const original = ['control', 'sun'].map((id) => $(id).alt)
+      const valid = new Set(Array.from(distances, (b) => b.dataset.distance))
       function show(percent) {
         const value = String(percent)
         $('cut').value = value
@@ -448,23 +519,76 @@
             String(distance === b.dataset.distance),
           ),
         )
+        const scene = notes[distance]
+        const title = scene?.title || '青田に映る光'
+        $('view').dataset.scene = distance
+        $('title').textContent = title
+        document.title = title + ' ｜ 大川内山'
+        document.querySelector('.time').textContent =
+          scene?.time || '北の林道　午前 6:11'
+        $('view').setAttribute('aria-label', title + 'の比較')
+        $('cut').setAttribute(
+          'aria-label',
+          scene ? '修正前の表示範囲' : '反射を消した画像の表示範囲',
+        )
+        const left = scene ? '修正前' : '反射を除く'
+        const right = scene ? '修正後' : '通常'
+        buttons[0].textContent = left
+        document.querySelector('.left .tag').textContent = left
+        buttons[2].textContent = right
+        document.querySelector('.right .tag').textContent = scene
+          ? right
+          : '通常の画面'
+        $('control').alt = scene?.left || original[0]
+        $('sun').alt = scene?.right || original[1]
+        const [w, h] = scene?.size || [1200, 720]
+        for (const img of [$('control'), $('sun')]) {
+          img.width = w
+          img.height = h
+        }
+        $('guide').textContent = scene
+          ? '境界線を左右に動かして比べられます。' + scene.guide
+          : intro
         $('sun').src = './' + distance + '.jpg'
         $('control').src = './' + distance + '-control.jpg'
-        $('where').innerHTML =
-          distance === '230'
+        $('where').innerHTML = scene
+          ? scene.where
+          : distance === '230'
             ? '<strong>約230 m先</strong>　中央の木々の間に、細い金色の帯が見えます。奥の一区画に注目してください。'
             : '<strong>約160 m先</strong>　中央の段々に並んだ田んぼに注目してください。手前の水田はそのままです。'
-        show(32)
+        buttons[1].dataset.cut =
+          distance === 'shop' ? '70' : scene ? '50' : '32'
+        $('zoom').textContent = $('view').classList.contains('zoom')
+          ? '全体を表示'
+          : scene
+            ? '拡大'
+            : '中央を拡大'
+        show(+buttons[1].dataset.cut)
       }
       $('cut').oninput = (e) => show(e.target.value)
       buttons.forEach((b) => (b.onclick = () => show(b.dataset.cut)))
-      distances.forEach((b) => (b.onclick = () => choose(b.dataset.distance)))
+      const openLocation = () =>
+        choose(
+          valid.has(location.hash.slice(1)) ? location.hash.slice(1) : '230',
+        )
+      distances.forEach(
+        (b) =>
+          (b.onclick = () => {
+            history.replaceState(null, '', '#' + b.dataset.distance)
+            choose(b.dataset.distance)
+          }),
+      )
+      window.addEventListener('hashchange', openLocation)
       $('zoom').onclick = () => {
         const zoom = $('view').classList.toggle('zoom')
         $('zoom').setAttribute('aria-pressed', String(zoom))
-        $('zoom').textContent = zoom ? '全体を表示' : '中央を拡大'
+        $('zoom').textContent = zoom
+          ? '全体を表示'
+          : notes[$('view').dataset.scene]
+            ? '拡大'
+            : '中央を拡大'
       }
-      choose('230')
+      openLocation()
     </script>
   </body>
 </html>

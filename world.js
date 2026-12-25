@@ -1,4 +1,10 @@
 import { cargoProp } from './streetCargo.js'
+import { gradeMemorial, buildMemorial, isMemorialTree } from './memorial.js'
+import { gradeKiyomasa, buildKiyomasa, isKiyomasaTree } from './kiyomasa.js'
+import { plantRoom, reserveGround } from './planting.js'
+import { buildPropertyEdges } from './propertyEdges.js'
+import { gradeFarmyards, buildFarmyards, farmLots } from './farmyards.js'
+import { gradeShrine, createShrine, isShrineTree } from './shrine.js'
 import {
   frontage,
   slopeDetails,
@@ -67,6 +73,21 @@ import {
 const layout = fitDwellings(rawLayout)
 await checkpoint(0.08, '山と川の地形を読み込み中')
 let residentialMask = gradeDwellings(layout)
+gradeFarmyards(residentialMask)
+gradeShrine()
+gradeMemorial(residentialMask)
+gradeKiyomasa(residentialMask)
+reserveGround(47.5, 187, 0, 6.6, 6.1)
+// Match the mill's flagstone walk and the paved festival square.
+reserveGround(
+  47.553,
+  191.3205,
+  Math.atan2(0.106, 3.679),
+  1.59,
+  Math.hypot(0.106, 3.679),
+  'stone',
+)
+reserveGround(52, -8.5, 0, 38, 23, 'stone')
 bridges()
 const treeM = ['maple', 'sugi'].map((k, i) => {
   let mat = photo(k, 1, 1, i ? 0xcddaca : 0xd4d5bb)
@@ -78,7 +99,13 @@ let plane = new T.PlaneGeometry()
 const groves = new Map()
 for (const tree of layout.trees) {
   const [x, z, h] = treeSite(tree)
-  if (isParkTree(x, z)) {
+  if (
+    isParkTree(x, z) ||
+    isShrineTree(x, z) ||
+    isMemorialTree(x, z) ||
+    isKiyomasaTree(x, z) ||
+    plantRoom(x, z) < 0.54
+  ) {
     // Preserve the two orientation draws, and hence the rest of the town.
     rand()
     rand()
@@ -99,6 +126,8 @@ for (const tree of layout.trees) {
   groves.get(key).push([x, z, h])
 }
 import { woodland } from './forest.js'
+import { reserveEntrances } from './propertyPlots.js'
+reserveEntrances(layout, farmLots)
 for (const trees of groves.values()) woodland(trees)
 const wood = cladding('m2', 1.26, 2.46)
 function lampPaper(light) {
@@ -146,6 +175,13 @@ const shrub = [0, 1, 2].map((i) => {
   return mat
 })
 function garden(p, x, z, w, i) {
+  const root = p.localToWorld(new T.Vector3(x, 0, z))
+  const scale = p.getWorldScale(new T.Vector3())
+  w = Math.min(
+    w,
+    ((plantRoom(root.x, root.z) - 0.035) * 2) / Math.max(scale.x, scale.z),
+  )
+  if (w < 0.11) return
   let h = w * (i === 2 ? 0.59 : 0.69)
   for (let j = 0; j < 2; j++) {
     let o = mesh(p, plane, shrub[i], x, h * 0.44, z, w, h, 1)
@@ -390,6 +426,7 @@ for (const [i, item] of layout.houses.entries()) {
   }
 }
 finishRoofscape()
+buildFarmyards()
 await checkpoint(0.49, '石畳と川辺を整備中')
 landscape(residentialMask)
 residentialMask = null
@@ -414,9 +451,15 @@ kilnGarden()
 for (let k = 0; k < 240; k++) {
   const x = 141 + (k % 15) * 6.3 + Math.sin(k) * 3.8,
     z = 221 + Math.floor(k / 15) * 5.4 + Math.cos(k) * 3.7
-  if (collides(x, z, 1.5, true) || nearest(x, z, mainRoad) < 15) continue
+  if (
+    collides(x, z, 1.5, true) ||
+    nearest(x, z, mainRoad) < 15 ||
+    plantRoom(x, z) < 3.45
+  )
+    continue
   let g = place(x, z),
-    h = 10 + Math.cos(k * 3.63) * 3.7
+    h = 10 + Math.cos(k * 3.63) * 3.7,
+    width = Math.min(h * 1.2, (plantRoom(x, z) - 0.34) * 2)
   for (let r of [0, pi / 2])
     mesh(
       g,
@@ -425,7 +468,7 @@ for (let k = 0; k < 240; k++) {
       0,
       h * 0.35,
       0,
-      h * 1.2,
+      width,
       h,
       1,
     ).rotation.y = r + 0.53
@@ -523,6 +566,7 @@ for (let [, points, w] of osm.water) {
       g.userData.tile = [u, v, 100]
       for (let s of [-1, 1]) {
         let size = 0.72 + rand() * 1.42
+        if (plantRoom(u, v) < size * 0.51) continue
         let leaf = mesh(
           g,
           plane,
@@ -564,6 +608,8 @@ for (let j = 1; j < mainRoad.length; j++) {
             Z = b - Math.sin(r) * dx + Math.cos(r) * dz
           if (
             roadMargin(X, Z) > -0.52 ||
+            // Shop windows can stand proud of the wall by 24 cm.
+            plantRoom(X, Z) < w * 0.53 + 0.27 ||
             Math.sin(x + 0.78 * Z + 3.13 * k) < -0.24
           )
             continue
@@ -589,7 +635,8 @@ for (let j = 1; j < mainRoad.length; j++) {
         (v < 122 || v > 244) &&
         l === 0 &&
         j % 2 === 0 &&
-        j !== 56
+        j !== 56 &&
+        plantRoom(a, b) > 0.2
       ) {
         let g = place(a, b, r + pi - s * 0.38)
         g.userData.tile = [a, b, 90]
@@ -618,6 +665,9 @@ for (let j = 1; j < mainRoad.length; j++) {
 import { landmarks, isParkTree } from './park.js'
 await checkpoint(0.8, '藩窯公園とまつり広場を準備中')
 export const wheel = landmarks(chimes, treeM, shrub)
+createShrine()
+buildMemorial()
+buildKiyomasa()
 export const festival = place(52, -13)
 for (let s of [-1, 1]) {
   block(52 + 4 * s, -13, 0.34, 0.34, false, 0, 4.52)
@@ -743,6 +793,7 @@ for (let y of [0.1, 1.16]) box(depot, 0x694322, 0, y, 0, 1.65, 0.123, 1.17)
 sign(depot, '取扱注意', 0, 0.65, 0.56, 1.16, 0.44, '#d2bd8f', '#82261b', false)
 block(70, 8, 1.54, 1.1, false, pi * 0.5, 1.25)
 bake(depot)
+buildPropertyEdges(layout, farmLots)
 // Join static props by geometry and material. Dynamic items keep their own transforms.
 export const glow = new T.SpriteMaterial({
   map: texture(64, 64, (a) => {
@@ -758,6 +809,7 @@ export const glow = new T.SpriteMaterial({
   opacity: 0,
   depthWrite: false,
 })
+import { detailBatch, showDetails } from './detailBatches.js'
 const details = []
 function optimize() {
   const batch = new Map(),
@@ -786,44 +838,26 @@ function optimize() {
   walk(scene)
   for (let list of batch.values()) {
     if (list.length < 3 && !list[0].material.userData.fine) continue
-    let first = list[0],
+    const first = list[0]
+    const range = first.material.userData.fine
+    let combined
+    if (range) {
+      const detail = detailBatch(list, range)
+      details.push(detail)
+      combined = detail.object
+    } else {
       combined = new T.InstancedMesh(
         first.geometry,
         first.material,
         list.length,
       )
-    combined.castShadow = first.castShadow
-    combined.receiveShadow = first.receiveShadow
-    list.forEach((o, i) => {
-      combined.setMatrixAt(i, o.matrixWorld)
-      o.removeFromParent()
-    })
-    const range = first.material.userData.fine
-    if (range) {
-      // Keep a dense prefix of nearby instances. One large tile would make
-      // every cup and the far side of every roof render at street distance.
-      const centers = new Float32Array(list.length * 4)
-      const bounds = new T.Sphere(),
-        model = new T.Matrix4()
-      if (!first.geometry.boundingSphere) first.geometry.computeBoundingSphere()
-      for (let i = 0; i < list.length; i++) {
-        combined.getMatrixAt(i, model)
-        bounds.copy(first.geometry.boundingSphere).applyMatrix4(model)
-        bounds.center.toArray(centers, i * 4)
-        centers[i * 4 + 3] = bounds.radius
-      }
-      details.push({
-        object: combined,
-        source: combined.instanceMatrix.array.slice(),
-        centers,
-        range,
-      })
-      combined.instanceMatrix.setUsage(T.DynamicDrawUsage)
-      combined.layers.set(1)
-      combined.castShadow = false
+      combined.castShadow = first.castShadow
+      combined.receiveShadow = first.receiveShadow
+      list.forEach((o, i) => combined.setMatrixAt(i, o.matrixWorld))
+      combined.computeBoundingSphere()
     }
-    combined.computeBoundingSphere()
-    let center = combined.boundingSphere.center
+    for (const o of list) o.removeFromParent()
+    const center = combined.boundingSphere.center
     combined.userData.tile = [
       center.x,
       center.z,
@@ -902,42 +936,7 @@ export function cull(x, z) {
         camera.matrixWorldInverse,
       ),
     )
-    for (const { object, source, centers, range } of details) {
-      const sphere = object.boundingSphere
-      if (
-        (eye.x - sphere.center.x) ** 2 + (eye.z - sphere.center.z) ** 2 >
-        (sphere.radius + range) ** 2
-      ) {
-        object.count = 0
-        continue
-      }
-      const attr = object.instanceMatrix
-      let n = 0
-      loop: for (let k = 0; k < centers.length; k += 4) {
-        const cx = centers[k],
-          cy = centers[k + 1],
-          cz = centers[k + 2],
-          r = centers[k + 3]
-        const sq = (eye.x - cx) ** 2 + (eye.z - cz) ** 2 + (eye.y - cy) ** 2
-        if (sq > (range + r) * (range + r)) continue
-        // Allow the camera to move 15 cm and turn 1.5 degrees between updates.
-        const margin = r + 0.26 + 0.045 * Math.sqrt(sq)
-        for (const p of detailFrustum.planes) {
-          if (
-            cx * p.normal.x + cy * p.normal.y + cz * p.normal.z + p.constant <
-            -margin
-          )
-            continue loop
-        }
-        for (let j = 0; j < 16; j++) attr.array[n++] = source[k * 4 + j]
-      }
-      object.count = n / 16
-      if (n) {
-        attr.clearUpdateRanges()
-        attr.addUpdateRange(0, n)
-        attr.needsUpdate = true
-      }
-    }
+    for (const detail of details) showDetails(detail, eye, detailFrustum)
   }
   if (Math.hypot(lastX - x, lastZ - z) < 4) return
   lastX = x

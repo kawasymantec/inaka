@@ -1,6 +1,9 @@
 import { streetSections, ground } from './terrain.js'
+import { paddyLevel } from './irrigation.js'
 import {
   collides,
+  houses,
+  intersects,
   roadMargin,
   overlaps,
   carBlocked,
@@ -262,15 +265,54 @@ function driveable(a, b) {
   }
   return true
 }
-function clearWalk(a, b, body) {
+function clearWalk(a, b, body, dry = false) {
   const n = Math.ceil(distance(a, b) / 0.18)
-  for (let i = 1; i <= n; i++) {
+  for (let i = dry ? 0 : 1; i <= n; i++) {
     const x = a.x + ((b.x - a.x) * i) / n,
       z = a.z + ((b.z - a.z) * i) / n
+    // The walker and half a step fit a 0.42 m radius. Since a flooded
+    // cell is a full metre across, the four corners catch diagonal cuts too.
+    if (
+      dry &&
+      (paddyLevel(x - 0.42, z - 0.42) !== undefined ||
+        paddyLevel(x + 0.42, z - 0.42) !== undefined ||
+        paddyLevel(x - 0.42, z + 0.42) !== undefined ||
+        paddyLevel(x + 0.42, z + 0.42) !== undefined)
+    )
+      return false
     if (collides(x, z, 0.353) || (body && overlaps(x, z, body, 0.35)))
       return false
   }
   return true
+}
+
+// An open gate is not a public shortcut. Check the full width of an
+// additional driveway link against the maximum garden setbacks in
+// propertyPlots.js (2.76 m to either side, 2.60 behind, 5.31 in front).
+function crossesGarden(a, b) {
+  const length = distance(a, b)
+  const strip = {
+    x: (a.x + b.x) * 0.5,
+    z: (a.z + b.z) * 0.5,
+    c: (b.z - a.z) / length,
+    s: (b.x - a.x) / length,
+    w: 0.35,
+    d: length * 0.5 + 0.35,
+  }
+  for (const h of houses) {
+    const reach = h.w + h.d + strip.d + 6.5
+    if (Math.abs(strip.x - h.x) > reach || Math.abs(strip.z - h.z) > reach)
+      continue
+    const lot = {
+      ...h,
+      x: h.x + 1.36 * h.s,
+      z: h.z + 1.36 * h.c,
+      w: h.w + 2.76,
+      d: h.d + 3.96,
+    }
+    if (intersects(strip, lot)) return true
+  }
+  return false
 }
 
 // A short piece of a mapped centreline can run into a railing or the
@@ -387,17 +429,23 @@ function roadRoute(p, target, driving, job, body) {
   }
   // Start by joining the road from a driveway or parking spot. Do not snap
   // straight through a wall or over the river to an adjacent bank.
+  // At a farm gate all four nearest nodes can belong to a path running
+  // parallel to the main road. Let the walker reach the second road too.
+  const driveway = !driving && start >= 6 && start <= 16
   let joinedStreet = false
   for (const a of near) {
-    const connected = driving ? driveable(p, a) : clearWalk(p, a, body)
-    if (!connected) continue
+    const extra = driveway && heap.length >= 4
+    const connected = driving ? driveable(p, a) : clearWalk(p, a, body, extra)
+    if (!connected || (extra && crossesGarden(p, a))) continue
     offer(a, distance(p, a) * 1.37, null)
     // The four nearest nodes can all be the same isolated strip of pavement
     // beside a wider bridge. Try to join the adjacent street as well.
     if (a.origin.w >= 3) joinedStreet = true
     if (
       heap.length >= 4 &&
-      (driving || joinedStreet || start > 6 || heap.length >= 12)
+      (driving ||
+        heap.length >= 12 ||
+        (!driveway && (joinedStreet || start > 6)))
     )
       break
   }

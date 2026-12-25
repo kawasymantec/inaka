@@ -1,6 +1,7 @@
 // Metres east and south. All fixed obstacles, including rotated facades, share
 // an index with navigation and the third-person camera. A vehicle is dynamic.
 import { osm, ground, streetSections } from './terrain.js'
+import { watercourses, channelAt } from './channel.js'
 
 const key = (x, z) => Math.floor(x / 16) * 1000 + Math.floor(z / 16)
 const solids = new Map(),
@@ -38,14 +39,14 @@ function segments(index, path, width, bridge = false) {
       z,
       X,
       Z,
-      width / 2 + (index === streams ? 12 : 6),
+      width / 2 + 6,
     )
   }
 }
 for (const [id, path, , width, , , bridge] of streetSections)
   segments(streets, path, id === 161838073 ? 12.19 : width, bridge)
-for (const [, path, width] of osm.water)
-  if (width >= 2) segments(streams, path, width)
+for (const e of watercourses(osm.water, ground))
+  insert(streams, e, e.x, e.z, e.b.x, e.b.z, e.r + 12)
 function projection(x, z, s) {
   return Math.max(0, Math.min(1, ((x - s.x) * s.dx + (z - s.z) * s.dz) * s.inv))
 }
@@ -64,7 +65,9 @@ export function roadMargin(x, z, bridgeOnly = false) {
   return edge
 }
 export function riverMargin(x, z, center) {
-  let edge = -Infinity
+  let edge = -Infinity,
+    nearest,
+    t
   const list = streams.get(key(x, z))
   if (list)
     for (const s of list) {
@@ -74,16 +77,10 @@ export function riverMargin(x, z, center) {
       const f = s.r - Math.sqrt((x - cx) ** 2 + (z - cz) ** 2)
       if (f <= edge) continue
       edge = f
-      if (center) {
-        center.x = cx
-        center.z = cz
-        center.level = ground(cx, cz) - 0.83
-        center.r = s.r
-        const h = Math.sqrt(s.inv)
-        center.dx = s.dx * h
-        center.dz = s.dz * h
-      }
+      nearest = s
+      t = u
     }
+  if (center && nearest) channelAt(center, nearest, t, x, z, edge)
   return edge
 }
 export function crossing(x, z) {

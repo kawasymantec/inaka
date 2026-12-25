@@ -1,5 +1,7 @@
 import { paddyRows, paddyLevel, rowSpacing, rowInset } from './irrigation.js'
 import { nearRice } from './riceLeaves.js'
+import { tracks, bindTracks, trackShader } from './wheelTracks.js'
+import { plantRoom } from './planting.js'
 import { T, texture, scene, ground, photo, camera } from './engine.js'
 import { osm } from './terrain.js'
 import { riverMargin, roadMargin } from './collision.js'
@@ -7,11 +9,23 @@ import { solar } from './vista.js'
 import { weather } from './shower.js'
 const time = { value: 0 }
 const dew = { value: 0 }
-let refreshHills, refreshRushes
-export function wind(t) {
-  refreshHills?.()
-  refreshRushes?.()
+let refreshHills, refreshRushes, planted
+function inFields(p) {
+  if (!planted || !p) return false
+  for (let x = Math.floor((p.x - 4) / 37); x <= Math.floor((p.x + 4) / 37); x++)
+    for (
+      let z = Math.floor((p.z - 4) / 37);
+      z <= Math.floor((p.z + 4) / 37);
+      z++
+    )
+      if (planted.has(x * 1000 + z)) return true
+  return false
+}
+export function wind(t, player = null, body = null) {
   time.value = t
+  tracks.update(t, inFields(body) ? body : null)
+  refreshHills?.(player)
+  refreshRushes?.()
   const clear = 1 - T.MathUtils.smoothstep(weather.rain, 0.025, 0.39)
   const after = 0.86 * T.MathUtils.smoothstep(weather.wet, 0.15, 0.94)
   dew.value =
@@ -203,6 +217,7 @@ const riceTufts = new T.MeshLambertMaterial({
   alphaToCoverage: true,
 })
 riceTufts.onBeforeCompile = (shader) => {
+  bindTracks(shader)
   shader.uniforms.time = time
   shader.uniforms.observer = { value: camera.position }
   shader.vertexShader =
@@ -227,7 +242,9 @@ riceTufts.onBeforeCompile = (shader) => {
   float leaf=position.y;
   float vigour=sin(p.x*.23+p.y*.16)+.53*sin(p.y*.69-p.x*.38);
   float distant=smoothstep(77.,126.,distance(cameraPosition.xz,p));
-  float canopy=smoothstep(5.15,6.54,distance(observer.xz,hill.xz));
+  // The outermost seedlings lie .68 m off the batch centre. Start to
+  // uncover the sheets before the very first detailed leaf recedes.
+  float canopy=smoothstep(5.04,6.19,distance(observer.xz,hill.xz));
   float height=canopy*(.686+.041*vigour+.115*(rnd.z-.5)-.039*sway*sway)*(1.-.94*distant);
   vec2 lean=vec2(.137*sway-.036,.059*sway+.032*ripple)+(rnd.xy-.5)*.059;
   transformed=hill.xyz+vec3(root.x+leaf*lean.x,height*leaf+dot(slope,root)-.071-(1.-canopy)*.169,root.y+leaf*lean.y);
@@ -237,6 +254,7 @@ riceTufts.onBeforeCompile = (shader) => {
 `,
     )
   shader.fragmentShader =
+    trackShader +
     'varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
     shader.fragmentShader
       .replace(
@@ -265,6 +283,14 @@ riceTufts.onBeforeCompile = (shader) => {
     float open=smoothstep(10.,22.,depth)*smoothstep(.038,.17,worldEye.y);
     open*=(1.-smoothstep(.36,1.38,pixel))*(1.-smoothstep(-.96,-.62+coverage,slit));
     diffuseColor.a*=stem.a*(1.+.31*farField-.21*gaps)*(1.-.79*open);
+    // A 1.475 m strip can span both tracks. Trim the silhouette at the
+    // actual fragment instead of pressing only the ends of the strip.
+    if(trackArea.w>0. && length(vViewPosition)<48.){
+      vec2 pt=cameraPosition.xz-worldEye.xz*length(vViewPosition);
+      float bent=compression(pt);
+      diffuseColor.a*=1.-smoothstep(1.05,1.16,q.y+1.13*bent);
+      diffuseColor.rgb*=1.-.28*bent;
+    }
     diffuseColor.rgb*=stem.rgb*crop.x*vec3(.871+crop.y,.958,.914-.22*crop.y);
 `,
       )
@@ -483,7 +509,7 @@ function wetMargins(mat) {
       const a = x + inset * dx + along * dz
       const b = z + inset * dz - along * dx
       const y = ground(a, b)
-      if (y < h - 0.009 || y > h + 0.051) continue
+      if (y < h - 0.009 || y > h + 0.051 || plantRoom(a, b) < 0.31) continue
       const width = 0.22 + 0.233 * rand()
       const height =
         (0.052 + 0.092 * lush + 0.068 * rand()) *
@@ -571,6 +597,7 @@ function fieldBanks() {
           margin > -0.58 ||
           margin < -11 ||
           riverMargin(u, v) > -0.57 ||
+          plantRoom(u, v) < 1.07 ||
           (u > 32 && u < 72 && v > -21 && v < 4) ||
           u < -790 ||
           u > 590 ||
@@ -742,6 +769,7 @@ export function riceFields() {
           )
             continue
           if (roadMargin(x, z) > -0.83 || riverMargin(x, z) > -0.47) continue
+          if (plantRoom(x, z) < 1.17) continue
           const k = Math.floor(x / 37) * 1000 + Math.floor(z / 37)
           if (!rows.has(k)) rows.set(k, { roots: [], slope: [] })
           const row = rows.get(k)
@@ -778,6 +806,7 @@ export function riceFields() {
     }
   }
   refreshHills = nearRice(rows, time, dewShader)
+  planted = rows
   for (const { roots, slope } of rows.values()) {
     const geo = new T.InstancedBufferGeometry()
     geo.setIndex(template.index)

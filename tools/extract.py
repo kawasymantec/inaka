@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as E
 from road_widths import road_profile, split_roads
+from surface_masks import pack_surface
 import math
 osm=E.parse('map.osm')
 def tag(n):return {i.get('k'):i.get('v') for i in n.findall('tag')}
@@ -85,6 +86,7 @@ for id,p in buildings:
  rects.append([id,*compact(middle),round(rot,5),*compact([w*.97,d-setback]),round(dist,1)])
  draw.polygon(list(map(screen,p)),fill=(0,137,0))
 mask.save(out/'public'/'surface.png')
+pack_surface(mask,out/'public'/'surface.bin')
 # Place foliage around field edges and forest margins outside the road reserve.
 zones=mask.copy()
 zdraw=ImageDraw.Draw(zones)

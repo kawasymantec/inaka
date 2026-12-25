@@ -1,0 +1,135 @@
+#panel.sights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto repeat(4, auto);
+  grid-auto-flow: column;
+  gap: 9px 13px;
+  width: min(94vw, 764px);
+  padding: clamp(16px, 2.2vw, 26px);
+  border-radius: 10px;
+  background: linear-gradient(130deg, #101f27fa, #14282ff5);
+}
+#panel.sights h2 {
+  margin: 0 0 4px;
+  font-size: clamp(21px, 2.2vw, 26px);
+}
+.sight-caption {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: center;
+  justify-self: end;
+  color: #bed2d0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+#panel.sights button {
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 13px;
+  border-radius: 6px;
+}
+#panel.sights .sight-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 3px 10px;
+  text-align: left;
+  line-height: 1.35;
+  background: #d0e6e80e;
+  border-color: #d0e6e82c;
+}
+#panel.sights .sight-link:is(:hover, :focus-visible) {
+  background: #a7e6d819;
+  border-color: #9ddacc87;
+  filter: none;
+}
+.sight-link svg {
+  grid-row: span 2;
+  align-self: center;
+  width: 35px;
+  height: 35px;
+  padding: 5px;
+  border-radius: 50%;
+  border: 1.5px solid #f7ead1de;
+  color: #fff9e9;
+}
+.sight-link strong {
+  font: 700 17px/1.36 var(--serif);
+  color: #fff8e8;
+  letter-spacing: 0.035em;
+}
+.sight-distance {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #a9e6dc;
+  white-space: nowrap;
+}
+.sight-note {
+  grid-column: 2/-1;
+  font-size: 13px;
+  font-weight: 500;
+  color: #c0d0d0;
+  text-wrap: pretty;
+}
+#panel.sights button.primary {
+  grid-column: 1;
+  grid-row: 5;
+  background: transparent;
+  color: #f8dfab;
+  border-color: #f5d39859;
+  letter-spacing: 0.055em;
+}
+#panel.sights button.primary:hover {
+  background: #ffd1650f;
+}
+#overlay:has(.sights):not([hidden]) ~ #toast {
+  display: none;
+}
+@media (max-width: 695px), (max-height: 508px) {
+  #panel.sights {
+    padding: 12px;
+    gap: 6px 8px;
+  }
+  #panel.sights h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+  #panel.sights button {
+    padding: 6px 9px;
+  }
+  #panel.sights .sight-link {
+    gap: 2px 8px;
+  }
+  .sight-link strong {
+    font-size: 16px;
+  }
+  .sight-link svg {
+    width: 31px;
+    height: 31px;
+  }
+  .sight-note,
+  .sight-caption {
+    font-size: 12px;
+  }
+}
+@media (max-width: 598px) {
+  #panel.sights {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto;
+    grid-auto-flow: row;
+    width: min(94vw, 418px);
+  }
+  #panel.sights button,
+  #panel.sights button.primary {
+    grid-column: 1/-1;
+    grid-row: auto;
+  }
+}
+@media (max-height: 366px) and (min-width: 599px) {
+  #panel.sights button {
+    padding-block: 3px;
+  }
+}

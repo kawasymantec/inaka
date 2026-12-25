@@ -324,7 +324,7 @@ export function createMotion(actor) {
           f.flight = 0
           f.up = 0
           f.atStrike = f.tilt
-          if (speed > 0.21) stepSound = true
+          if (speed > 0.21) stepSound = f
         }
       } else {
         f.up = 0
@@ -459,16 +459,18 @@ export function createMotion(actor) {
     grip = new T.Vector3()
   const leftGrip = new T.Vector3(7, -30, -6)
   let boardTarget = null
-  function guideHand(target, blend, index = 1) {
+  function guideHand(target, blend, index = 1, wrist = false) {
     const upper = arms[index],
       fore = elbows[index],
       hand = hands[index]
     elbowPole.x = index === 1 ? 0.51 : -0.51
     const goal = target.clone().sub(upper.position)
-    const lower = (index === 1 ? palm.position : leftGrip)
-      .clone()
-      .applyQuaternion(hand.quaternion)
-      .add(hand.position)
+    const lower = wrist
+      ? hand.position.clone()
+      : (index === 1 ? palm.position : leftGrip)
+          .clone()
+          .applyQuaternion(hand.quaternion)
+          .add(hand.position)
     const a = -fore.position.y,
       b = lower.length(),
       d = clamp(goal.length(), abs(a - b) + 0.5, a + b - 0.5)
@@ -491,6 +493,27 @@ export function createMotion(actor) {
       new T.Quaternion().setFromUnitVectors(lower.normalize(), smoothElbow),
       blend,
     )
+  }
+  // Both wrists meet in front of the chest. Solve the two forearms first,
+  // then set the palms in the ribcage frame so the fingers stay together
+  // as Haru bows. Use the same reach limits as the ordinary grasp.
+  const joined = new T.Quaternion().setFromAxisAngle(
+    new T.Vector3(1, 0, 0),
+    2.963,
+  )
+  function foldHands(amount) {
+    for (let i = 0; i < 2; i++) {
+      const side = sides[i]
+      grip.set(side * 10.4, 124, -106)
+      // Find the final local rotations, then blend each in joint space.
+      const a = arms[i].quaternion.clone()
+      const b = elbows[i].quaternion.clone()
+      guideHand(grip, 1, i, true)
+      const q = arms[i].quaternion.clone().multiply(elbows[i].quaternion)
+      hands[i].quaternion.slerp(q.invert().multiply(joined), amount)
+      arms[i].quaternion.slerp(a, 1 - amount)
+      elbows[i].quaternion.slerp(b, 1 - amount)
+    }
   }
   function handAction(drink, pet) {
     if (flask.visible) {
@@ -589,6 +612,21 @@ export function createMotion(actor) {
       11,
       dt,
     )
+    if (
+      (gesture === 'pray' || gesture === 'bow') &&
+      (speed > 0.54 || air || cast < 0.9 || mount || impact > 0.2)
+    )
+      actionTime = 3
+    const folded =
+      gesture === 'pray'
+        ? actionWeight * windowed(0.22, 0.91, 1.9, 2.57, actionTime)
+        : 0
+    const bow =
+      gesture === 'bow'
+        ? actionWeight * windowed(0.24, 1.09, 1.4, 2.37, actionTime)
+        : gesture === 'pray'
+          ? 0.56 * actionWeight * windowed(0.73, 1.25, 1.54, 2.17, actionTime)
+          : 0
     const greeting =
       gesture === 'talk'
         ? actionWeight * windowed(0.09, 0.34, 0.48, 0.937, actionTime)
@@ -675,6 +713,7 @@ export function createMotion(actor) {
       lean * 0.79 -
       0.19 * impact -
       0.229 * greeting -
+      0.415 * bow -
       0.528 * pet -
       0.22 * prepare -
       0.168 * balance -
@@ -730,6 +769,7 @@ export function createMotion(actor) {
       gaze -
         0.7 * bend -
         0.18 -
+        0.362 * bow -
         0.135 * greeting +
         0.079 * impact +
         0.138 * drink,
@@ -786,6 +826,11 @@ export function createMotion(actor) {
         away += 0.089 * carrying - 0.18 * posting + 0.114 * sweep
         pivotY -= 0.42 * posting
       }
+      // The sleeves hang from the shoulders as the body tips forward.
+      // Let both hands slide down towards the fronts of the thighs.
+      shoulder += 0.46 * bow
+      flex -= 0.096 * bow
+      away -= 0.055 * bow
       if (side === mountSide) shoulder += mount * 1.45 + reachDoor * 1.57
       else shoulder += mount * 0.62
       arm.rotation.set(shoulder, pivotY, side * away, 'YZX')
@@ -805,6 +850,7 @@ export function createMotion(actor) {
       )
     }
     handAction(drink, pet)
+    if (folded > 0.001) foldHands(folded)
     if (posting > 0.001 && boardTarget) {
       trunk.worldToLocal(grip.copy(boardTarget))
       guideHand(grip, windowed(0.58, 0.993, 1.435, 1.786, actionTime), 0)
@@ -814,7 +860,7 @@ export function createMotion(actor) {
       guideHand(trunk.worldToLocal(grip), sweep)
     }
     cloth(dt)
-    events.step = stepSound && !air && jump > jumpEnd + 0.1
+    events.step = !air && jump > jumpEnd + 0.1 && stepSound
     return events
   }
   return {
@@ -840,6 +886,9 @@ export function createMotion(actor) {
     },
     get lift() {
       return lifting
+    },
+    get praying() {
+      return (gesture === 'bow' || gesture === 'pray') && actionTime < 2.59
     },
     get busy() {
       return cast < 0.78 || jump < 0.87 || mount > 0

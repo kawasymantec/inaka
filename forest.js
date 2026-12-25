@@ -5,7 +5,8 @@ import { T, ground, photo, scene, rand, pi, camera } from './engine.js'
 import { solar } from './vista.js'
 import { blendHorizon } from './reflections.js'
 import { terrainExtent } from './landscape.js'
-import { leafGaps, underTree } from './nearTrees.js'
+import { leafGaps, underTree, prune } from './nearTrees.js'
+import { branchLimits } from './planting.js'
 import layout from './data/layout.json'
 const gaps = leafGaps()
 const map = photo('canopy').map
@@ -29,7 +30,7 @@ function branch(shader) {
   shader.uniforms.observer = { value: camera.position }
   shader.uniforms.laceMap = { value: gaps }
   shader.vertexShader =
-    'attribute vec4 crown; uniform float drift,showers; uniform vec3 observer; varying vec3 leafTint; varying vec2 silhouette; varying vec3 stem; varying vec4 lace;\n' +
+    'attribute vec4 crown,wallGap; attribute float above; uniform float drift,showers; uniform vec3 observer; varying vec3 leafTint; varying vec2 silhouette; varying vec3 stem; varying vec4 lace;\n' +
     shader.vertexShader
   shader.fragmentShader =
     'uniform sampler2D laceMap; varying vec4 lace; varying vec2 silhouette; varying vec3 stem;\n' +
@@ -64,6 +65,9 @@ function branch(shader) {
     transformed.x*=1.-.092*closeTree;
     transformed.x+=sway*uv.y*uv.y;
     transformed.z+=.38*abs(position.x)*smoothstep(.18,.75,uv.y)+.36*sway*uv.y;
+    vec2 freeTip=transformed.xz;
+    ${prune}
+    transformed.xz=mix(transformed.xz,freeTip,smoothstep(4.85,4.85+.57*metres.y,above*metres.y));
   `,
   )
 }
@@ -166,8 +170,21 @@ const species = [
 ]
 // Match the exact terrain tiles and their visibility radius. A grove
 // grouped on a different grid can survive the hill it is meant to grow on.
-const sections = new T.PlaneGeometry(1, 1, 2, 3)
-const distantSections = new T.PlaneGeometry(1, 1, 2, 1)
+function panel(rows) {
+  const g = new T.PlaneGeometry(1, 1, 2, rows)
+  const uv = g.attributes.uv
+  const rise = new T.BufferAttribute(new Float32Array(uv.count), 1)
+  // Only a few groves stand against the eaves. On their taller trees
+  // allow the crown to spread again once the whole strip clears a roof.
+  if (rows === 6)
+    for (let i = 0; i < uv.count; i++)
+      rise.setX(i, Math.max(0, uv.getY(i) - 1 / rows - 0.047))
+  g.setAttribute('above', rise)
+  return g
+}
+const sections = panel(3)
+const distantSections = panel(1)
+const byRoof = panel(6)
 const capacity = new Map(),
   groves = new Map()
 const tile = (x, z) => Math.floor(x / 100) * 1000 + Math.floor(z / 100)
@@ -180,6 +197,7 @@ function groveAt(x, z) {
   if (groves.has(key)) return groves.get(key)
   const count = capacity.get(key)
   const crown = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
+  const wallGap = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
   const near = new T.InstancedMesh(sections.clone(), leaves, count)
   const far = new T.InstancedMesh(distantSections.clone(), leaves, 0)
   const grove = new T.LOD()
@@ -192,6 +210,7 @@ function groveAt(x, z) {
   far.instanceMatrix = near.instanceMatrix
   for (const part of [near, far]) {
     part.geometry.setAttribute('crown', crown)
+    part.geometry.setAttribute('wallGap', wallGap)
     part.count = 0
     part.position.copy(grove.position).negate()
     part.updateMatrix()
@@ -201,14 +220,14 @@ function groveAt(x, z) {
   near.castShadow = near.receiveShadow = true
   near.customDepthMaterial = depth
   scene.add(grove)
-  const group = { near, far, crown }
+  const group = { near, far, crown, wallGap }
   groves.set(key, group)
   return group
 }
 export function woodland(trees) {
   const o = new T.Object3D()
   for (const [x, z, h] of trees) {
-    const { near, far, crown } = groveAt(x, z)
+    const { near, far, crown, wallGap } = groveAt(x, z)
     const a = rand(),
       b = rand()
     const mix =
@@ -232,14 +251,27 @@ export function woodland(trees) {
     const height = h * (0.884 + 0.137 * a) * (1 - 0.424 * crest)
     o.position.set(x, ground(x, z) + height * 0.453, z)
     underTree(x, o.position.y - height * 0.453, z, height, a * pi, k)
+    const room = branchLimits(wallGap, near.count, x, z, height)
+    wallGap.copyAt(near.count + 1, wallGap, near.count)
+    if (
+      near.geometry !== far.geometry &&
+      height > 12 &&
+      Math.hypot(wallGap.getX(near.count), wallGap.getY(near.count)) * height >
+        4
+    ) {
+      const g = byRoof.clone()
+      g.setAttribute('crown', crown)
+      g.setAttribute('wallGap', wallGap)
+      near.geometry = far.geometry = g
+    }
     const lum = light * (0.826 + 0.322 * (0.5 + 0.5 * Math.cos(17 * b + 6 * a)))
     for (let j = 0; j < 2; j++) {
       const n = near.count++
       o.rotation.y = a * pi + j * (1.39 + 0.38 * b)
       o.scale.set(
-        height * aspect * (0.858 + 0.19 * b + j * 0.074),
+        Math.min(height * aspect * (0.858 + 0.19 * b + j * 0.074), room * 1.84),
         height,
-        height * 0.438,
+        Math.min(height * 0.438, room * 0.82),
       )
       o.updateMatrix()
       near.setMatrixAt(n, o.matrix)
