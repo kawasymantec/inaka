@@ -22,6 +22,7 @@
     "test:render": "node walk.mjs probes",
     "test:bridges": "node tools/test-bridges.mjs",
     "test:river": "node tools/test-river.mjs",
+    "test:reflections": "node tools/test-reflections.mjs",
     "test:bike": "node tools/test-bike.mjs",
     "test:turf": "node tools/test-turf.mjs",
     "test:garden": "node tools/test-garden.mjs",

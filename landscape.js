@@ -39,7 +39,7 @@ import { riverbanks } from './riverbanks.js'
 import { lotAt, treeSite } from './residentialLots.js'
 import { flagstoneMap, flagstoneShader } from './flagstones.js'
 import { loadSurface, surfaceShader } from './surfaceMasks.js'
-import { bindReflection, blendHorizon } from './reflections.js'
+import { blendHorizon } from './reflections.js'
 import { fillPaddies } from './riceWater.js'
 import layout from './data/layout.json'
 
@@ -469,7 +469,7 @@ const water = new T.MeshPhongMaterial({
 })
 water.onBeforeCompile = (shader) => streamProgram(shader, false)
 function streamProgram(shader, wet) {
-  bindReflection(shader)
+  blendHorizon(shader)
   bindWakes(shader)
   if (wet) weatherInputs(shader)
   Object.assign(shader.uniforms, {
@@ -497,8 +497,12 @@ function streamProgram(shader, wet) {
     vec3 eye=normalize(at-cameraPosition);
     vec2 p=at.xz;
     vec2 velocity=river.xy;
+    // At grazing angles a single phone pixel can span many individual
+    // wavelets. Keep the broader current as the finer glints merge.
+    float cell=max(length(dFdx(p)),length(dFdy(p)));
+    float broad=smoothstep(.012,.085,cell);
     vec4 moving=carry(p,velocity,uTime);
-    vec2 waves=moving.xy*(.715+.456*length(velocity));
+    vec2 waves=moving.xy*(.715+.456*length(velocity))*(1.-.38*broad);
     float nearWave=1.-smoothstep(10.,38.,length(vViewPosition));
     ${
       wet
@@ -515,11 +519,11 @@ function streamProgram(shader, wet) {
     waves+=wake.xy*16.;
     vec3 N=normalize(vec3(waves.x*.048*nearWave,1.,waves.y*.051*nearWave));
     vec3 ray=reflect(eye,N);
-    vec3 mirror=reflected(at,ray,2.,waves*vec2(.007,.014)*nearWave);
+    vec3 mirror=reflected(at,ray,STREAM_SURFACE,waves*vec2(.007,.014)*nearWave);
     vec3 bed=texture2D(gravel,p*.42+.051*waves).rgb;
     float edge=1.-smoothstep(.01,1.1,river.z);
     float fresnel=pow(1.-clamp(dot(-eye,N),0.,1.),3.);
-    float caustic=.93+.15*sin(3.7*waves.x+2.2*waves.y);
+    float caustic=.93+.15*(1.-.75*broad)*sin(3.7*waves.x+2.2*waves.y);
     vec3 base=mix(vec3(.029,.098,.089),bed*vec3(.63,.86,.69),.43+.48*edge);
     // The shallow, clear creeks pick up warm gravel below and green
     // banks on either side instead of reflecting a broad blue sky.
@@ -527,7 +531,12 @@ function streamProgram(shader, wet) {
     base=base*caustic*(.39+outgoingLight*2.7);
     vec3 specularTint=mix(vec3(.69,.91,.96),vec3(1.),fresnel);
     float spec=clamp(dot(N,normalize(sunRay-eye)),0.,1.);
-    float glitter=(.26*pow(spec,87.)+.615*pow(spec,521.)+2.73*pow(spec,3710.))
+    // Broaden the sun's glint across the unresolved normals. Reduce
+    // intensity in proportion to the exponent to retain its energy.
+    float variance=.00063*broad;
+    vec2 scale=1./(1.+vec2(521.,3710.)*variance);
+    float glitter=(.26*pow(spec,87.)+.615*scale.x*pow(spec,521.*scale.x)
+      +2.73*scale.y*pow(spec,3710.*scale.y))
       *(1.-twilight)*(1.-showers)*clamp(reflectedLight.directDiffuse.g*3.,0.,1.);
     // Let the stream bed show through the shallows. Flecks of white water
     // stretch along the direction of flow before breaking around the bank.
@@ -717,7 +726,9 @@ function terrainTile(x, z, lots) {
       0,
     )
     patch.castShadow = false
-    patch.userData.tile = [x + 50, z + 50, 189]
+    // The far bank and its water must leave the view together. Otherwise
+    // a 100 m section of stream can vanish while the bed is still visible.
+    patch.userData.tile = tile.userData.tile
   }
 }
 // The ground underneath a mapped bridge stays excavated. Lay a separate deck

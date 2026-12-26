@@ -73,9 +73,11 @@ export function rippleMap() {
 // bends even after a long session. Both phases have downstream velocity.
 export const streamMotion = `
 vec4 waterDetail(vec2 p){
-  vec4 broad=texture2D(ripple,p/4.9);
+  // Normals and flecks drive nonlinear highlights. Filter their smallest
+  // features before shading, even when the source texture just fits a pixel.
+  vec4 broad=texture2D(ripple,p/4.9,.3);
   mat2 rotate=mat2(.8,.6,-.6,.8);
-  vec4 small=texture2D(ripple,rotate*p/2.17);
+  vec4 small=texture2D(ripple,rotate*p/2.17,.55);
   vec2 slope=(broad.xy-.5)*1.69+((small.xy-.5)*rotate)*.87;
   float grains=smoothstep(.58,.84,small.a);
   float foam=smoothstep(.61,.85,broad.z)*(.23+.77*grains)*

@@ -56,6 +56,7 @@ for (const name of [
   'compare/creek-control.jpg',
   'compare/stroll.mp4',
   'compare/streams.mp4',
+  'compare/river-motion.mp4',
 ]) {
   const data = files.get(prefix + name)?.data
   assert.ok(

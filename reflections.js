@@ -14,7 +14,12 @@ export function glassFront(x, y, z, r, width) {
     width,
   })
 }
-const colorTarget = new T.WebGLRenderTarget(512, 288)
+// A single water pixel can cover several reflected texels, especially
+// after the ripple offsets bend a thin railing or a bright strip of sky.
+const colorTarget = new T.WebGLRenderTarget(512, 288, {
+  generateMipmaps: true,
+  minFilter: T.LinearMipmapLinearFilter,
+})
 const mirror = new T.PerspectiveCamera()
 let probeTarget = new T.WebGLCubeRenderTarget(128, {
   generateMipmaps: true,
@@ -34,6 +39,7 @@ const uniforms = {
   uPlane: { value: new T.Vector4() },
   uMirrorMatrix: { value: new T.Matrix4() },
   uKind: { value: 0 },
+  uStreamWeight: { value: 0 },
   peakMap: { value: peak },
   uValley: { value: panorama.material.map },
   uSkyTint: { value: panorama.material.color },
@@ -66,7 +72,7 @@ const from = new T.Vector3(1e4, 1e4, 1e4),
 const clip = new T.Plane(),
   clipV = new T.Vector4(),
   opposite = new T.Vector4()
-const river = { p: new T.Vector3(), n: new T.Vector3(0, 1, 0) }
+const river = { p: new T.Vector3(), n: new T.Vector3(0, 1, 0), weight: 0 }
 const field = { p: new T.Vector3(), n: river.n }
 const reach = {}
 let previousPlane,
@@ -79,29 +85,42 @@ const lastSun = new T.Vector3()
 const glassEnv = `
 uniform samplerCube uLocal;
 uniform sampler2D uMirror,uValley;
-uniform float uReady,uKind;
+uniform float uReady,uKind,uStreamWeight;
 uniform vec3 uSkyTint;
 uniform mat4 uMirrorMatrix;
 uniform vec4 uPlane;
 ${reflectedValley}
 ${reflectCrest}
-vec3 landscape(vec3 ray,float distanceFromProbe){
+vec3 skyReflection(vec3 ray){
   vec3 bg=sunlight(valleySky(uValley,uSkyTint,ray),ray);
   bg=crest(bg,cameraPosition,ray);
-  bg=mix(bg,vec3(.105,.115,.091)*uSkyTint,1.-smoothstep(-.19,-.02,ray.y));
+  return mix(bg,vec3(.105,.115,.091)*uSkyTint,1.-smoothstep(-.19,-.02,ray.y));
+}
+vec3 landscape(vec3 ray,float distanceFromProbe){
+  vec3 bg=skyReflection(ray);
   float proximity=uReady*(1.-smoothstep(12.,35.,distanceFromProbe));
   if (proximity<.01) return bg;
   return mix(bg,textureCube(uLocal,ray,.65).rgb,proximity);
 }
+const float STREAM_SURFACE=3.;
 vec3 reflected(vec3 at, vec3 ray, float kind, vec2 offset){
-  vec3 c=landscape(ray,distance(at,cameraPosition));
-  if(abs(uKind-kind)<.01){
-    vec4 tc=uMirrorMatrix*vec4(at,1.);
+  // The truck's cubemap is replaced in a single frame every 12 metres.
+  // Use the continuous sky behind the moving stream mirror instead.
+  bool stream=kind==STREAM_SURFACE;
+  vec3 c=stream ? skyReflection(ray) : landscape(ray,distance(at,cameraPosition));
+  if(uKind==(stream ? 2. : kind)){
+    // On a sloping reach the mesh is rarely exactly at the mirror height.
+    // Project its virtual image so that raising the capture plane moves
+    // both ends of the reflected ray together, keeping the sky steady.
+    float height=dot(uPlane,vec4(at,1.));
+    vec3 sampleAt=stream ? at-2.*height*uPlane.xyz : at;
+    vec4 tc=uMirrorMatrix*vec4(sampleAt,1.);
     vec2 uv=tc.xy/max(.00001,tc.w)+offset;
-    float d=abs(dot(uPlane,vec4(at,1.)));
+    float d=abs(height);
     float m=kind>1.5 ? 1.-smoothstep(.45,2.75,d) : 1.-smoothstep(.05,.19,d);
+    if(stream)m*=uStreamWeight;
     vec2 edge=min(uv,1.-uv);
-    m*=smoothstep(0.,.025,min(edge.x,edge.y));
+    m*=smoothstep(0.,stream ? .068 : .025,min(edge.x,edge.y));
     c=mix(c,texture2D(uMirror,clamp(uv,0.,1.)).rgb,m);
   }
   return c;
@@ -281,29 +300,47 @@ function distantPlot(xAxis, zAxis) {
     }
   return null
 }
-function choose(p) {
-  let best = null,
-    score = 0
-  // Projects a few points along the view, avoiding a render on dry streets.
-  camera.getWorldDirection(facing)
-  const h = Math.hypot(facing.x, facing.z) || 1
-  for (const s of [0, 3, 6, 10, 15, 21, 28]) {
-    const x = camera.position.x + (s * facing.x) / h,
-      z = camera.position.z + (s * facing.z) / h
+// The nearest part of the channel can change by over a metre at a
+// bend. Average nearby levels, with a soft boundary for samples entering
+// or leaving the search. The strongest one only sets mirror priority.
+const riverDistances = [0, 3, 6, 10, 15, 21, 28]
+function riverPlane(alongX, alongZ) {
+  let height = 0,
+    total = 0,
+    priority = 0
+  river.weight = 0
+  for (const s of riverDistances) {
+    const x = camera.position.x + s * alongX,
+      z = camera.position.z + s * alongZ
     const edge = riverMargin(x, z, reach)
-    if (edge < -4.7 || camera.position.y < reach.level + 0.15) continue
-    const v = 1 / (2 + s + Math.max(0, -edge) * 3)
-    if (v > score) {
-      score = v
-      river.p.set(reach.x, reach.level, reach.z)
-      best = river
+    if (edge <= -4.7 || camera.position.y <= reach.level + 0.15) continue
+    const fade =
+      T.MathUtils.smoothstep(edge, -4.7, -2.45) *
+      T.MathUtils.smoothstep(camera.position.y - reach.level, 0.15, 0.95)
+    const v = fade / (2 + s + Math.max(0, -edge) * 3)
+    river.weight = Math.max(river.weight, fade)
+    height += reach.level * v * v
+    total += v * v
+    if (v > priority) {
+      priority = v
+      river.p.x = reach.x
+      river.p.z = reach.z
     }
   }
+  if (river.weight < 0.01) return 0
+  river.p.y = height / total
+  return priority
+}
+function choose() {
+  camera.getWorldDirection(facing)
+  const h = Math.hypot(facing.x, facing.z) || 1
+  const alongX = facing.x / h,
+    alongZ = facing.z / h
+  let score = riverPlane(alongX, alongZ),
+    best = score ? river : null
   // Reuse the river's planar capture for the nearest visible rice plot.
   // Search along the gaze first, falling back to the other eye direction
   // when a corner of the water enters the bottom of the frame.
-  const alongX = facing.x / h,
-    alongZ = facing.z / h
   for (const s of [1.1, 2.3, 3.7, 5.1, 6.75, 9.4, 12.8]) {
     if (facing.y > 0.42) break
     const side = s * 0.376
@@ -363,7 +400,15 @@ function capturePlane(a) {
   mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(n)
   mirror.lookAt(look.copy(facing).reflect(n).add(mirror.position))
   mirror.updateMatrixWorld()
+  mirror.aspect = camera.aspect
+  mirror.fov = camera.fov
   mirror.projectionMatrix.copy(camera.projectionMatrix)
+  const m = mirror.projectionMatrix.elements
+  if (a === river) {
+    // Leave a border for waves and camera motion between mirror captures.
+    m[0] *= 0.86
+    m[5] *= 0.86
+  }
   uniforms.uMirrorMatrix.value
     .copy(bias)
     .multiply(mirror.projectionMatrix)
@@ -375,7 +420,6 @@ function capturePlane(a) {
   clip.constant -= 0.025
   clip.applyMatrix4(mirror.matrixWorldInverse)
   clipV.set(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant)
-  const m = mirror.projectionMatrix.elements
   opposite.set(
     (Math.sign(clipV.x) + m[8]) / m[0],
     (Math.sign(clipV.y) + m[9]) / m[5],
@@ -392,11 +436,54 @@ function capturePlane(a) {
   renderer.setRenderTarget(colorTarget)
   renderer.render(scene, mirror)
 }
+// The same render target serves shop windows and rice fields. Fade the
+// river to its sky reflection before lending the mirror to another surface.
+// A camera cut or teleport starts with the new scene immediately.
+const lastEye = new T.Vector3(),
+  lastFacing = new T.Vector3()
+let lastView = -100,
+  lastScenic,
+  level = 0
+function selectPlane(chosen, dt, travel, cut) {
+  const fade = uniforms.uStreamWeight
+  const active = fade.value > 0
+  const target = chosen === river ? river.weight : 0
+  fade.value = cut
+    ? target
+    : fade.value + T.MathUtils.clamp(target - fade.value, -dt * 5, dt * 5)
+  if (!fade.value) return chosen
+  if (cut || !active) level = river.p.y
+  else if (chosen === river) {
+    // Bound steps at a confluence even when the nearest channel changes.
+    const limit = 0.52 * dt + 0.28 * travel
+    level += T.MathUtils.clamp(river.p.y - level, -limit, limit)
+  }
+  level = Math.min(camera.position.y - 0.15, level)
+  river.p.y = level
+  return river
+}
 export function reflections(p, t, night, hero, car, water, scenic = false) {
-  const a = choose(p)
+  const chosen = choose()
+  // The mirror may have been idle for many frames on a dry street. Track
+  // the actual view every frame, independently of the capture cadence.
+  const dt = t - lastView
+  const travel = lastEye.distanceTo(camera.position)
+  const cut =
+    dt > 0.32 ||
+    dt < 0 ||
+    travel > 4 ||
+    lastFacing.dot(facing) < 0.7 ||
+    lastScenic !== scenic
+  const a = selectPlane(chosen, dt, travel, cut)
+  lastView = t
+  lastScenic = scenic
+  lastEye.copy(camera.position)
+  lastFacing.copy(facing)
+  if (!a) previousPlane = null
   const still =
     prev.distanceToSquared(camera.position) < 0.00001 &&
-    prevDir.dot(facing) > 0.999999
+    prevDir.dot(facing) > 0.999999 &&
+    (a !== river || Math.abs(level + uniforms.uPlane.value.w) < 0.012)
   // The distant skyline has little parallax. A slower refresh there
   // keeps the village frame budget independent of the number of plots.
   const far =
@@ -404,7 +491,10 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
   const recapture = still ? 0.225 : far ? 0.114 : 0.038
   const capture =
     a &&
-    (a !== previousPlane ||
+    (cut ||
+      a !== previousPlane ||
+      camera.aspect !== mirror.aspect ||
+      camera.fov !== mirror.fov ||
       t - lastCapture > recapture ||
       (a === field && Math.abs(field.p.y + uniforms.uPlane.value.w) > 0.28) ||
       prevDir.dot(facing) < 0.993)

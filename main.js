@@ -2402,6 +2402,7 @@ function render() {
 const landing = {
   '#falls': cascades,
   '#creek': creek,
+  '#river': { x: 39.01, z: 261.23, yaw: 3.05, pitch: 0.347 },
   '#garden': { x: 83.3657, z: 65.9796, yaw: 1.82527, pitch: 0.609825 },
   '#bloom':
     innerWidth < innerHeight
