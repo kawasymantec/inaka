@@ -11,6 +11,7 @@
     "test:roads": "python3 -B tools/test_roads.py",
     "test:routes": "node routing.test.mjs",
     "test:waypoint": "node tools/test-waypoint.mjs",
+    "test:touch": "node tools/test-touch.mjs",
     "test:water": "node channel.test.mjs",
     "test:properties": "node propertyEdges.test.mjs",
     "test:planting": "node --test planting.test.mjs",

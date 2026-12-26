@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  overscroll-behavior: none;
   --gold: #ffd165;
   --glass: rgba(13, 22, 27, 0.79);
   --pad: clamp(20px, 2.8vw, 54px);
@@ -19,9 +20,20 @@ body {
     'Noto Sans CJK JP',
     'Yu Gothic',
     sans-serif;
-  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+/* Keep double-taps and two-thumb play on the game surface. Scrollable
+   panels use pan-y and keep native clicks on their buttons. */
+html,
+body,
+body > canvas,
+#hud,
+#hud button,
+#stick,
+#finder,
+#finder button {
+  touch-action: none;
 }
 body > canvas {
   display: block;
@@ -426,6 +438,7 @@ kbd {
   max-height: 91dvh;
   overflow: auto;
   touch-action: pan-y;
+  overscroll-behavior: contain;
   border: 1px solid #ffffff28;
 }
 h2 {
@@ -500,7 +513,7 @@ p {
 }
 #atlas.selectable {
   cursor: crosshair;
-  touch-action: manipulation;
+  touch-action: pan-y;
 }
 .map-key {
   font-size: 13px;

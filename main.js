@@ -301,10 +301,10 @@ let driving = false,
   mode = '',
   toastTimer,
   joystick = [0, 0],
-  stickId = null,
   drag = null,
   lookTime = 0
 const keys = new Set(),
+  fingers = new Map(),
   particles = [],
   goal = () => (job >= 0 ? delivery[job] : steps[save.step]?.[0].position),
   extras = () =>
@@ -546,10 +546,9 @@ function hud() {
 function release() {
   audio.bicycleDrive(0)
   keys.clear()
+  fingers.clear()
   drag = null
-  stickId = null
-  joystick = [0, 0]
-  $('stick').firstElementChild.style.transform = ''
+  centerStick()
 }
 let speaking = null,
   talkShot = null,
@@ -1710,13 +1709,42 @@ addEventListener('blur', () => {
   audio.rev(-1)
 })
 addEventListener('pointerdown', audio.unlock, { capture: true })
-canvas.onpointerdown = (e) => {
-  if (mode || stopScene) return
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
-  canvas.setPointerCapture(e.pointerId)
+// Each control keeps its first pointer. A second thumb can operate a
+// different control without taking over a drag or releasing the first one.
+function holdControl(element, down, up, move) {
+  // Safari can act on the second touchend before sending a dblclick.
+  // Only these pointer-driven controls have no native click to preserve.
+  element.addEventListener(
+    'touchend',
+    (e) => {
+      if (e.cancelable) e.preventDefault()
+    },
+    { passive: false },
+  )
+  element.onpointerdown = (e) => {
+    if (mode || stopScene || fingers.has(element)) return
+    element.setPointerCapture(e.pointerId)
+    fingers.set(element, e.pointerId)
+    down(e)
+  }
+  if (move)
+    element.onpointermove = (e) => {
+      if (fingers.get(element) === e.pointerId) move(e)
+    }
+  function end(e) {
+    if (fingers.get(element) !== e.pointerId) return
+    fingers.delete(element)
+    up()
+  }
+  element.onpointerup = end
+  element.onpointercancel = end
+  element.onlostpointercapture = end
 }
-canvas.onpointermove = (e) => {
-  if (e.pointerId === drag?.id && !mode) {
+holdControl(
+  canvas,
+  (e) => (drag = { x: e.clientX, y: e.clientY }),
+  () => (drag = null),
+  (e) => {
     yaw -= (e.clientX - drag.x) * 0.005 * zoom()
     pitch = clamp(
       pitch + (e.clientY - drag.y) * 0.004 * zoom(),
@@ -1726,17 +1754,10 @@ canvas.onpointermove = (e) => {
     drag.x = e.clientX
     drag.y = e.clientY
     lookTime = 1.2
-  }
-}
-canvas.onlostpointercapture = () => (drag = null)
+  },
+)
 const stick = $('stick')
-stick.onpointerdown = (e) => {
-  stickId = e.pointerId
-  stick.setPointerCapture(stickId)
-  stick.onpointermove(e)
-}
-stick.onpointermove = (e) => {
-  if (stickId !== e.pointerId) return
+function steer(e) {
   let b = stick.getBoundingClientRect(),
     x = e.clientX - b.left - b.width / 2,
     y = e.clientY - b.top - b.height / 2,
@@ -1745,23 +1766,24 @@ stick.onpointermove = (e) => {
   stick.firstElementChild.style.transform =
     'translate(' + (x / s) * 39 + 'px,' + (y / s) * 39 + 'px)'
 }
-stick.onlostpointercapture = () => {
-  stickId = null
+function centerStick() {
   joystick = [0, 0]
-  stick.firstElementChild.style.transform = ''
+  $('stick').firstElementChild.style.transform = ''
 }
+holdControl(stick, steer, centerStick, steer)
 for (let [id, k] of [
   ['jump', 'Space'],
   ['run', 'ShiftLeft'],
   ['attack', 'KeyQ'],
 ]) {
-  let b = $(id)
-  b.onpointerdown = (e) => {
-    b.setPointerCapture(e.pointerId)
-    keys.add(k)
-    input(k)
-  }
-  b.onlostpointercapture = () => keys.delete(k)
+  holdControl(
+    $(id),
+    () => {
+      keys.add(k)
+      input(k)
+    },
+    () => keys.delete(k),
+  )
 }
 const key = (k) => (keys.has(k) ? 1 : 0)
 // Leave two short wakes behind the trailing axle. Reuse the same water
