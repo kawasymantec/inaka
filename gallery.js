@@ -15,6 +15,7 @@ import {
 import { registerFloor, footing } from './terrain.js'
 import { reserveGround } from './planting.js'
 import { block } from './collision.js'
+import { windowFrame } from './windowFrame.js'
 import { glass, glassFront, darkGlass } from './reflections.js'
 import { plaster, clusterSurface, woodwork } from './architecture.js'
 import { pottery } from './ceramics.js'
@@ -551,7 +552,7 @@ export function gallery(
       const xx = w * ((j + 0.5) / n - 0.5),
         ww = Math.min(2.62, (w / n) * 0.83)
       if (white) {
-        box(g, plaster, xx, y, 0.108, 1.214, 1.424, 0.25)
+        windowFrame(g, plaster, xx, y, 0.108, 0.986, 1.159, 0.114, 0.1325, 0.25)
         surface(g, darkGlass, xx, y, 0.239, 0.986, 1.159)
         for (let k = -2; k <= 2; k++)
           box(g, 0x383831, xx + k * 0.181, y, 0.282, 0.047, 1.21, 0.071)

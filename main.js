@@ -2432,6 +2432,20 @@ if (landing) {
   pitch = landing.pitch
   hero.motion.reset()
 }
+// Start on the same bend as the truck approach used for the glazing check.
+// Honour saved time and errands. Only new visitors start at dusk.
+if (location.hash === '#windows') {
+  driving = true
+  hero.g.visible = false
+  car.position.set(-81.97, ground(-81.97, -244.24), -244.24)
+  car.rotation.y = yaw = -2.485
+  car.rig.ground()
+  pitch = -0.075
+  armLength = 6.42
+  try {
+    if (!localStorage.getItem(saveKey)) save.minute = 1147
+  } catch {}
+}
 if (location.hash === '#bloom') {
   toggleFinder()
   finderInput('KeyC')

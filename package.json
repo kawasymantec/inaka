@@ -23,6 +23,7 @@
     "test:cliffs": "node --test escarpment.test.mjs && node tools/test-cliffs.mjs",
     "test:bridges": "node tools/test-bridges.mjs",
     "test:river": "node tools/test-river.mjs",
+    "test:windows": "node tools/test-windows.mjs",
     "test:reflections": "node tools/test-reflections.mjs",
     "test:bike": "node tools/test-bike.mjs",
     "test:turf": "node tools/test-turf.mjs",

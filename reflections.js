@@ -34,6 +34,9 @@ const capturePoint = new T.Vector3()
 const uniforms = {
   ...solar,
   uLocal: { value: null },
+  uOldLocal: { value: null },
+  uProbeMix: { value: 1 },
+  uWindowWeight: { value: 0 },
   uReady: { value: 0 },
   uMirror: { value: null },
   uPlane: { value: new T.Vector4() },
@@ -83,7 +86,8 @@ let previousPlane,
   cached = false
 const lastSun = new T.Vector3()
 const glassEnv = `
-uniform samplerCube uLocal;
+uniform samplerCube uLocal,uOldLocal;
+uniform float uProbeMix,uWindowWeight;
 uniform sampler2D uMirror,uValley;
 uniform float uReady,uKind,uStreamWeight;
 uniform vec3 uSkyTint;
@@ -100,12 +104,13 @@ vec3 landscape(vec3 ray,float distanceFromProbe){
   vec3 bg=skyReflection(ray);
   float proximity=uReady*(1.-smoothstep(12.,35.,distanceFromProbe));
   if (proximity<.01) return bg;
-  return mix(bg,textureCube(uLocal,ray,.65).rgb,proximity);
+  vec3 local=textureCube(uLocal,ray,.65).rgb;
+  if(uProbeMix<1.)local=mix(textureCube(uOldLocal,ray,.65).rgb,local,uProbeMix);
+  return mix(bg,local,proximity);
 }
 const float STREAM_SURFACE=3.;
 vec3 reflected(vec3 at, vec3 ray, float kind, vec2 offset){
-  // The truck's cubemap is replaced in a single frame every 12 metres.
-  // Use the continuous sky behind the moving stream mirror instead.
+  // The stream shares a continuous sky across the whole valley.
   bool stream=kind==STREAM_SURFACE;
   vec3 c=stream ? skyReflection(ray) : landscape(ray,distance(at,cameraPosition));
   if(uKind==(stream ? 2. : kind)){
@@ -119,6 +124,7 @@ vec3 reflected(vec3 at, vec3 ray, float kind, vec2 offset){
     float d=abs(height);
     float m=kind>1.5 ? 1.-smoothstep(.45,2.75,d) : 1.-smoothstep(.05,.19,d);
     if(stream)m*=uStreamWeight;
+    if(kind==1.)m*=uWindowWeight;
     vec2 edge=min(uv,1.-uv);
     m*=smoothstep(0.,stream ? .068 : .025,min(edge.x,edge.y));
     c=mix(c,texture2D(uMirror,clamp(uv,0.,1.)).rgb,m);
@@ -444,6 +450,30 @@ const lastEye = new T.Vector3(),
 let lastView = -100,
   lastScenic,
   level = 0
+// Only one planar capture fits in the frame budget. Fade the current
+// storefront down to the probe before giving its target to the next shop.
+// Do not reproject a mirror after the camera crosses behind its glass.
+function fadeWindow(chosen, dt, cut) {
+  const old = previousPlane
+  const weight = uniforms.uWindowWeight
+  const step = Math.max(0, dt) * 6
+  const nextGlass = chosen && chosen !== river && chosen !== field
+  if (
+    !cut &&
+    old &&
+    old !== field &&
+    old !== river &&
+    old !== chosen &&
+    weight.value > 0
+  ) {
+    if (tmp.subVectors(camera.position, old.p).dot(old.n) > 0.16) {
+      weight.value = Math.max(0, weight.value - step)
+      if (weight.value > 0) return old
+    } else weight.value = 0
+  }
+  weight.value = !nextGlass ? 0 : cut ? 1 : Math.min(1, weight.value + step)
+  return chosen
+}
 function selectPlane(chosen, dt, travel, cut) {
   const fade = uniforms.uStreamWeight
   const active = fade.value > 0
@@ -474,7 +504,7 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
     travel > 4 ||
     lastFacing.dot(facing) < 0.7 ||
     lastScenic !== scenic
-  const a = selectPlane(chosen, dt, travel, cut)
+  const a = fadeWindow(selectPlane(chosen, dt, travel, cut), dt, cut)
   lastView = t
   lastScenic = scenic
   lastEye.copy(camera.position)
@@ -511,6 +541,13 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
   uniforms.uReady.value = cached
     ? Math.min(1, Math.max(0, (36 - from.distanceTo(p)) / 15))
     : 0
+  // The previously completed cube is already available as the spare.
+  // The blend finishes well before the next six-face refresh can begin.
+  if (uniforms.uOldLocal.value) {
+    uniforms.uProbeMix.value =
+      cut || refresh ? 1 : T.MathUtils.smoothstep(t - lastProbe, 0, 0.32)
+    if (uniforms.uProbeMix.value === 1) uniforms.uOldLocal.value = null
+  }
   if (!capture && !refresh) return
   const shadows = renderer.shadowMap.autoUpdate,
     old = renderer.getRenderTarget()
@@ -543,6 +580,10 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
         face = 0
         lastSun.copy(solar.sunRay.value)
         from.copy(capturePoint)
+        if (cached && !cut && from.distanceTo(camera.position) < 26) {
+          uniforms.uOldLocal.value = uniforms.uLocal.value
+          uniforms.uProbeMix.value = 0
+        }
         uniforms.uLocal.value = probeTarget.texture
         uniforms.uReady.value = 1
         cached = true

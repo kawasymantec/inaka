@@ -60,6 +60,7 @@ for (const name of [
   'compare/stroll.mp4',
   'compare/streams.mp4',
   'compare/river-motion.mp4',
+  'compare/windows.mp4',
   'compare/summer.jpg',
   'compare/summer-control.jpg',
   'compare/minato.jpg',

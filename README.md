@@ -130,6 +130,10 @@ WebGL 2 とハードウェアアクセラレーションを有効にしたブラ
 
 <img alt="ハルを呼び止める駐在さん" src="screenshots/patrol.jpg" width="49%"> <img alt="軽トラの窓越しに話すハルと駐在さん" src="screenshots/patrol-truck.jpg" width="49%">
 
+[関所跡から軽トラで走る](https://kawasymantec.github.io/inaka/#windows)　／　[走行中の窓を修正前後で見る](https://kawasymantec.github.io/inaka/compare/windows.mp4)
+
+民家の窓や格子戸は、四辺の枠と中央のガラスを別々に組んでいます。窓に近づくと、空や山の反射に向かいの家が映り込みます。関所跡から始めるときも、保存済みの時刻と進行を引き継ぎます。セーブがなければ夕方の19時7分からです。
+
 ![窯元のガラス越しに見える器](screenshots/window.jpg)
 
 ![窯元の店内と陶磁器の展示](screenshots/gallery.jpg)
@@ -195,6 +199,7 @@ npm run dev
 | `npm run test:bridges` | 道路橋18か所の運転と、東の木の歩道橋の往復 |
 | `npm run test:cliffs` | 岩壁の起伏が道や水路に及ばないことを確認し、橋上や山裾など7か所で描画 |
 | `npm run test:river` | 川・沢・滝つぼの8か所で岸から水に入り、水深としぶきを調べて元の岸へ戻る |
+| `npm run test:windows` | 軽トラの昼夕の走行中にカーブと橋の手前で同じ窓を追い、連続フレームの明るさを比較 |
 | `npm run test:reflections` | 川沿いの2地点を7 cmずつ進み、水面の色や反射の高さの急変、遠くの川の表示範囲、画面回転後の映り込みを検査 |
 | `npm run test:bike` | 自転車の案内、乗り降り、ペダル、惰性走行、制動と後退、駐輪後の目印 |
 | `npm run test:garden` | 足元での立体表示、舗装・建物・水田との干渉、花の立体形状、再訪時の草の位置、12 m先の花壇でのズーム切り替え |

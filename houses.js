@@ -11,6 +11,7 @@ import {
   texture,
   ground,
 } from './engine.js'
+import { windowFrame } from './windowFrame.js'
 import { glaze, glassFront, darkGlass } from './reflections.js'
 import {
   plaster,
@@ -173,7 +174,7 @@ function windowBay(
   screen = curtains[seed % 4],
 ) {
   const frame = traditional ? dark : iron
-  box(g, frame, x, y, 0.067, w + 0.118, h + 0.108, 0.128)
+  windowFrame(g, frame, x, y, 0.067, w, h, 0.059, 0.054, 0.128)
   elevation(g, screen, x, y, 0.134, w, h)
   box(g, frame, x, y, 0.159, 0.046, h, 0.051)
   box(
@@ -278,7 +279,12 @@ function shell(g, width, h, id, style) {
 function door(g, x, w, style, id) {
   const traditional = style <= 2
   box(g, traditional ? cedar : iron, x, 1.281, 0.091, w + 0.19, 2.296, 0.145)
-  box(g, traditional ? shutter : blinds, x, 1.157, 0.179, w, 2.004, 0.051)
+  // The tall door light also needs an actual opening through its shutter.
+  const leaf = traditional ? shutter : blinds
+  box(g, leaf, x, 0.452, 0.179, w, 0.594, 0.051)
+  box(g, leaf, x, 2.118, 0.179, w, 0.082, 0.051)
+  for (const s of [-1, 1])
+    box(g, leaf, x + s * (w - 0.045) * 0.5, 1.413, 0.179, 0.045, 1.328, 0.051)
   elevation(g, darkGlass, x, 1.413, 0.212, w - 0.09, 1.328)
   if (traditional) {
     const n = Math.ceil(w / 0.092)

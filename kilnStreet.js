@@ -20,6 +20,7 @@ import {
 } from './engine.js'
 import { block } from './collision.js'
 import { woodwork, plaster, wallBetween, eave } from './architecture.js'
+import { windowFrame } from './windowFrame.js'
 import { glass, darkGlass } from './reflections.js'
 import { pottery } from './ceramics.js'
 
@@ -50,7 +51,7 @@ const slate = 0x292d31
 const blockwork = cladding('land1', 1.58, 1.38, 0x8a8782)
 
 function window(g, u, y, v, w, h, cols = 2) {
-  box(g, frame, u, y, v, w + 0.117, h + 0.13, 0.087)
+  windowFrame(g, frame, u, y, v, w, h, 0.0585, 0.065, 0.087)
   mesh(g, pane, darkGlass, u, y, v + 0.046, w, h).castShadow = false
   for (let j = 0; j < cols; j++) {
     const x = u + ((j + 0.5) / cols - 0.5) * w
@@ -143,7 +144,7 @@ function claddingPanels(g, w, bottom, top, v) {
   box(g, timber, 0, bottom + 0.049, v + 0.087, w, 0.08, 0.052)
 }
 function vent(g, x) {
-  box(g, 0xe9e2d7, x, 2.01, 0.142, 0.754, 0.982, 0.279)
+  windowFrame(g, 0xe9e2d7, x, 2.01, 0.142, 0.636, 0.844, 0.059, 0.069, 0.279)
   mesh(g, pane, darkGlass, x, 2.01, 0.284, 0.636, 0.844)
   for (let j = -1; j < 2; j++)
     box(g, lime, x + 0.158 * j, 2.01, 0.326, 0.068, 0.914, 0.13)
