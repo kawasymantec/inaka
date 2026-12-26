@@ -1,3 +1,4 @@
+import { counters } from './fair/program.js'
 import { T, ground, pi, cyl, box, bake } from './engine.js'
 import { person } from './people.js'
 
@@ -5,32 +6,28 @@ import { person } from './people.js'
 // out front are the same collidable residents encountered during the walk.
 function merchants() {
   const results = []
-  for (const s of [-1, 1])
-    for (let j = 0; j < 3; j++) {
-      const x = 52 + (7 + j * 4.4) * s,
-        heading = -s * 0.18
-      const kind = s === 1 ? j : 2 - j
-      const u = [0.28, -0.24, -0.36][kind],
-        v = 0.035
-      const role = (
-        s === 1 ? ['vendor', 'man', 'potter'] : ['man', 'elder', 'vendor']
-      )[j]
-      const actor = person(
-        x + Math.cos(heading) * u + Math.sin(heading) * v,
-        -14 + Math.cos(heading) * v - Math.sin(heading) * u,
-        [0x546279, 0x476d6b, 0xd8cfbf][j],
-        role,
-      )
-      actor.g.position.y = ground(x, -14) + 0.016
-      actor.g.rotation.y = pi + heading
-      actor.g.visible = false
-      if (kind === 2) {
-        cyl(actor.head, 0xe9e3d6, 0, 39, 0, 21.4, 8, 22, 15).scale.z *= 1.1
-        box(actor.head, 0xe9e3d6, 16, 30, 19, 9, 19, 4).rotation.z = 0.41
-        bake(actor.head, false)
-      }
-      results.push({ actor, kind, heading, phase: results.length * 2.37 })
+  for (const { origin: x, yaw: heading, kind, s, j } of counters) {
+    const u = [0.28, -0.24, -0.36, 0.84, -0.59, -0.27][kind],
+      v = 0.035
+    const role = (
+      s === 1 ? ['vendor', 'man', 'potter'] : ['man', 'elder', 'vendor']
+    )[j]
+    const actor = person(
+      x + Math.cos(heading) * u + Math.sin(heading) * v,
+      -14 + Math.cos(heading) * v - Math.sin(heading) * u,
+      [0x546279, 0x476d6b, 0xd8cfbf][j],
+      role,
+    )
+    actor.g.position.y = ground(x, -14) + 0.016
+    actor.g.rotation.y = pi + heading
+    actor.g.visible = false
+    if (kind === 2) {
+      cyl(actor.head, 0xe9e3d6, 0, 39, 0, 21.4, 8, 22, 15).scale.z *= 1.1
+      box(actor.head, 0xe9e3d6, 16, 30, 19, 9, 19, 4).rotation.z = 0.41
+      bake(actor.head, false)
     }
+    results.push({ actor, kind, heading, phase: results.length * 2.37 })
+  }
   return results
 }
 export function fair(crowd, kid, potter, widow, walkers) {

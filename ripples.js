@@ -6,12 +6,17 @@ import { ground } from './terrain.js'
 import { paddyLevel } from './irrigation.js'
 import { readStream } from './riverSurface.js'
 import { crossing } from './collision.js'
+import { stoneTop } from './bankFooting.js'
 
 const reach = {}
 export function waterAt(x, z) {
   const paddy = paddyLevel(x, z)
   if (paddy !== undefined && paddy > ground(x, z) + 0.003) return paddy
-  if (readStream(x, z, reach) && reach.depth > 0.28 && !crossing(x, z))
+  if (
+    readStream(x, z, reach) &&
+    !crossing(x, z) &&
+    reach.level > Math.max(reach.bed, stoneTop(x, z)) + 0.003
+  )
     return reach.level
 }
 const wakes = Array.from({ length: 6 }, () => new T.Vector4(0, 0, -100, 0))

@@ -179,7 +179,7 @@ function treesheet(a) {
 
 // One reusable mesh per silhouette. Coordinates are fractions of tree height.
 // The two faces of each spray are folded, with their tips below the branch.
-function form(kind) {
+function form(kind, mature = false) {
   const pos = [],
     uv = [],
     color = [],
@@ -226,7 +226,8 @@ function form(kind) {
           bark,
           u,
           v,
-          0.58 + 0.4 * v + 0.085 * sin(3 * a + j * 1.55),
+          (0.58 + 0.4 * v + 0.085 * sin(3 * a + j * 1.55)) *
+            (mature ? 0.65 + 0.36 * y : 1),
         )
         if (i && j)
           index.push(
@@ -277,10 +278,13 @@ function form(kind) {
     for (let j = 0; j < 3; j++)
       spray(0, 0, 0, j * 1.09, 1, 0.39 + 0.11 * rnd(), fern, 0.91 + j * 0.07)
   } else {
-    const oak = kind === 0,
+    const oak = kind === 0 || kind === 5,
       pine = kind === 1,
       fir = kind === 3
-    const r = oak ? 0.021 : pine ? 0.0156 : fir ? 0.015 : 0.0176
+    const oakRadius = mature ? 0.0167 : 0.021
+    const r = oak ? oakRadius : pine ? 0.0156 : fir ? 0.015 : 0.0176
+    const length = oak ? 0.332 : pine ? 0.274 : fir ? 0.263 : 0.343
+    const liftAtTip = oak ? 0.114 : pine ? 0.063 : fir ? 0.005 : 0.113
     const start = oak ? 0.104 : pine ? 0.205 : fir ? 0.116 : 0.168
     const X = oak ? -0.008 : pine ? -0.024 : 0.003
     const trunk = [
@@ -306,17 +310,15 @@ function form(kind) {
     }
     const count = fir ? 12 : 10
     for (let i = 0; i < count; i++) {
-      const t = (i + 0.21) / count,
-        a = 2.39996 * i + 0.59 * rnd()
+      const t = (i + (mature ? 0.78 * rnd() : 0.21)) / count,
+        a = 2.39996 * i + (mature ? 1.2 : 0.59) * rnd()
       const reach =
-        (oak ? 0.332 : pine ? 0.274 : fir ? 0.263 : 0.343) *
+        (mature ? 0.236 + 0.097 * rnd() : length) *
         (0.81 + 0.27 * rnd()) *
         (fir ? 1 - 0.39 * t : 1)
       const rise = start + 0.032 + t * 0.241
       const tip =
-        rise +
-        (oak ? 0.114 : pine ? 0.063 : fir ? 0.005 : 0.113) +
-        0.048 * rnd()
+        rise + (mature ? 0.049 + 0.108 * rnd() : liftAtTip) + 0.048 * rnd()
       const x = sin(a) * reach,
         z = cos(a) * reach
       const fork = rise - 0.029
@@ -328,21 +330,63 @@ function form(kind) {
         forkZ = from[2] + p * (to[2] - from[2])
       const elbow = 0.025 * sin(6.2 * a),
         lift = 0.017 * cos(4.1 * a)
+      const joint = [
+        x * 0.47 + cos(a) * elbow,
+        tip - 0.039 + lift,
+        z * 0.47 - sin(a) * elbow,
+        r * 0.34,
+        0.7,
+      ]
       taper(
         [
-          [forkX, fork, forkZ, r * 0.58, 0.42],
-          [
-            x * 0.47 + cos(a) * elbow,
-            tip - 0.039 + lift,
-            z * 0.47 - sin(a) * elbow,
-            r * 0.34,
-            0.7,
-          ],
+          [forkX, fork, forkZ, r * (mature ? 0.39 + 0.23 * rnd() : 0.58), 0.42],
+          joint,
           [x, tip, z, r * 0.125, 1],
         ],
         4,
         true,
       )
+      // The largest limbs reach eight metres on the steep lower bank.
+      // Fork them in both directions so the underside carries leaves too.
+      if (mature)
+        for (let side = -1; side <= 1; side += 2) {
+          const b = a + side * (0.78 + 0.94 * rnd())
+          const span = 0.081 + 0.089 * rnd()
+          const u = joint[0] + span * sin(b),
+            v = joint[1] + 0.108 * rnd() - 0.032,
+            w = joint[2] + span * cos(b)
+          const mid = [
+            joint[0] + 0.57 * span * sin(b - 0.24 * side),
+            (joint[1] + v) * 0.5 + 0.019 * (rnd() - 0.5),
+            joint[2] + 0.57 * span * cos(b - 0.24 * side),
+            0.0021,
+            0.65,
+          ]
+          taper(
+            [
+              [joint[0], joint[1], joint[2], 0.0034, 0.27],
+              mid,
+              [u, v, w, 0.0007, 0.92],
+            ],
+            3,
+            true,
+          )
+          for (let l = 0; l < 5; l++) {
+            const turn = b + 2.39996 * l
+            const f = l < 2 ? 0.12 : 0.88
+            const size = 0.176 + 0.134 * rnd()
+            spray(
+              mid[0] + (u - mid[0]) * f + 0.025 * sin(turn),
+              mid[1] + (v - mid[1]) * f + 0.037 * rnd() - 0.016,
+              mid[2] + (w - mid[2]) * f + 0.025 * cos(turn),
+              turn + 1.09,
+              size,
+              size * 0.78,
+              bough,
+              (0.49 + 0.35 * rnd()) * (0.76 + 0.35 * t),
+            )
+          }
+        }
       const width = (fir ? 0.162 : 0.198) + rnd() * 0.081
       for (let j = 0; j < 2; j++)
         spray(
@@ -355,6 +399,60 @@ function form(kind) {
           bough,
           (0.93 + 0.21 * rnd()) * (oak ? 0.74 : 1),
         )
+    }
+    if (kind === 5) {
+      // The shrine trail climbs through these low crowns. Continue the
+      // bole from the last fork to the leader and grow staggered sprays
+      // around the whole tree, including the underside seen from the steps.
+      const top = [
+        trunk.at(-1),
+        [-0.009, 0.617, 0.017, 0.007, 0.79],
+        [0.026, 0.811, -0.008, 0.004, 0.65],
+        [0.045, 0.876, 0.013, 0.001, 0.53],
+      ]
+      taper(top, 6)
+      for (let j = 0; j < 24; j++) {
+        const a = j * 2.39996 + rnd() * 0.36
+        const t = (j + 0.41) / 24
+        const y = 0.431 + 0.378 * t
+        const f = y > top[1][1] ? 1 : 0
+        const from = top[f],
+          to = top[f + 1]
+        const l = (y - from[1]) / (to[1] - from[1])
+        const x = from[0] + l * (to[0] - from[0])
+        const z = from[2] + l * (to[2] - from[2])
+        const span = (0.249 + 0.083 * rnd()) * (1 - 0.78 * t * t)
+        const tip = y + 0.048 + 0.046 * rnd() - 0.022 * t
+        const elbowX = x + span * 0.45 * sin(a + 0.156)
+        const elbowZ = z + span * 0.45 * cos(a + 0.156)
+        const X = x + span * sin(a),
+          Z = z + span * cos(a)
+        taper(
+          [
+            [x, y, z, 0.006 - 0.003 * t, 0.53],
+            [elbowX, tip - 0.029, elbowZ, 0.003, 0.68],
+            [X, tip, Z, 0.0011, 1],
+          ],
+          3,
+          true,
+        )
+        for (let k = mature ? -2 : 0; k < 6; k++) {
+          const b = a + 2.41 * k
+          const r =
+            k < 0 ? 0.022 : k === 0 ? -0.177 * span : 0.043 + 0.063 * rnd()
+          const w = (0.197 + 0.093 * rnd()) * (1 - 0.35 * t * t)
+          spray(
+            (k < 0 ? elbowX : X) + r * sin(b),
+            tip + 0.081 * rnd() - (k < 0 ? 0.069 : 0.034),
+            (k < 0 ? elbowZ : Z) + r * cos(b),
+            b + 0.73,
+            w,
+            w * (0.74 + 0.25 * rnd()),
+            bough,
+            (0.706 + 0.295 * rnd()) * (0.72 + 0.37 * t),
+          )
+        }
+      }
     }
   }
   const geo = new T.BufferGeometry()
@@ -436,7 +534,7 @@ depth.onBeforeCompile = wind
 // visits LOD.update before uploading the buffers, including on the first
 // frame after a teleport. Reflections do not repopulate them for each face.
 const patch = new T.LOD()
-const parts = [0, 1, 2, 3, 4].map((kind) => {
+const parts = [0, 1, 2, 3, 4, 5].map((kind) => {
   const o = new T.InstancedMesh(form(kind), brush, kind === 4 ? 288 : 76)
   o.geometry.setAttribute(
     'wallGap',
@@ -453,6 +551,20 @@ const parts = [0, 1, 2, 3, 4].map((kind) => {
   patch.add(o)
   return o
 })
+// On the steep bank we look *down* through the crowns from the bridge.
+// Keep this stand in one fixed LOD with its own low, spreading branches.
+export function bankOaks(count) {
+  const geometry = form(5, true)
+  geometry.setAttribute(
+    'wallGap',
+    new T.InstancedBufferAttribute(new Float32Array(count * 4), 4),
+  )
+  const o = new T.InstancedMesh(geometry, brush, count)
+  o.castShadow = o.receiveShadow = true
+  o.customDepthMaterial = depth
+  o.count = 0
+  return o
+}
 const model = new T.Object3D(),
   cells = new Map()
 const key = (x, z) => floor(x / 32) * 1000 + floor(z / 32)
@@ -537,9 +649,17 @@ patch.update = (view) => {
         const h = group[i + 3],
           angle = group[i + 4],
           d = Math.sqrt(dist)
-        const width = h * (1 - T.MathUtils.smoothstep(d, 17, 31))
-        grow(group[i + 5], X, group[i + 1], Z, angle, width, h)
-        if (d < 23) grasses(X, Z, angle, 1 - T.MathUtils.smoothstep(d, 14, 23))
+        const kind = group[i + 5]
+        // The short trail trees have their own understory and their whole
+        // crown switches back to the grove mesh by 23 metres.
+        if (kind === 5 && d >= 25) continue
+        const width =
+          h * (1 - T.MathUtils.smoothstep(d, 17, kind === 5 ? 25 : 31))
+        // A fixed, fully modelled bank tree already has a trunk. Keep its
+        // ground cover at the same distance as the rest of the forest.
+        if (kind >= 0) grow(kind, X, group[i + 1], Z, angle, width, h)
+        if (d < 23 && kind !== 5)
+          grasses(X, Z, angle, 1 - T.MathUtils.smoothstep(d, 14, 23))
       }
     }
   for (const part of parts) {

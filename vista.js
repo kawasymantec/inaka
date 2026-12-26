@@ -89,7 +89,11 @@ vec3 crest(vec3 base,vec3 cam,vec3 ray){
  if(ray.z<.011)return base;
  vec3 hit=cam+ray*((${cz}.-cam.z)/ray.z);
  vec2 uv=vec2(.5)+vec2(${cx}.-hit.x,hit.y-${cy}.)/vec2(${width}.,${height}.);
- vec3 c=texture2D(peakMap,clamp(uv,0.,1.)).rgb*uSkyTint;
+ // Outside the feathered crest the valley is already the final colour.
+ // Avoid sampling a constant, clamped UV there. Some WebKit GPU paths
+ // return invalid mip values which survive even a zero-weight mix.
+ if(abs(uv.x-.5)>=.4165||uv.y<=0.||uv.y>=.944)return base;
+ vec3 c=texture2D(peakMap,uv).rgb*uSkyTint;
  return mix(base,ridgeLight(c,uSkyTint,cam.z,uv.y,showers,dawn),crestEdge(uv,c/max(uSkyTint,vec3(.04))));
 }`
 

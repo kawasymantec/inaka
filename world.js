@@ -1,3 +1,4 @@
+import { counters } from './fair/program.js'
 import { cargoProp } from './streetCargo.js'
 import { gradeMemorial, buildMemorial, isMemorialTree } from './memorial.js'
 import { gradeKiyomasa, buildKiyomasa, isKiyomasaTree } from './kiyomasa.js'
@@ -49,6 +50,7 @@ export const roads = osm.roads,
   cross = []
 import {
   buildingType,
+  woodwork,
   roofscape,
   storehouseSide,
   chimney,
@@ -77,6 +79,8 @@ gradeFarmyards(residentialMask)
 gradeShrine()
 gradeMemorial(residentialMask)
 gradeKiyomasa(residentialMask)
+import { gradeRavine } from './ravine.js'
+gradeRavine()
 reserveGround(47.5, 187, 0, 6.6, 6.1)
 // Match the mill's flagstone walk and the paved festival square.
 reserveGround(
@@ -129,7 +133,17 @@ import { woodland } from './forest.js'
 import { reserveEntrances } from './propertyPlots.js'
 reserveEntrances(layout, farmLots)
 for (const trees of groves.values()) woodland(trees)
-const wood = cladding('m2', 1.26, 2.46)
+import { fallsTrees } from './fallsProfile.js'
+let streamSeed = 538
+woodland(
+  fallsTrees,
+  () =>
+    (streamSeed = (Math.imul(streamSeed, 1664525) + 1013904223) >>> 0) /
+    4294967296,
+)
+for (const [x, z, h] of fallsTrees)
+  block(x, z, 0.012 * h, 0.012 * h, false, 0, 2.67)
+const wood = woodwork(1.26, 2.46)
 function lampPaper(light) {
   const map = texture(128, 192, (a, w, h) => {
     a.fillStyle = light ? '#ffedd0' : '#f15429'
@@ -185,6 +199,7 @@ function garden(p, x, z, w, i) {
   let h = w * (i === 2 ? 0.59 : 0.69)
   for (let j = 0; j < 2; j++) {
     let o = mesh(p, plane, shrub[i], x, h * 0.44, z, w, h, 1)
+    if (p.parent !== scene) o.userData.soilY = root.y
     o.rotation.y = (j - 0.5) * 1.48
   }
   shadow(p, w * 1.45, w, x, z)
@@ -208,7 +223,7 @@ function registerEaves(g, w, d, h, shop, dist) {
     )
   }
 }
-function house([id, x, z, r, w, d, dist]) {
+function house([id, x, z, r, w, d, dist, wing]) {
   let g = place(x, z, r),
     f = d / 2,
     h = pick([3.55, 4.7, 5.6, 5.95]),
@@ -237,6 +252,7 @@ function house([id, x, z, r, w, d, dist]) {
   if (!shop) {
     rand() // preserve the sequence for gardens, awnings and flags
     residence(g, { id, w, h, r, f, sx, sz, floor, type, dist })
+    if (wing) riversideWing(g, w, d, wing)
   } else {
     gallery(g, { id, w, d, r, h, style: idx, type, frontX: sx, frontZ: sz })
     if (
@@ -414,7 +430,13 @@ function house([id, x, z, r, w, d, dist]) {
   }
   g.userData.tile = [x, z, 160]
 }
-import { residence, domesticSide, levelAt, frontGarden } from './houses.js'
+import {
+  residence,
+  riversideWing,
+  domesticSide,
+  levelAt,
+  frontGarden,
+} from './houses.js'
 import { finishRoofscape, contactLine } from './architecture.js'
 await checkpoint(0.19, '窯元通りの建物を組み立て中')
 let batchStart = performance.now()
@@ -480,7 +502,7 @@ for (let [x, z, r] of [
   [99.5, 76, -0.9],
   [74, 38, -1],
   [96, 92, 1.4],
-  [88.6, 58, 1.75],
+  [89.42, 59.31, 1.75],
 ]) {
   let g = place(x, z, r)
   for (let i = -1; i <= 1; i++) {
@@ -535,53 +557,41 @@ import { streetDetails, roadsideSafety, powerLine } from './streets.js'
 streetDetails()
 roadsideSafety()
 import { shoreline } from './landscape.js'
-shoreline(shrub[2])
 import { verges } from './verges.js'
-verges(treeM, shrub)
-// Larger clumps of grass beyond the stone course.
-for (let [, points, w] of osm.water) {
-  if (w < 3) continue
-  for (let i = 1; i < points.length; i++) {
-    let [x, z] = points[i - 1],
-      [X, Z] = points[i],
-      a = Math.atan2(X - x, Z - z)
-    for (let j = 0; j < Math.hypot(X - x, Z - z); j += 3.7) {
-      let [u, v] = roadside(
-        x + j * Math.sin(a),
-        z + j * Math.cos(a),
-        a,
-        rand() < 0.5 ? -1 : 1,
-        w * 0.56,
-      )
-      if (
-        u < -790 ||
-        u > 590 ||
-        v < -1390 ||
-        v > 590 ||
-        nearest(u, v, mainRoad) < 5 ||
-        collides(u, v, 0.12, true)
-      )
-        continue
-      let g = place(u, v, a)
-      g.userData.tile = [u, v, 100]
-      for (let s of [-1, 1]) {
-        let size = 0.72 + rand() * 1.42
-        if (plantRoom(u, v) < size * 0.51) continue
-        let leaf = mesh(
-          g,
-          plane,
-          shrub[2],
-          0,
-          size * 0.206,
-          0,
-          size,
-          size * 0.58,
-          1,
+{
+  const finishBanks = shoreline()
+  const clumps = []
+  verges(treeM, shrub)
+  // Larger clumps of grass beyond the stone course.
+  for (let [, points, w] of osm.water) {
+    if (w < 3) continue
+    for (let i = 1; i < points.length; i++) {
+      let [x, z] = points[i - 1],
+        [X, Z] = points[i],
+        a = Math.atan2(X - x, Z - z)
+      for (let j = 0; j < Math.hypot(X - x, Z - z); j += 3.7) {
+        let [u, v] = roadside(
+          x + j * Math.sin(a),
+          z + j * Math.cos(a),
+          a,
+          rand() < 0.5 ? -1 : 1,
+          w * 0.56,
         )
-        leaf.rotation.y = s * 0.72
+        if (
+          u < -790 ||
+          u > 590 ||
+          v < -1390 ||
+          v > 590 ||
+          nearest(u, v, mainRoad) < 5 ||
+          collides(u, v, 0.12, true)
+        )
+          continue
+        // Two sizing samples keep the rest of the village's seeded layout.
+        clumps.push([u, v, a, 0.72 + rand() * 1.42, 0.72 + rand() * 1.42])
       }
     }
   }
+  finishBanks(clumps)
 }
 const addPole = powerLine()
 for (let j = 1; j < mainRoad.length; j++) {
@@ -636,6 +646,7 @@ for (let j = 1; j < mainRoad.length; j++) {
         l === 0 &&
         j % 2 === 0 &&
         j !== 56 &&
+        roadMargin(a, b) < -0.16 &&
         plantRoom(a, b) > 0.2
       ) {
         let g = place(a, b, r + pi - s * 0.38)
@@ -736,7 +747,7 @@ for (let [x, z] of [
 // Festival booths and the riverside rest area.
 export const vendors = []
 for (let [x, z, r] of [
-  [88, 56, -1.3],
+  [88, 57.53, -1.3],
   [68.5, 10.5, 0.354],
   [-211, -554, -1.5],
   [107.71, 157.83, 1.19],
@@ -750,20 +761,20 @@ for (let [x, z, r] of [
   bake(g)
   vendors.push(g.position)
 }
-for (let s of [-1, 1])
-  for (let j = 0; j < 3; j++) {
-    const x = 52 + (7 + j * 4.4) * s,
-      g = place(x, -14, -s * 0.18)
-    const kind = s === 1 ? j : 2 - j
-    stall(g, kind, lamp)
-    block(x, -14, 4.16, 2.73, true, -s * 0.18, 3)
-    bake(g)
-    if (kind === 1) {
-      chimes(g, 11, 3.46, 2.32, 1.19)
-      chimes(g, 9, 3.21, 2.01, 0.55)
-    }
-    g.userData.tile = [x, -14, 98]
+for (const { origin: x, yaw, kind } of counters) {
+  const g = place(x, -14, yaw)
+  stall(g, kind, lamp)
+  block(x, -14, 4.16, 2.73, true, yaw, 3)
+  bake(g)
+  if (kind === 1) {
+    chimes(g, 11, 3.46, 2.32, 1.19)
+    chimes(g, 9, 3.21, 2.01, 0.55)
+  } else if (kind === 4) {
+    // This booth used to duplicate the 20 bells, three draws per bell.
+    for (let i = 0; i < 60; i++) rand()
   }
+  g.userData.tile = [x, -14, 98]
+}
 const cable = group(scene)
 for (let j = 0; j < 2; j++)
   for (let i = 0; i <= 24; i++) {
@@ -810,13 +821,17 @@ export const glow = new T.SpriteMaterial({
   depthWrite: false,
 })
 import { detailBatch, showDetails } from './detailBatches.js'
+import { gardenPlots, focusGarden } from './gardenFlowers.js'
 const details = []
 function optimize() {
+  const gardens = gardenPlots(shrub)
   const batch = new Map(),
     dynamic = new Set([wheel, ...bells, ...breakables.map((b) => b.g)]),
     lamps = []
   scene.updateMatrixWorld(true)
   function walk(o) {
+    if (o.userData.grassRows || o.material?.userData?.garden !== undefined)
+      gardens.capture(o)
     if (dynamic.has(o) || o.isInstancedMesh) return
     if (o.material === lamp || o.material === ivory)
       lamps.push(o.getWorldPosition(new T.Vector3()))
@@ -836,6 +851,7 @@ function optimize() {
     for (let child of o.children) walk(child)
   }
   walk(scene)
+  gardens.finish(details)
   for (let list of batch.values()) {
     if (list.length < 3 && !list[0].material.userData.fine) continue
     const first = list[0]
@@ -928,6 +944,7 @@ export function cull(x, z) {
   ) {
     detailPosition.copy(eye)
     detailView.copy(camera.quaternion)
+    if (angleOfView !== camera.fov) focusGarden(camera.fov)
     angleOfView = camera.fov
     previousAspect = camera.aspect
     detailFrustum.setFromProjectionMatrix(

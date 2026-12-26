@@ -1,7 +1,7 @@
 // Haru's skeleton is measured in the original character sheet units.
 // Foot contacts and root motion live in metres, in the same space as the road.
 import { T, ball, group, cyl, bake, shadow } from './engine.js'
-import { footing } from './terrain.js'
+import { footLevel as footing, fordDepth } from './wading.js'
 const { min, max, hypot, sin, cos, abs, PI, atan2, acos, exp, sqrt } = Math
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x))
 const lerp = (a, b, t) => a + (b - a) * t
@@ -112,7 +112,8 @@ export function createMotion(actor) {
     impact = 0,
     shove = 0,
     sideHit = 1
-  let lifting = 0,
+  let wading = 0,
+    lifting = 0,
     carrying = 0,
     withBoard = false
   let mount = 0,
@@ -151,7 +152,7 @@ export function createMotion(actor) {
       gaze =
         0
     jump = cast = actionTime = 10
-    lifting = mount = reachDoor = actionWeight = impact = shove = 0
+    wading = lifting = mount = reachDoor = actionWeight = impact = shove = 0
     height = 0.703
     hipAngle = 0
     gesture = ''
@@ -218,7 +219,7 @@ export function createMotion(actor) {
     f.span = span
     f.adjust = adjust
     f.fromTilt = f.tilt
-    f.clearance = adjust ? 0.035 : 0.053 + run * 0.106
+    f.clearance = adjust ? 0.035 : 0.053 + run * 0.106 + wading * 0.086
   }
   function feetPlan(dt, h, dx, dz, moving, speed, air, landing) {
     const pace = smooth(1.38, 2.65, speed)
@@ -407,15 +408,37 @@ export function createMotion(actor) {
     footAngle.set(f.pitch, f.yaw, f.roll, 'YXZ')
     feet[i].quaternion.setFromEuler(footAngle).premultiply(orientation)
   }
+  const contact = new T.Vector3(),
+    thighPoint = new T.Vector3()
+  const thighs = legs.map(() => ({
+    q: new T.Quaternion(),
+    origin: new T.Vector3(),
+    normal: new T.Vector3(),
+    axis: new T.Vector3(),
+    bend: 0,
+  }))
   function cloth(dt) {
     // Follow the leading thigh and let the loose cotton lag after turning.
     // Transform the thighs into the apron frame before moving each hem vertex.
-    const left = legs[0].rotation.x,
-      right = legs[1].rotation.x
+    const left = sin(legs[0].rotation.x),
+      right = sin(legs[1].rotation.x)
     apronSwing = damp(apronSwing, clamp(turn * 0.048, -0.195, 0.195), 7, dt)
     const { x: bow, y: twist } = trunk.rotation
     const c = cos(twist),
-      s = sin(twist)
+      s = sin(twist),
+      up = cos(bow),
+      forward = sin(bow)
+    for (let i = 0; i < 2; i++) {
+      const { q, origin, normal, axis } = thighs[i]
+      const leg = legs[i]
+      thighs[i].bend = max(0, min(leg.rotation.x, -knees[i].rotation.x))
+      q.copy(leg.quaternion).invert()
+      origin.subVectors(trunk.position, leg.position).applyQuaternion(q)
+      q.multiply(trunk.quaternion)
+      normal.set(0, 0, -1).applyQuaternion(q.invert())
+      axis.set(0, -1, 0).applyQuaternion(q)
+      q.invert()
+    }
     for (let i = 0; i < attr.count / 2; i++) {
       const j = i * 3
       const x = source[j],
@@ -423,7 +446,7 @@ export function createMotion(actor) {
         z = source[j + 2]
       const blend = smooth(-47, 47, x)
       const upper = smooth(-9, -58, y)
-      const knee = lerp(sin(left), sin(right), blend)
+      const knee = lerp(left, right, blend)
       const u = clamp((-y - 9) / 157)
       const push = max(0, knee) * max(0, -y - 28)
       const pull = push * (0.85 + 0.207 * smooth(89, 25, abs(x))) + 9 * upper
@@ -437,14 +460,59 @@ export function createMotion(actor) {
         smooth(0.58, 0.96, u) * smooth(0.61, 1, knee) * 19
       const fall =
         y + upper * max(0, -y - 28) * (1 - sqrt(max(0.08, 1 - knee * knee)))
-      attr.setXYZ(
-        i,
+      contact.set(
         x + u * apronSwing * 61 + upper * ((c - 1) * x - s * depth),
-        lerp(y, fall * cos(bow) + depth * sin(bow), upper),
-        lerp(z, x * s + depth * c - fall * sin(bow), upper),
+        lerp(y, fall * up + depth * forward, upper),
+        lerp(z, x * s + depth * c - fall * forward, upper),
       )
+      // The cotton rides up over a raised knee. Constrain in each thigh's
+      // own frame so the cloth can slide upward when a step is near vertical.
+      for (const { q, origin, normal, axis, bend } of thighs) {
+        const p = thighPoint.copy(contact).applyQuaternion(q).add(origin)
+        const r = abs(p.x)
+        if (r >= 59 || p.y > 58) continue
+        const kneeRadius = 49
+        const rise = (kneeRadius - 41) * smooth(128, 169, -p.y)
+        const pad =
+          (55 - clamp(-p.y * 0.096, 0, 14) + rise) *
+          sqrt(max(0.07, 1 - (r / 55) ** 2))
+        const lift =
+          max(0, p.z + pad) *
+          smooth(59, 42, r) *
+          smooth(58, 24, p.y) *
+          smooth(260, 177, -p.y)
+        contact.addScaledVector(normal, lift)
+        // Past the kneecap the hem falls back towards the ground.
+        if (bend && p.y < -150) {
+          const distance = -150 - p.y
+          const arc = min(distance / kneeRadius, bend)
+          const tail = distance - arc * kneeRadius
+          const weight = smooth(59, 32, r)
+          contact.addScaledVector(
+            normal,
+            (kneeRadius * (cos(arc) - 1) - tail * sin(arc)) * weight,
+          )
+          contact.addScaledVector(
+            axis,
+            (kneeRadius * sin(arc) + tail * cos(arc) - distance) * weight,
+          )
+        }
+      }
+      attr.setXYZ(i, contact.x, contact.y, contact.z)
     }
-    attr.needsUpdate = true
+    // Carry a little tension across the loose lower edge, between knees.
+    const edge = attr.array
+    const lastY = (attr.count / 2 - 1) * 3 + 1
+    for (let j = lastY - 3; source[j - 3] === source[lastY]; j -= 3) {
+      for (let k = j; k <= j + 1; k++)
+        edge[k] = edge[k] * 0.55 + (edge[k - 3] + edge[k + 3]) * 0.225
+    }
+    apron.geometry.computeVertexNormals()
+    for (const a of [attr, apron.geometry.attributes.normal]) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, (a.count / 2) * 3)
+      a.needsUpdate = true
+    }
     knot.rotation.set(
       -bow * 0.81 + 0.057 * stride,
       0.3 * apronSwing,
@@ -520,7 +588,7 @@ export function createMotion(actor) {
       head.updateMatrix()
       const tilt = windowed(0.41, 0.91, 1.39, 1.86, actionTime)
       axis.set(-0.197, 0.99 - tilt * 0.716, 0.11 + 0.78 * tilt).normalize()
-      grip.set(0, 27, -51).applyMatrix4(head.matrix).addScaledVector(axis, -63)
+      grip.set(0, 30, -50).applyMatrix4(head.matrix).addScaledVector(axis, -63)
       grip.x += 14
       guideHand(grip, drink)
       // Reconstruct the actual palm transform, including the wrist, while
@@ -569,6 +637,7 @@ export function createMotion(actor) {
     lastHeight = groundY
     v = damp(v, speed, 18, dt)
     run = damp(run, smooth(1.46, 2.58, v), 10, dt)
+    wading = damp(wading, smooth(0.015, 0.35, fordDepth(p.x, p.z)), 10, dt)
     const moving = v > 0.145
     const drive = smooth(0.1, walkingSpeed, v)
     lean = damp(lean, drive * (0.045 + 0.088 * run + 0.31 * slope), 6, dt)
@@ -750,7 +819,8 @@ export function createMotion(actor) {
       0.048 * rest +
       0.06 * run +
       0.093 * drink -
-      0.162 * pet
+      0.162 * pet -
+      0.145 * wading
     if (focus && speed < 0.39 && still > 0.23) {
       const d = hypot(p.x - focus.x, p.z - focus.z)
       const a = angle(atan2(p.x - focus.x, p.z - focus.z) - h)
@@ -785,9 +855,19 @@ export function createMotion(actor) {
       const swingA = lead * (0.293 + 0.171 * run)
       let shoulder = -0.143 - 0.124 * run + swingA + 0.026 * breathing
       let away =
-        0.154 + 0.055 * drive + 0.073 * run + impact * 0.58 + 0.186 * balance
+        0.154 +
+        0.055 * drive +
+        0.073 * run +
+        impact * 0.58 +
+        0.186 * balance +
+        0.29 * wading
       let flex =
-        0.404 + 0.182 * drive + 0.682 * run + 0.118 * lead + impact * 0.385
+        0.404 +
+        0.182 * drive +
+        0.682 * run +
+        0.118 * lead +
+        impact * 0.385 +
+        0.16 * wading
       let pivotY = side * 0.099
       shoulder +=
         -0.355 * prepare +
@@ -881,7 +961,7 @@ export function createMotion(actor) {
     },
     get drinkGap() {
       const lip = flask.localToWorld(new T.Vector3(0, 59, 0))
-      const mouth = head.localToWorld(new T.Vector3(0, 27, -51))
+      const mouth = head.localToWorld(new T.Vector3(0, 30, -50))
       return lip.distanceTo(mouth)
     },
     get lift() {

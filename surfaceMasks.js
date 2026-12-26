@@ -51,6 +51,38 @@ export async function decodeSurface(response) {
   }
 }
 
+// Read the same fractional edge as the terrain shader for near-ground
+// vegetation. The OSM width alone misses the border stones and aprons.
+// Fall back to geometric clearance on devices using the PNG version.
+let coverage
+export function pavementAt(x, z) {
+  if (!coverage) return undefined
+  const X = 2 * (x + 800) - 0.5,
+    Z = 2 * (600 - z) - 0.5
+  const i = Math.floor(X),
+    j = Math.floor(Z),
+    u = X - i,
+    v = Z - j
+  if (i < 0 || j < 0 || i >= width - 1 || j >= height - 1) return 1
+  const { road, stone } = coverage
+  const pixel = (a, b) => {
+    const k = a + b * width
+    const t = a - 1408,
+      h = b - 256
+    return (
+      road[2 * k] +
+      (t >= 0 && h >= 0 && t < patchWidth && h < patchHeight
+        ? stone[t + h * patchWidth]
+        : 0)
+    )
+  }
+  return (
+    ((pixel(i, j) * (1 - u) + pixel(i + 1, j) * u) * (1 - v) +
+      (pixel(i, j + 1) * (1 - u) + pixel(i + 1, j + 1) * u) * v) /
+    255
+  )
+}
+
 export function loadSurface(maxTextureSize = Infinity) {
   const uniforms = {
     surf: { value: null },
@@ -77,6 +109,10 @@ export function loadSurface(maxTextureSize = Infinity) {
     .then((textures) => {
       for (const name in textures) uniforms[name].value = textures[name]
       uniforms.splitSurface.value = true
+      coverage = {
+        road: textures.surf.image.data,
+        stone: textures.stonePatch.image.data,
+      }
     })
     // Start the PNG before closing the pending request. Loading remains
     // active until the fallback texture is ready on older mobile browsers.

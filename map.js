@@ -32,7 +32,10 @@ export function markerAt(event, region) {
   // Only the round mark is a target. The surrounding fields and the
   // ground below a printed place name still accept a free pin.
   for (const item of sights)
-    if (Math.hypot(x - item.x, z - item.z) * view.pixels <= markRadius)
+    if (
+      !item.hidden &&
+      Math.hypot(x - item.x, z - item.z) * view.pixels <= markRadius
+    )
       return item
   const box = collectionLabels.get(canvas)
   if (box && Math.hypot(x - box.x, z - box.z) <= box.r)
@@ -138,6 +141,7 @@ function landmarks(a, state, atlas, frame, pixels, rotation, compact) {
   const radius = atlas ? markRadius : 17
   const region = frame === valley
   for (const item of sights) {
+    if (item.hidden) continue
     if (atlas) {
       if (
         Math.abs(item.x - frame.x) * pixels > atlas.width * 0.5 ||
@@ -146,7 +150,7 @@ function landmarks(a, state, atlas, frame, pixels, rotation, compact) {
         continue
     } else {
       const d = Math.hypot(item.x - p.x, item.z - p.z)
-      if (d > 57 || d < 4.1) continue
+      if (d > 57 || d < (item.kind === 'bicycle' ? 3.42 : 4.1)) continue
     }
     // Cancel the map rotation as well as its zoom so that each glyph
     // stays upright and the hit circle matches the drawing in pixels.
@@ -168,7 +172,7 @@ function landmarks(a, state, atlas, frame, pixels, rotation, compact) {
     a.lineWidth = 1.8
     a.strokeStyle = chosen ? '#95f5e5' : '#fff2d9'
     a.stroke()
-    if (atlas) {
+    if (atlas && (item.kind !== 'bicycle' || chosen)) {
       // Give the two neighbouring barns opposite labels. The mountain
       // shrine's name belongs on the valley side of the map edge.
       const left = region && (item.kind === 'shrine' || item.x < -300)

@@ -1,3 +1,4 @@
+import { readFair } from './fair/program.js'
 // Persist only known fields. Older saves, a full storage quota or a missing
 // feature must never prevent someone from starting the game.
 export const key = 'inaka-summer-v1'
@@ -10,6 +11,7 @@ export function readProgress(steps, errands) {
     runs: 0,
     errand: '',
     cut: 0,
+    fair: readFair(),
   }
   try {
     const item = JSON.parse(localStorage.getItem(key))
@@ -28,6 +30,7 @@ export function readProgress(steps, errands) {
       item.minute < 1210
     )
       save.minute = item.minute
+    save.fair = readFair(item.fair)
     if (Array.isArray(item.extras))
       save.extras = errands.filter((title) => item.extras.includes(title))
     if (

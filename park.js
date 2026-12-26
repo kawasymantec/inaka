@@ -288,6 +288,8 @@ for (let i = 0; i < cn.count; i++) {
   const v = new T.Vector3().fromBufferAttribute(corners, i)
   cn.setXYZ(i, ...n.lerp(v, 0.443).normalize())
 }
+const bedStones = [],
+  parkTufts = []
 function columnStone(g, x, y, z, w, h, d, mat = rock) {
   const b = mesh(g, cobble, mat, x, y, z, w * 0.546, h * 0.609, d * 0.617)
   b.rotation.set(
@@ -295,6 +297,10 @@ function columnStone(g, x, y, z, w, h, d, mat = rock) {
     (rand() - 0.5) * 0.35,
     (rand() - 0.5) * 0.207,
   )
+  if (g.userData.tile) {
+    const p = b.getWorldPosition(new T.Vector3())
+    bedStones.push([p.x, p.z, max(w * 0.64, d * 0.71)])
+  }
   return b
 }
 function flankingWall(s, points, h = 0.62) {
@@ -863,9 +869,21 @@ const loc = canopyLeaves.attributes.position
 for (let i = 0; i < loc.count; i++)
   loc.setZ(i, 0.17 * cos(loc.getX(i) * 6.4) - 0.137 * cos(loc.getY(i) * 4.4))
 canopyLeaves.computeVertexNormals()
-function maple(x, z, h) {
+function maple(x, z, h, roadEdge = -Infinity) {
   const { g, solid, height } = site(x, z, rand() * pi)
   const r = h * 0.0249
+  // At the mill the two riverside maples are cut back on their west side.
+  // Bend the whole branch towards the water, retaining the broad river canopy
+  // but leaving a clear view down the lane from above the bed of the pickup.
+  const c = cos(g.rotation.y),
+    s = sin(g.rotation.y)
+  function prune(p) {
+    const intoRoad = roadEdge - (x + c * p[0] + s * p[2])
+    const inset = max(0, intoRoad + 0.97) * 0.77
+    p[0] += inset * c
+    p[2] += inset * s
+    return 1 - min(0.35, inset * 0.23)
+  }
   solid(0, 0, r * 1.77, r * 1.77, 2.63)
   cyl(g, bark, 0, h * 0.209, 0, r * 0.68, h * 0.487, r, 9)
   for (let j = 0; j < 6; j++) {
@@ -882,6 +900,7 @@ function maple(x, z, h) {
       (0.474 + i * 0.05 + rand() * 0.075) * h,
       length * sin(a),
     ]
+    prune(end)
     const fork = [end[0] * 0.337, h * (0.317 + i * 0.038), end[2] * 0.421]
     end[1] = max(end[1], height(end[0], end[2]) + 4.7)
     fork[1] = max(fork[1], height(fork[0], fork[2]) + 3.82)
@@ -897,9 +916,10 @@ function maple(x, z, h) {
       const u = end[0] + s * h * 0.177 * sin(a),
         v = end[2] - s * h * 0.163 * cos(a)
       const b = [u, end[1] - 0.281 + rand() * 0.542, v]
-      b[1] = max(b[1], height(u, v) + 5.226)
+      const trim = prune(b)
+      b[1] = max(b[1], height(b[0], b[2]) + 5.226)
       line(g, bark, end, b, r * 0.139, 5)
-      const size = h * (0.376 + rand() * 0.123)
+      const size = h * (0.376 + rand() * 0.123) * trim
       for (let j = 0; j < 2; j++) {
         const l = mesh(g, canopyLeaves, foliage, ...b, size, size * 0.576, 1)
         l.rotation.set(
@@ -912,8 +932,9 @@ function maple(x, z, h) {
     }
   }
 }
-function tuft(g, mat, x, y, z, w, h) {
-  const yaw = rand() * pi
+function tuft(g, mat, x, z, w, h) {
+  const yaw = rand() * pi,
+    lean = [0.12 * (rand() - 0.5), 0.12 * (rand() - 0.5)]
   const c = cos(g.rotation.y),
     s = sin(g.rotation.y)
   const X = g.position.x + c * x + s * z,
@@ -923,16 +944,57 @@ function tuft(g, mat, x, y, z, w, h) {
     0,
     1,
   )
-  w *= fit
-  h *= fit
-  y = min(y, ground(X, Z) - g.position.y + 0.091 * h)
-  for (let i = 0; i < 2; i++) {
-    const lean = 0.12 * (rand() - 0.5)
-    if (fit < 0.25) continue
-    const plant = mesh(g, plane, mat, x, y + h * 0.384, z, w, h, 1)
-    plant.rotation.y = yaw + i * pi * 0.5
-    plant.rotation.z = lean
+  if (fit >= 0.25)
+    parkTufts.push({ mat, g, X, Z, w: w * fit, h: h * fit, c, s, yaw, lean })
+}
+// Finish after the boulders on both banks are known. The original placement
+// sequence is retained, including the random draws for hidden beds. Move each
+// pair together, so its near stems and distant foliage share the same soil.
+function settleTufts() {
+  const roots = []
+  for (const { mat, g, X, Z, w, h, c, s, yaw, lean } of parkTufts) {
+    for (let k = 0; k < 54; k++) {
+      const distance = 0.117 * Math.sqrt(k)
+      const a = yaw + k * 2.39996
+      const u = distance * cos(a),
+        v = distance * sin(a)
+      const x = X + u,
+        z = Z + v
+      if (
+        bedStones.some(
+          ([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < (r + 0.189 * w) ** 2,
+        ) ||
+        roots.some(
+          ([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < (0.243 * (r + w)) ** 2,
+        ) ||
+        plantRoom(x, z) < 0.5 * w + 0.031 * h + 0.037 ||
+        roadMargin(x, z) > -0.422 ||
+        nearest(x - 13, z - 258, parkLane) < 1.22
+      )
+        continue
+      const dx = x - g.position.x,
+        dz = z - g.position.z
+      const y = ground(x, z) - g.position.y + 0.441 * h
+      for (let i = 0; i < 2; i++) {
+        const plant = mesh(
+          g,
+          plane,
+          mat,
+          c * dx - s * dz,
+          y,
+          s * dx + c * dz,
+          w,
+          h,
+          1,
+        )
+        plant.rotation.y = yaw + i * pi * 0.5
+        plant.rotation.z = lean[i]
+      }
+      roots.push([x, z, w])
+      break
+    }
   }
+  parkTufts.length = bedStones.length = 0
 }
 // Replace just these two close tree cards behind the kiln with full trunks
 // and separate branches that also read correctly from the uphill footpath.
@@ -944,7 +1006,7 @@ export function isParkTree(x, z) {
   return kilnTrees.some(([u, v]) => x === u && z === v)
 }
 function parkPlants(treeM, shrub) {
-  for (const [x, z, h] of [
+  for (const [x, z, h, edge] of [
     [5.12, 260.02, 7.5],
     [16.77, 255.31, 6.73],
     [12.13, 246.31, 8.4],
@@ -953,10 +1015,10 @@ function parkPlants(treeM, shrub) {
     [10.94, 231.936, 8.379],
     [6.374, 224.542, 8.91],
     [24.75, 217.57, 7.92],
-    [45.415, 181.56, 7.85],
-    [42.74, 196.48, 7.482],
+    [45.415, 181.56, 7.85, 43.05],
+    [42.74, 196.48, 7.482, 42.03],
   ])
-    maple(x, z, h)
+    maple(x, z, h, edge)
   for (let j = 0; j < 85; j++) {
     const x = -27 + rand() * 51,
       z = 195 + rand() * 73
@@ -1005,7 +1067,7 @@ function parkPlants(treeM, shrub) {
   ]
   for (const [x, z, w] of beds) {
     const { g, height } = site(x, z)
-    if (z > 188 && z < 191) tuft(g, shrub[0], 0, 0.053, 0, w * 0.973, w * 0.713)
+    if (z > 188 && z < 191) tuft(g, shrub[0], 0, 0, w * 0.973, w * 0.713)
     for (let j = 0; j < 10; j++) {
       let a = rand() * pi * 2,
         t = rand() * w,
@@ -1020,15 +1082,7 @@ function parkPlants(treeM, shrub) {
       if (j < 6)
         columnStone(g, u, y - 0.011, v, 0.39 + rand() * 0.47, 0.282, 0.459)
       const size = (0.32 + rand() * 0.68) * max(0.81, w * 0.681)
-      tuft(
-        g,
-        shrub[j % 3 ? 2 : 0],
-        u,
-        y + 0.064,
-        v,
-        size,
-        size * (j % 3 ? 0.65 : 0.868),
-      )
+      tuft(g, shrub[j % 3 ? 2 : 0], u, v, size, size * (j % 3 ? 0.65 : 0.868))
     }
   }
 }
@@ -1451,7 +1505,7 @@ function millRace(shrub) {
     const y = height(u, v),
       w = 0.31 + 0.427 * rand()
     columnStone(g, u, y - 0.13, v, w, 0.54, w * 1.12)
-    if (i % 2 === 0) tuft(g, shrub[2], u, y + 0.021, v, w, w * 0.679)
+    if (i % 2 === 0) tuft(g, shrub[2], u, v, w, w * 0.679)
   }
   bake(g)
   return wheel
@@ -1463,6 +1517,7 @@ export function landmarks(chimes, treeM, shrub) {
   parkPlants(treeM, shrub)
   millHouse(chimes)
   const wheel = millRace(shrub)
+  settleTufts()
   for (const [x, z, h] of kilnTrees) maple(x, z, h)
   return wheel
 }

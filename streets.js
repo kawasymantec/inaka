@@ -368,7 +368,78 @@ function rail(a, b) {
   block(g.position.x, g.position.z, 0.181, length + 0.1, false, r, 0.804)
   g.userData.tile = [g.position.x, g.position.z, 124]
 }
+// The service road shown on the map runs underneath the temporary stalls.
+// Keep the aisle open to people approaching the square from either end.
+function festivalAccess() {
+  const map = texture(384, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#eae8da'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#1f4162'
+    ctx.fillRect(6, 6, w - 12, 61)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 42px "Noto Sans CJK JP",sans-serif'
+    ctx.fillStyle = '#fffbee'
+    ctx.fillText('風鈴まつり', w / 2, 34)
+    ctx.fillStyle = '#b02414'
+    ctx.beginPath()
+    ctx.arc(w / 2, 130, 52, 0, 2 * pi)
+    ctx.fill()
+    ctx.fillStyle = '#fffbee'
+    ctx.fillRect(w / 2 - 42, 121, 84, 18)
+    ctx.font = 'bold 68px "Noto Sans CJK JP",sans-serif'
+    ctx.fillStyle = '#aa2117'
+    ctx.fillText('車両通行止', w / 2, 230)
+  })
+  const sign = new T.MeshLambertMaterial({ map })
+  const panel = new T.PlaneGeometry(0.88, 0.66)
+  const frame = 0x777e80,
+    rubber = 0x302d29
+  for (const [x, z, r] of [
+    [39.75, -0.15, 0.19],
+    [40.16, -19.23, pi - 0.067],
+  ]) {
+    const g = place(x, z, r)
+    function base(u, v, w, d, h) {
+      const a = x + Math.cos(r) * u + Math.sin(r) * v,
+        b = z - Math.sin(r) * u + Math.cos(r) * v
+      block(a, b, w, d, false, r, h)
+      return group(g, u, ground(a, b) - g.position.y, v)
+    }
+    const stand = base(-1.965, 0, 0.926, 0.492, 1.09)
+    for (const side of [-1, 1]) {
+      const u = 0.438 * side
+      for (const v of [-0.225, 0.225]) {
+        line(stand, frame, [u, 0.025, v], [u, 1.078, 0.062], 0.019)
+        box(stand, rubber, u, 0.012, v, 0.063, 0.042, 0.088)
+      }
+      box(stand, frame, u, 0.236, 0, 0.021, 0.027, 0.382)
+    }
+    box(stand, frame, 0, 0.174, 0.198, 0.884, 0.028, 0.023)
+    const face = group(stand, 0, 0.729, 0.14)
+    face.rotation.x = -0.15
+    box(face, frame, 0, 0, 0, 0.91, 0.688, 0.026)
+    mesh(face, panel, sign, 0, 0, 0.015)
+    for (const side of [-1, 1]) {
+      const cone = base(side * 1.25, side * 0.04, 0.338, 0.338, 0.697)
+      cone.rotation.y = 0.134 * side
+      box(cone, rubber, 0, 0.026, 0, 0.348, 0.071, 0.348)
+      const radius = (h) => 0.147 - 0.168 * h
+      let y = 0.061
+      for (const top of [0.235, 0.312, 0.409, 0.493, 0.58, 0.636, 0.699]) {
+        const color =
+          top === 0.312 || top === 0.493 || top === 0.636 ? 0xf2ecdc : 0xcc321a
+        cyl(cone, color, 0, (y + top) * 0.5, 0, radius(top), top - y, radius(y))
+        y = top
+      }
+      cyl(cone, 0x531c0d, 0, 0.7, 0, 0.021, 0.003)
+    }
+    bake(g)
+    g.userData.tile = [x, z, 87]
+  }
+}
 export function roadsideSafety() {
+  festivalAccess()
   for (const point of [
     [-396.9, -1110.8, -1.54],
     [-351.2, -949.7, 1.82],
@@ -450,6 +521,21 @@ function poleModel(transformer) {
 }
 export function powerLine() {
   const models = [poleModel(false), poleModel(true)]
+  // On narrow bends a truck's nose swings past the edge of the road.
+  // Leave its half-diagonal and the pole base clear of each tight apex.
+  const bends = []
+  for (const [, path, , width] of streetSections) {
+    if (width < 2 || width > 3.5) continue
+    for (let i = 1; i + 1 < path.length; i++) {
+      const [x, z] = path[i]
+      const a = x - path[i - 1][0],
+        b = z - path[i - 1][1]
+      const c = path[i + 1][0] - x,
+        d = path[i + 1][1] - z
+      if (a * c + b * d < 0.88 * Math.hypot(a, b) * Math.hypot(c, d))
+        bends.push(path[i])
+    }
+  }
   let last,
     count = 0
   return (x, z, angle) => {
@@ -458,6 +544,7 @@ export function powerLine() {
       span < 24 ||
       roadMargin(x, z) > -0.24 ||
       riverMargin(x, z) > -0.48 ||
+      bends.some(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 2.24 ** 2) ||
       shopAt(x, z, 1.23) ||
       collides(x, z, 0.37)
     )

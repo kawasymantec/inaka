@@ -148,8 +148,12 @@ async function bed(name) {
   return level
 }
 function loadSounds() {
+  prepareBike()
   clip('bell').then((buffer) => {
     bell = buffer
+  })
+  clip('audio/stalls').then((buffer) => {
+    fairClip = buffer
   })
   clip('motor').then((buffer) => {
     if (!buffer) return
@@ -230,6 +234,93 @@ function play(offset, d, volume, rate = 1, buffer = foley, side = 0) {
   level.gain.setTargetAtTime(0.0001, start + (d - 0.063) / rate, 0.019)
   source.start(start, offset, d)
 }
+
+// In the plaza, fade in the crowd over the existing summer field recording.
+// Loading just outside earshot keeps the longer loop off the startup path.
+let fairClip,
+  market,
+  marketRequested = false,
+  marketLevel = 0
+function fadeMarket() {
+  if (!market) return
+  const level = market.gain,
+    now = ctx.currentTime
+  if (level.cancelAndHoldAtTime) level.cancelAndHoldAtTime(now)
+  else {
+    const current = level.value
+    level.cancelScheduledValues(now)
+    level.setValueAtTime(current, now)
+  }
+  level.linearRampToValueAtTime(marketLevel, now + 0.37)
+}
+export function fairAmbience(distance = Infinity, playing = false) {
+  if (!ctx) return
+  if (distance < 38 && !marketRequested) {
+    marketRequested = true
+    bed('audio/market').then((level) => {
+      market = level
+      fadeMarket()
+    })
+  }
+  const u = Math.max(0, Math.min(1, 1 - distance / 30))
+  const level = u * u * (3 - 2 * u) * (playing ? 0.137 : 0.275)
+  if (marketLevel === level) return
+  marketLevel = level
+  fadeMarket()
+}
+
+// Offsets in audio/stalls.mp3. A few of the short cues are individual
+// taps cut from the longer fall of a ring or the handling of a receipt.
+const fairCues = {
+  pull: [0, 0.26, 0.66],
+  shot: [0.5, 0.22, 0.96],
+  can: [1, 0.54, 0.85],
+  ceramic: [2, 0.53, 0.88],
+  ring: [3, 1.99, 0.85],
+  hit: [3, 0.29, 0.92],
+  bounce: [3, 0.18, 0.74],
+  // This isolated tap in the tail of the ring clip peaks at only -28 dB.
+  miss: [4.06, 0.34, 6.3],
+  coin: [5, 0.67, 0.8],
+  pop: [5.42, 0.205, 0.71],
+  success: [6, 1.49, 0.63],
+  whistle: [7.5, 0.8, 0.54],
+  radio: [8.5, 0.32, 0.95],
+  paper: [9, 1.2, 1],
+  break: [9.48, 0.38, 0.87],
+}
+const fairPitches = [0.77, 0.94, 1.14, 1.39]
+export function fairSound(name, volume = 1, rate = 1) {
+  if (!ctx || muted || !(volume > 0) || !(rate > 0)) return
+  if (name === 'splash') {
+    if (meadow) play(waterStep(), 0.458, 0.82 * volume, rate, meadow)
+    else hit(450 * rate, 0.19, 0.21 * volume)
+    return
+  }
+  if (/^bell[1-4]$/.test(name)) {
+    // One clean strike with constant pitch per place. Its tail dies away
+    // before the next 840 ms beat, even on the largest, lowest bell.
+    const i = Number(name[4]) - 1
+    const pitch = fairPitches[i] * rate
+    if (bell)
+      play(
+        12.944,
+        Math.min(1.02, 0.76 * pitch),
+        volume * 0.91,
+        pitch,
+        bell,
+        i - 1.5,
+      )
+    else tone(1680 * pitch, 0.69, 0.12 * volume)
+    return
+  }
+  if (!Object.hasOwn(fairCues, name)) return
+  const [offset, seconds, scale] = fairCues[name]
+  if (fairClip) play(offset, seconds, scale * volume, rate, fairClip)
+  else if (name === 'whistle') tone(2410 * rate, 0.6, 0.092 * volume)
+  else hit(890 * rate, 0.13, 0.15 * volume)
+}
+
 // One half-second cell per isolated landing. Keep the final brush of
 // grass or spray of droplets, including during the next stride. Shuffle
 // without replacement, with no repeat across two rounds.
@@ -320,4 +411,90 @@ export function contact(kind) {
     0.97 + Math.random() * 0.17,
     0.07,
   )
+}
+
+// Sampled kickstand, double bell and freewheel. The chain coasts with
+// the wheels and is silenced while stationary or looking at the map.
+let bikeClip,
+  bikeLoop,
+  bikeGain,
+  chainSpeed = -1
+function prepareBike() {
+  clip('audio/bike').then((buffer) => {
+    if (!buffer) return
+    bikeClip = buffer
+    bikeLoop = ctx.createBufferSource()
+    bikeGain = ctx.createGain()
+    bikeGain.gain.value = 0
+    bikeLoop.buffer = buffer
+    bikeLoop.loop = true
+    bikeLoop.loopStart = 5.81
+    bikeLoop.loopEnd = 11.86
+    bikeLoop.connect(bikeGain).connect(gain)
+    bikeLoop.start(0, bikeLoop.loopStart)
+  })
+}
+export function bicycleSound(cue) {
+  if (!ctx || muted) return
+  if (cue === 'bell') {
+    if (bikeClip) play(0, 2.22, 0.68, 0.989, bikeClip)
+    else {
+      tone(2168, 0.79, 0.115)
+      tone(3129, 0.59, 0.052)
+    }
+  } else if (bikeClip) play(3.02, 1.32, 0.54, 0.922, bikeClip)
+  else hit(1220, 0.16, 0.12)
+}
+export function bicycleDrive(speed, power = false) {
+  if (!bikeGain) return
+  const rate = Math.min(8, Math.abs(speed))
+  const next = Math.round(rate * 9) + (power ? 100 : 0)
+  if (next === chainSpeed) return
+  chainSpeed = next
+  bikeGain.gain.setTargetAtTime(
+    Math.min(1, rate * 0.67) * (power ? 0.29 : 0.184),
+    ctx.currentTime,
+    0.091,
+  )
+  bikeLoop.playbackRate.setTargetAtTime(
+    0.63 + 0.107 * rate,
+    ctx.currentTime,
+    0.116,
+  )
+}
+let fallsBed,
+  fallsRequested = false,
+  streamPan
+export function cascade(distance, pan, insideCar = false) {
+  if (!ctx) return
+  if (distance < 59 && !fallsRequested) {
+    fallsRequested = true
+    clip('audio/falls').then((buffer) => {
+      if (!buffer) return
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      fallsBed = ctx.createGain()
+      fallsBed.gain.value = 0
+      source.connect(fallsBed)
+      if (ctx.createStereoPanner) {
+        streamPan = ctx.createStereoPanner()
+        fallsBed.connect(streamPan).connect(gain)
+      } else fallsBed.connect(gain)
+      source.start()
+    })
+  }
+  if (!fallsBed) return
+  const near = Math.max(0, 1 - distance / 54)
+  fallsBed.gain.setTargetAtTime(
+    near * near * (insideCar ? 0.334 : 0.934),
+    ctx.currentTime,
+    0.18,
+  )
+  if (streamPan)
+    streamPan.pan.setTargetAtTime(
+      Math.max(-0.74, Math.min(0.74, pan)),
+      ctx.currentTime,
+      0.17,
+    )
 }

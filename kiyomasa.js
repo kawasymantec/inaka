@@ -325,6 +325,7 @@ function grass(root, rnd) {
   const pos = [],
     uv = [],
     rgb = [],
+    rows = [],
     ids = []
   const green = new T.Color()
   function tuft(u, v, w, h, base) {
@@ -335,7 +336,18 @@ function grass(root, rnd) {
     const spread = w * 0.588 + h * 0.11
     if (abs(u + 0.32) < 1.075 + spread && abs(v - 11.73) < 1.856 + spread)
       return
+    // Keep both representations clear of the hall's raised timber floor.
+    const gap = hypot(max(0, abs(u) - 2.207), max(0, abs(v) - 2.696))
+    if (gap <= 0.025) return
+    const fit = min(1, (gap - 0.025) / spread)
+    w *= fit
+    h *= fit
+    // The terrace earth behind the top course sits above the sloping
+    // terrain. Set the verge into this ledge, away from its exposed edge.
+    if (base === undefined && v > 9.94 && v < 10.6 && u > -8.84 && u < -1.36)
+      base = -0.101
     const y = base ?? ground(x, z) - Y
+    rows.push([x, z, w, h, base === undefined ? undefined : Y + base])
     const a = rnd() * PI
     green.setHSL(0.2 + rnd() * 0.076, 0.234, 0.679 + rnd() * 0.162)
     for (let k = 0; k < 3; k++) {
@@ -415,8 +427,8 @@ function grass(root, rnd) {
   for (let j = 0; j < 126; j++) {
     const u = -1.94 - rnd() * 6.86
     const r = Math.floor(rnd() * 4.89)
-    const v = 10.974 + r * 0.108
-    const base = -0.084 - r * 0.365
+    const v = 10.94 + r * 0.108
+    const base = -0.119 - r * 0.365
     if (level(u, v) < base)
       tuft(u, v, 0.158 + rnd() * 0.348, 0.106 + rnd() * 0.287, base)
   }
@@ -438,6 +450,7 @@ function grass(root, rnd) {
   m.alphaToCoverage = true
   m.vertexColors = true
   const o = mesh(root, g, m, 0, 0, 0)
+  o.userData.grassRows = rows
   o.castShadow = false
   o.layers.set(1)
 }

@@ -1536,6 +1536,21 @@ async function waypoints(farms = false) {
     console.log('On foot:', label, Math.round(distance - before), 'm')
     await snap(label + '-stop')
   }
+  if (farms === 'water') {
+    for (const kind of ['creek', 'falls']) {
+      const site = points.find((o) => o.kind === kind)
+      await visit(site, kind)
+      assert.equal(p.action, site.view)
+      await press('e')
+      await step(0.34)
+      assert.ok(await page.locator('#finder').isVisible())
+      await snap(kind + '-scenic')
+      await press('v')
+      await step(0.39)
+      assert.ok(await page.locator('#finder').isHidden())
+    }
+    return
+  }
   if (farms) {
     for (let i = 0; i < 4; i++) {
       const b = points.filter((o) => o.kind === 'barn')[i]
@@ -1590,7 +1605,7 @@ async function landmarks() {
   const goal = async (name) =>
     assert.equal(await page.locator('#goal').textContent(), name + 'に向かう')
   const checkButtons = async () => {
-    assert.equal(await page.locator('.sight-link').count(), 7)
+    assert.equal(await page.locator('.sight-link').count(), 10)
     assert.ok(
       await page.locator('#panel').evaluate((panel) => {
         const rects = Array.from(panel.querySelectorAll('button'), (el) =>
@@ -1616,7 +1631,7 @@ async function landmarks() {
           )
         )
       }),
-      'the seven destinations and back button fit without overlap',
+      'the ten destinations and back button fit without overlap',
     )
   }
   await press('m')
@@ -2073,6 +2088,7 @@ try {
     landmarks,
     pilgrimage: waypoints,
     farms: () => waypoints(true),
+    riverside: () => waypoints('water'),
     film,
     slope,
     workshop,

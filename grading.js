@@ -2,6 +2,7 @@
 // either side of each street. Retain its height *along* the OSM centreline.
 // A narrow strip to either side is benched into the slope, retaining a little
 // crossfall for drainage. This is an approximation, not a surveyed profile.
+import { farmCut } from './farmLanes.js'
 const stride = 1401,
   cellsPerRow = Math.ceil(stride / 16)
 const clamp = (a, lo, hi) => Math.max(lo, Math.min(hi, a))
@@ -88,7 +89,7 @@ export function gradeStreets(roads, dem) {
   function graded(x, z) {
     return adapted[((x + 800) >> 2) + ((z + 1400) >> 2) * 350] === 1
   }
-  function ground(x, z) {
+  function roadBase(x, z) {
     const base = dem(x, z)
     if (x <= -800 || z <= -1400 || x >= 600 || z >= 600 || !graded(x, z))
       return base
@@ -110,5 +111,8 @@ export function gradeStreets(roads, dem) {
             heights[k + 1] * (1 - v))
     )
   }
-  return { ground, graded, adjustGround }
+  const cut = farmCut(roads, dem, roadBase)
+  const gradeStep = cut?.step ?? (() => 1)
+  const ground = cut ? (x, z) => roadBase(x, z) + cut.offset(x, z) : roadBase
+  return { ground, graded, adjustGround, gradeStep }
 }

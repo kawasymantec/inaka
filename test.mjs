@@ -151,7 +151,7 @@ try {
     const choose = (name) =>
       page.getByRole('button', { name, exact: true }).click()
     await choose('散策先を選ぶ')
-    assert.equal(await page.locator('.sight-link').count(), 7)
+    assert.equal(await page.locator('.sight-link').count(), 10)
     await choose('清正公堂')
     assert.equal(await page.locator('#goal').textContent(), '清正公堂に向かう')
     await choose('印を消す')
@@ -467,6 +467,10 @@ try {
       'false',
     )
     for (const [scene, label, w, h] of [
+      ['garden', '草と花', 390, 696],
+      ['hydrangea', '花の接写', 1004, 638],
+      ['creek', '小川', 390, 697],
+      ['bend', '橋の欄干', 390, 697],
       ['shop', '店の床', 848, 492],
       ['grass', '足元の稲', 588, 1047],
     ]) {
@@ -509,7 +513,7 @@ try {
       }
     }
     console.log(
-      'Checked shops and near and distant field comparisons on mobile and desktop',
+      'Checked flower, turf, stream, bridge, shop and field comparisons on mobile and desktop',
     )
   } else {
     // Send touch input through Chromium to exercise native pointer capture,

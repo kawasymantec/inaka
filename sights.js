@@ -2,6 +2,7 @@ import { shrine } from './shrine.js'
 import { kiyomasa } from './kiyomasa.js'
 import { memorial } from './memorial.js'
 import { barnDoors } from './farmyards.js'
+import { falls, fallsPoint } from './fallsProfile.js'
 import './sights.css'
 
 // These positions are the places to stand, not the centres of buildings.
@@ -12,6 +13,38 @@ const barns = [
   ['西の納屋', '青い屋根の下の小さな耕うん機'],
   ['北の納屋', '田植機と青いトラクターが並ぶ'],
 ]
+export const bikeSite = {
+  kind: 'bicycle',
+  name: '古いママチャリ',
+  note: '前かごと荷台が付いた、色あせた一台',
+}
+export const cascades = {
+  ...fallsPoint(10, 2.39),
+  kind: 'falls',
+  name: '木立の二段滝',
+  note: '川沿いの小径の橋から、沢を西へ',
+  yaw: Math.atan2(
+    falls.dx * 10 + falls.nx * 2.39,
+    falls.dz * 10 + falls.nz * 2.39,
+  ),
+  pitch: -0.32,
+  metres: 10,
+  zoom: 0,
+  view: '二段滝を撮る',
+}
+export const creek = {
+  // Just behind the downstream railing, between two uprights.
+  x: -331.15,
+  z: 92.75,
+  kind: 'creek',
+  name: '西の沢の小橋',
+  note: '鍋島藩窯公園の西、せせらぎの上に架かる橋',
+  yaw: -0.032,
+  pitch: 0.381,
+  metres: 9.3,
+  zoom: 2,
+  view: '小川を撮る',
+}
 export const sights = [
   {
     ...shrine,
@@ -32,16 +65,32 @@ export const sights = [
     kind: 'memorial',
     note: '陶工の墓標が幾重にも重なる丘',
   },
+  cascades,
+  creek,
   ...barnDoors.map((door, i) => ({
     ...door,
     name: barns[i][0],
     kind: 'barn',
     note: barns[i][1],
   })),
+  bikeSite,
 ]
 
 // One set of small line drawings for the atlas, minimap and list.
 export const sightMarks = {
+  bicycle: {
+    color: '#24625a',
+    path: 'M9 16a3.65 3.65 0 1 1-7.3 0 3.65 3.65 0 1 1 7.3 0M22 16a3.65 3.65 0 1 1-7.3 0 3.65 3.65 0 1 1 7.3 0M5.5 16l4-7h6l-4.5 7H5.5M11 16L8 6H6M8 6h2M18 16L15 5h3',
+  },
+  creek: {
+    color: '#256487',
+    path: 'M2 10Q12 2 22 10M2 14Q12 6 22 14M6 8V11M18 8V11M3 18Q5 20 8 18T13 18T18 18T22 18',
+  },
+  falls: {
+    color: '#30587c',
+    path: 'M2 4H12Q16 4 16 9V15M7 4Q10 5 10 10V14M4 9H9M20 10V14M3 18Q5 20 8 18T13 18T18 18T22 18',
+  },
+
   shrine: {
     color: '#903c2e',
     path: 'M2 4Q12 6 22 4M4 10H20M8 5L6 21M16 5L18 21M12 6V10',
@@ -62,6 +111,7 @@ export const sightMarks = {
 
 export function openSights(panel, distance, select, back) {
   const rows = sights.map((item, i) => {
+    if (item.hidden) return ''
     const { color, path } = sightMarks[item.kind]
     const d = distance(item)
     const meters =

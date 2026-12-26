@@ -73,3 +73,29 @@ for (const [side, offset] of [
       }
 }
 console.log('Detail views checked', views)
+
+// A zoom change must neither overflow a small instancing buffer nor reuse
+// the short lens's candidate list when the eye stays inside the same cell.
+{
+  const geometry = new T.BoxGeometry(0.4, 0.6, 0.4)
+  const list = Array.from({ length: 120 }, (_, i) => ({
+    geometry,
+    material,
+    matrixWorld: new T.Matrix4().makeTranslation(1, 1, -i),
+  }))
+  const batch = detailBatch(list, 6, 20)
+  camera.position.set(1, 1, 0)
+  camera.rotation.y = 0
+  camera.updateMatrixWorld()
+  const clip = new T.Matrix4().multiplyMatrices(
+    camera.projectionMatrix,
+    camera.matrixWorldInverse,
+  )
+  const frustum = new T.Frustum().setFromProjectionMatrix(clip)
+  for (const range of [6, 20, 11, 6, 20]) {
+    batch.range = range
+    showDetails(batch, camera.position, frustum)
+    assert.equal(batch.object.count, range + 1)
+    assert.ok(batch.object.count <= batch.object.instanceMatrix.count)
+  }
+}

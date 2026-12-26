@@ -977,7 +977,8 @@ function seatedDriver(parent, hero) {
   }
   return {
     seated,
-    pose(t, turn, speed, braking) {
+    head,
+    pose(t, turn, speed, braking, look = 0) {
       const sway = sin(1.68 * t),
         brake = braking ? min(1, abs(speed) / 7) : 0
       trunk.rotation.set(
@@ -988,7 +989,10 @@ function seatedDriver(parent, hero) {
       )
       head.rotation.set(
         0.131 - 0.008 * sway,
-        0.293 * turn + 0.036 * sin(t * 1.217) + (speed < -0.25 ? 0.39 : 0),
+        0.86 * look +
+          0.293 * turn +
+          0.036 * sin(t * 1.217) +
+          (speed < -0.25 ? 0.39 : 0),
         0.017 * turn,
         'YXZ',
       )
@@ -1046,7 +1050,10 @@ export function truck() {
     last = 0
   g.rig = {
     doors,
-    occupant(hero, driving, night, speed, brake, t) {
+    get driverHead() {
+      return driver?.head
+    },
+    occupant(hero, driving, night, speed, brake, t, look) {
       const show =
         !hero.g.visible &&
         (driving || doors.some((d) => abs(d.rotation.y) > 0.001))
@@ -1056,7 +1063,7 @@ export function truck() {
       last = t
       turn += ((driving ? steer * 1.48 : 0) - turn) * (1 - Math.exp(-9 * dt))
       steering.rotation.z = turn
-      if (show) driver.pose(t, turn, speed, brake)
+      if (show) driver.pose(t, turn, speed, brake, look)
       spill(illuminate(driving, night, speed, brake))
     },
     // Fit the sprung body to all four contact points. The tyres then take

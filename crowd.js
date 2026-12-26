@@ -72,8 +72,12 @@ export function createCrowd(people, walkers, car, alertCop) {
   function parked() {
     return vehicleBody(car.position.x, car.position.z, car.rotation.y)
   }
-  function canStand(x, z, r, body = parked()) {
-    return !collides(x, z, r) && !overlaps(x, z, body, r) && free(x, z, r)
+  function canStand(x, z, r, body = parked(), wading = false) {
+    return (
+      !collides(x, z, r, false, null, wading) &&
+      !overlaps(x, z, body, r) &&
+      free(x, z, r)
+    )
   }
   function say(a, kind) {
     const lines = replies[kind]
@@ -113,7 +117,7 @@ export function createCrowd(people, walkers, car, alertCop) {
       )
     }
   }
-  function walk(p, dx, dz, fast) {
+  function walk(p, dx, dz, fast, step = null) {
     const body = parked()
     const speed = stumble > 0.19 ? 0.04 : stumble > 0 ? 0.43 : 1
     dx *= speed
@@ -154,12 +158,15 @@ export function createCrowd(people, walkers, car, alertCop) {
       dx -= nx * into
       dz -= nz * into
     }
-    if (canStand(p.x + dx, p.z + dz, 0.33, body)) {
+    function allowed(x, z) {
+      return canStand(x, z, 0.33, body, !!step) && (!step || step(p, x, z))
+    }
+    if (allowed(p.x + dx, p.z + dz)) {
       p.x += dx
       p.z += dz
     } else {
-      if (canStand(p.x + dx, p.z, 0.33, body)) p.x += dx
-      if (canStand(p.x, p.z + dz, 0.33, body)) p.z += dz
+      if (allowed(p.x + dx, p.z)) p.x += dx
+      if (allowed(p.x, p.z + dz)) p.z += dz
     }
     return speed
   }
@@ -213,9 +220,8 @@ export function createCrowd(people, walkers, car, alertCop) {
     const force = kind === 'horn' ? max(f, 4.5) : f
     react(a, kind, body.c * side, -body.s * side, 0.55, force)
   }
-  function horn() {
+  function horn(body = parked()) {
     cyclist?.horn()
-    const body = parked()
     for (const a of cast) {
       const d = length(a.p, body)
       if (
@@ -227,7 +233,7 @@ export function createCrowd(people, walkers, car, alertCop) {
       avoid(a, body, 'horn')
     }
   }
-  function update(dt, p, driving, speed) {
+  function update(dt, p, driving, speed, bike = null, rider = false) {
     now += dt
     stumble = max(0, stumble - dt)
     const body = parked()
@@ -238,7 +244,10 @@ export function createCrowd(people, walkers, car, alertCop) {
         prevZ = q.z
       a.elapsed += dt
       a.actor.g.visible = d < 108
-      if (d > 1.15 && (!driving || !overlaps(q.x, q.z, body, a.r + 0.47)))
+      if (
+        d > (rider ? 1.8 : 1.15) &&
+        (!driving || !overlaps(q.x, q.z, body, a.r + 0.47))
+      )
         a.touching = false
       a.wait = max(0, a.wait - dt)
       if (driving && abs(speed) > 2 && d < 10 && a.wait <= 0) {
@@ -252,6 +261,7 @@ export function createCrowd(people, walkers, car, alertCop) {
       const clear = (x, z) =>
         !collides(x, z, a.r) &&
         !overlaps(x, z, body, a.r) &&
+        (!bike || !overlaps(x, z, bike, a.r)) &&
         (driving || (x - p.x) ** 2 + (z - p.z) ** 2 > (a.r + 0.33) ** 2) &&
         free(x, z, a.r, a)
       function advance(dx, dz) {

@@ -10,6 +10,8 @@ import {
   ground,
 } from './engine.js'
 import { stock } from './stallGoods.js'
+import { gameFabric } from './fair/stallsFabric.js'
+import { windSign } from './fair/stallsLabels.js'
 import { woodwork } from './architecture.js'
 import { glass } from './reflections.js'
 
@@ -111,10 +113,11 @@ export function stall(g, kind, lamp) {
   box(g, counter, 0, 0.881, 0.88, 4.17, 0.134, 0.94)
   box(g, 0x724223, 0, 0.902, 1.351, 4.166, 0.071, 0.016)
   box(g, 0x3d2a19, 0, 0.848, 1.34, 4.172, 0.024, 0.041)
-  mesh(g, hem, skirt[kind], 0, 0.433, 1.268, 3.98, 0.809)
+  if (kind >= 3) gameFabric(g, kind, valance, hem)
+  else mesh(g, hem, skirt[kind], 0, 0.433, 1.268, 3.98, 0.809)
   box(
     g,
-    kind === 2 ? vermillion : blue,
+    [blue, blue, vermillion, 0x195675, 0x422142, 0x7e2018][kind],
     0,
     2.792,
     0,
@@ -122,7 +125,8 @@ export function stall(g, kind, lamp) {
     0.093,
     3.04,
   ).rotation.x = 0.08
-  mesh(g, valance, cloths[kind], 0, 2.449, 1.38, 4.15, 0.557)
+  if (kind < 3) mesh(g, valance, cloths[kind], 0, 2.449, 1.38, 4.15, 0.557)
+  if (kind === 1) windSign(g)
   box(g, backBoard, 0, 2.749, 1.39, 4.17, 0.047, 0.051)
   for (let j of [-1, 1]) {
     cyl(g, 0x2a2622, j, 2.485, 0.053, 0.015, 0.61)

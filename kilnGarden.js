@@ -63,6 +63,7 @@ function foliage(g, name) {
     o.name = 'Kiln garden ' + (name || 'leaves')
     o.castShadow = name === 'canopy'
     o.layers.set(1)
+    return o
   }
   return { point, ids, finish, pos }
 }
@@ -76,6 +77,7 @@ export function kilnGarden() {
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const crowns = foliage(g, 'canopy'),
     grass = foliage(g, 'flower2'),
+    grassRows = [],
     leaves = foliage(g)
   // Curl and taper panels towards a real branch junction. Only use the
   // leafy upper sections of the two broadleaf atlas cells, never the trunk.
@@ -127,7 +129,10 @@ export function kilnGarden() {
     // maximum wind excursion. The two shops above the kiln share a
     // narrow, sloping alley with this hand-planted garden.
     w = Math.min(w, (plantRoom(x, z) - 0.032) / 0.633)
-    if (w > 0.065) spray([x, ground(x, z), z], w, w * 0.57, 2, 0xb4bc92)
+    if (w > 0.065) {
+      grassRows.push([x, z, w, w * 0.57])
+      spray([x, ground(x, z), z], w, w * 0.57, 2, 0xb4bc92)
+    }
   }
   // Hollow, tapered stems are part of the same batch as the folded leaves.
   // All open ends are buried in another branch, the ground or a crown.
@@ -446,6 +451,6 @@ export function kilnGarden() {
     )
   }
   crowns.finish()
-  grass.finish()
+  grass.finish().userData.grassRows = grassRows
   leaves.finish()
 }

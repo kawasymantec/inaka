@@ -2,6 +2,9 @@
 // single static mesh. Work surfaces sit on the top of the cedar counter.
 import { T, pi, mesh, group, box, cyl, ball, line, texture } from './engine.js'
 import { solar } from './vista.js'
+import { games } from './fair/stallsGoods.js'
+import { gamePrint, plain } from './fair/stallsLabels.js'
+import { tankEffects } from './fair/stallsTank.js'
 const deck = 0.948
 const iron = 0x382e2c,
   steel = 0xb3ada0,
@@ -82,7 +85,7 @@ const atlas = texture(1024, 1024, (a, w, h) => {
   }
   print(0, 256, 512, 128, '#ffefd1', '#731e0e', '六個入　五百円')
   print(0, 384, 512, 128, '#fff8ed', '#173670', 'いちご・レモン・メロン')
-  print(0, 512, 512, 128, '#192e54', '#fff7d9', '伊万里焼　風鈴')
+  print(0, 512, 512, 128, '#192e54', '#fff7d9', '一回　二百円')
   print(0, 640, 512, 128, '#9e2b18', '#ffe6c6', '手焼き　たこ焼き')
   print(0, 768, 512, 128, '#f1e4c5', '#382220', 'ソース　　マヨネーズ')
   print(0, 896, 512, 128, '#ffefdb', '#283c72', '短冊　お選びください')
@@ -641,7 +644,9 @@ function chimes(g) {
 // Baking once per type avoids submitting individual spoons, bottles and trays.
 function form(kind) {
   const model = new T.Group()
-  ;[shave, chimes, takoyaki][kind](model)
+  if (kind >= 3) games(model, kind)
+  else [shave, chimes, takoyaki][kind](model)
+  const blank = kind >= 3 ? plain : [810, 304, 88, 88]
   model.updateMatrixWorld()
   const position = [],
     normal = [],
@@ -655,7 +660,7 @@ function form(kind) {
     const at = o.geometry.attributes
     const base = position.length / 3
     const color = o.material.color
-    const [x, y, w, h] = o.userData.ink ?? [810, 304, 88, 88]
+    const [x, y, w, h] = o.userData.ink ?? blank
     m.getNormalMatrix(o.matrixWorld)
     for (let i = 0; i < at.position.count; i++) {
       v.fromBufferAttribute(at.position, i).applyMatrix4(o.matrixWorld)
@@ -724,7 +729,11 @@ steam.onBeforeCompile = (shader) => {
 const goods = []
 export function stock(parent, kind) {
   const lod = new T.LOD()
-  const pieces = new T.Mesh((goods[kind] ??= form(kind)), printed)
+  const pieces = new T.Mesh(
+    (goods[kind] ??= form(kind)),
+    kind >= 3 ? gamePrint : printed,
+  )
+  if (kind === 3) tankEffects(pieces)
   pieces.layers.set(1)
   pieces.receiveShadow = true
   if (kind === 2) {

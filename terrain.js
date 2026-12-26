@@ -74,7 +74,7 @@ export const memorialApproaches = [
   ],
 ]
 streetSections.push(tosoBridge, ...memorialApproaches)
-export const { ground, graded, adjustGround } = gradeStreets(
+export const { ground, graded, adjustGround, gradeStep } = gradeStreets(
   streetSections,
   dem,
 )

@@ -1,5 +1,8 @@
+import { variedSurfaceShader } from './groundPattern.js'
 import { paddyRows, paddyLevel, rowSpacing, rowInset } from './irrigation.js'
 import { nearRice } from './riceLeaves.js'
+import { bankFans } from './gardenBanks.js'
+import { groundZoom } from './gardenFlowers.js'
 import { tracks, bindTracks, trackShader } from './wheelTracks.js'
 import { plantRoom } from './planting.js'
 import { T, texture, scene, ground, photo, camera } from './engine.js'
@@ -418,6 +421,7 @@ function bankMaterial() {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.time = time
     shader.uniforms.turf = { value: photo('land3').map }
+    shader.uniforms.groundZoom = groundZoom
     shader.vertexShader =
       'uniform float time;varying vec3 bank;\n' +
       shader.vertexShader.replace(
@@ -432,16 +436,21 @@ function bankMaterial() {
     }`,
       )
     shader.fragmentShader =
-      'uniform sampler2D turf;varying vec3 bank;\n' +
+      variedSurfaceShader +
+      'uniform sampler2D turf;uniform float groundZoom;varying vec3 bank;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
           `
     #include <map_fragment>
     if(vMapUv.y<.5){
-      vec3 sod=texture2D(turf,bank.xy/1.32).rgb*vec3(.738,.9,.682);
+      float fine=patchNoise(bank.xy/.81),macro=patchNoise(bank.xy/5.3);
+      vec2 bedUV=turfCoordinates(bank.xy,fine,macro);
+      vec3 sod=variedSurface(turf,bedUV,length(vViewPosition),1.)*vec3(.738,.9,.682);
       float edge=smoothstep(.157,.377,vMapUv.y+sod.g*.31);
       diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.681,.736,.59),sod,edge);
+    }else{
+      diffuseColor.a*=smoothstep(3.76,5.31,distance(bank.xy,cameraPosition.xz)/groundZoom);
     }`,
         )
         .replace(
@@ -467,7 +476,7 @@ function bankMaterial() {
 // two levels belong to the game terrain. Grow a broken line of short damp
 // grass on those lips. Reuse a local buffer instead of storing blades for
 // every metre of every bank in the valley.
-function wetMargins(mat) {
+function wetMargins(mat, fans) {
   const limit = 3200
   const shape = new T.BufferGeometry()
   const attribute = (name, width) => {
@@ -493,6 +502,7 @@ function wetMargins(mat) {
   scene.add(mesh)
   let lastX = Infinity,
     lastZ = Infinity,
+    lastZoom = 0,
     count = 0
   function lip(x, z, h, dx, dz) {
     if (paddyLevel(x + dx, z + dz) === h) return
@@ -516,6 +526,7 @@ function wetMargins(mat) {
         (1 - T.MathUtils.smoothstep(Math.hypot(lastX - a, lastZ - b), 12, 16))
       if (height < 0.01) continue
       const angle = rand() * Math.PI
+      fans.tuft(a, b, width, height, angle, true)
       for (let k = 0; k < 2 && count < limit; k++) {
         const r = angle + 1.46 * k,
           c = Math.cos(r),
@@ -540,10 +551,16 @@ function wetMargins(mat) {
   }
   return () => {
     const { x, z } = camera.position
-    if ((lastX - x) ** 2 + (lastZ - z) ** 2 < 1) return
+    if (
+      lastZoom === groundZoom.value &&
+      (lastX - x) ** 2 + (lastZ - z) ** 2 < 1
+    )
+      return
+    lastZoom = groundZoom.value
     lastX = x
     lastZ = z
     count = 0
+    fans.begin(x, z)
     for (let i = Math.floor(x) - 16; i <= x + 16; i++)
       for (let j = Math.floor(z) - 16; j <= z + 16; j++) {
         const a = i + 0.5,
@@ -555,6 +572,7 @@ function wetMargins(mat) {
         lip(a, b, h, 0, 1)
         lip(a, b, h, 0, -1)
       }
+    fans.finish()
     mesh.visible = count > 0
     shape.setDrawRange(0, count * 6)
     if (count)
@@ -567,6 +585,7 @@ function wetMargins(mat) {
 }
 function fieldBanks() {
   const groups = new Map(),
+    fans = bankFans(time, dewShader),
     rand = randomSequence(9112),
     sprout = randomSequence(3611)
   for (const [, p, kind] of osm.fields) {
@@ -683,6 +702,7 @@ function fieldBanks() {
             const r0 = sprout() * Math.PI
             const width = 0.379 + sprout() * 0.421
             const h = tuft * (0.52 + sprout() * 0.62)
+            fans.sow(x0, z0, width, h, r0)
             for (let arm = 0; arm < 2; arm++) {
               const r = r0 + 1.51 * arm
               const k = pos.length / 3
@@ -714,7 +734,7 @@ function fieldBanks() {
     }
   }
   const mat = bankMaterial()
-  refreshRushes = wetMargins(mat)
+  refreshRushes = wetMargins(mat, fans)
   for (const { pos, uv, tri } of groups.values()) {
     if (!tri.length) continue
     const shape = new T.BufferGeometry()

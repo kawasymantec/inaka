@@ -6,10 +6,18 @@ const points = [65, 49, 32, 22]
 const clamp = (x) => Math.max(0, Math.min(points.length - 1, x))
 let index = 0,
   shutter = false
-let lowered = false
+let lowered = false,
+  raised = false
 export let scenic = false,
   eyeLevel = 1.372
+// At a parapet raise the camera above eye level. Switching heights or
+// leaving the finder restores the ordinary handheld position.
+export function liftCamera() {
+  raised = true
+  eyeLevel = 1.66
+}
 function setHeight(active) {
+  raised = false
   lowered = active
   el('lowView').setAttribute('aria-pressed', String(active))
   el('lowView').textContent = active ? '高く' : '低く'
@@ -20,7 +28,8 @@ function setHeight(active) {
 export function adjustFinder(dt) {
   if (scenic)
     eyeLevel +=
-      ((lowered ? 0.762 : 1.372) - eyeLevel) * (1 - Math.exp(-8.4 * dt))
+      ((lowered ? 0.762 : raised ? 1.66 : 1.372) - eyeLevel) *
+      (1 - Math.exp(-8.4 * dt))
 }
 function lens(i) {
   index = clamp(i)

@@ -1,4 +1,17 @@
-import { streamVertex, recordStream } from './riverSurface.js'
+import { grassPeriod, variedSurfaceShader } from './groundPattern.js'
+import { turfTile } from './turfGround.js'
+import { bridgeFrames } from './bridgePath.js'
+import {
+  crossingSections,
+  confluenceBridge,
+  eastFootpath,
+  fieldBridge,
+  drainStep,
+  drainDepth,
+} from './crossingWorks.js'
+import { cedarPanels } from './buildingFinishes.js'
+import { tracks, trackShader } from './farmLanes.js'
+import { streamVertex, recordStream, streamStep } from './riverSurface.js'
 import { bindWakes } from './ripples.js'
 import { rippleMap, streamMotion } from './stream.js'
 import { floodedBlock, paddyRadius } from './irrigation.js'
@@ -13,8 +26,15 @@ import {
   ground,
   texture,
 } from './engine.js'
-import { osm, shopAt, graded, tosoBridge } from './terrain.js'
-import { riverMargin, roadMargin } from './collision.js'
+import {
+  osm,
+  streetSections,
+  shopAt,
+  graded,
+  gradeStep,
+  tosoBridge,
+} from './terrain.js'
+import { riverMargin } from './collision.js'
 import { riverbanks } from './riverbanks.js'
 import { lotAt, treeSite } from './residentialLots.js'
 import { flagstoneMap, flagstoneShader } from './flagstones.js'
@@ -28,7 +48,7 @@ import layout from './data/layout.json'
 export const repeats = {
   stone: [1.76, 3.9],
   asphalt: 2.43,
-  grass: 1.32,
+  grass: grassPeriod,
   rice: 1.12,
   kerb: 1.27,
 }
@@ -64,7 +84,9 @@ function forestShade() {
   return t
 }
 const canopy = forestShade()
+const lanes = tracks(streetSections)
 const land = new T.MeshLambertMaterial()
+land.defaultAttributeValues = { laneProfile: [0, 0] }
 const surface = loadSurface(renderer.capabilities?.maxTextureSize)
 const maps = ['m0', 'land0', 'land1', 'land2', 'land3'].map((n) => photo(n).map)
 land.onBeforeCompile = (shader) => {
@@ -73,42 +95,52 @@ land.onBeforeCompile = (shader) => {
   shader.uniforms.flagGrid = { value: flagstoneMap }
   maps.forEach((m, i) => (shader.uniforms['layer' + i] = { value: m }))
   shader.vertexShader =
-    'varying vec2 xz; varying float altitude; attribute vec3 road; varying vec3 pavingUV;\n' +
+    'varying vec2 xz; varying float altitude; attribute vec3 road; varying vec3 pavingUV; attribute vec2 laneProfile; varying vec2 laneTrace;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nxz=position.xz;altitude=position.y; pavingUV=road;',
+      '#include <begin_vertex>\nxz=position.xz;altitude=position.y; pavingUV=road;laneTrace=laneProfile/32.;',
     )
   shader.fragmentShader =
     `
-  varying vec2 xz; varying float altitude; varying vec3 pavingUV;
+  varying vec2 xz; varying float altitude; varying vec3 pavingUV; varying vec2 laneTrace;
   uniform sampler2D surf,stonePatch,distantStone,layer0,layer1,layer2,layer3,layer4,canopy,flagGrid;
   uniform bool splitSurface;
-  float patchNoise(vec2 p){
-    vec2 t=fract(p); t=t*t*(3.-2.*t);
-    vec2 b=floor(p);
-    vec4 dots=vec4(dot(b,vec2(11.3,17.7)))+vec4(0.,11.3,17.7,29.);
-    vec4 s=fract(sin(dots)*15371.4355);
-    return mix(mix(s.x,s.y,t.x),mix(s.z,s.w,t.x),t.y);
-  }
-  vec3 mottled(sampler2D tex,vec2 p,float w,float m){
-     vec2 cell=p/w;
-     vec2 alt=mat2(.603,.797,-.797,.603)*cell*1.13;
-     return mix(texture2D(tex,cell).rgb,texture2D(tex,alt).rgb,smoothstep(.24,.73,m));
-  }
+  ${variedSurfaceShader}
   ` +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
       `
     ${surfaceShader}
     if(xz.x>33.&&xz.x<71.&&xz.y> -20.&&xz.y<3.) types=vec3(1.,0.,0.);
+    // Road deck vertices use -2 .. -3, distinct from lot weights -1 .. 0.
+    float deckCover=clamp(-pavingUV.z-2.,0.,1.);
+    types=mix(types,vec3(0.,1.,0.),deckCover);
     float macro=patchNoise(xz/5.3);
     float fine=patchNoise(xz/.81);
     float wear=.803+.225*macro+.13*fine;
     vec2 deck=abs(mat2(.99827,.05872,-.05872,.99827)*(xz-vec2(77.95,22.65)));
-    vec3 grass=mottled(layer4,xz,${repeats.grass},macro)*vec3(.82,.97,.77);
+    float sweep=patchNoise(mat2(.842,.54,-.54,.842)*xz*.059+vec2(13.41,24.18));
+    vec2 turfUV=turfCoordinates(xz,fine,macro);
+    // Only spend extra samples on both materials along their shared edge.
+    // The verge and field retain a single quiet gravel sample underneath.
+    float rangeM=length(vViewPosition);
+    vec3 tufts=variedSurface(layer4,turfUV,rangeM,1.-smoothstep(.74,.94,types.g));
     vec3 rice=texture2D(layer3,xz/${repeats.rice}).rgb;
-    vec3 curb=texture2D(layer2,xz/${repeats.kerb}).rgb*.82;
-    vec3 asphalt=mottled(layer1,xz,${repeats.asphalt},macro);
+    vec2 curbUV=xz.y< -2.?pavingUV.xy:xz;
+    vec3 curb=texture2D(layer2,curbUV/${repeats.kerb}).rgb*.82;
+    float mineral=smoothstep(.28,.616,max(types.g,abs(laneTrace.y)-.94));
+    vec2 tarUV=(xz+.037*vec2(macro,fine))/${repeats.asphalt};
+    vec3 asphalt=variedSurface(layer1,tarUV,rangeM,mineral);
+    // Mown patches dry first. Small soil gaps follow the coarser changes
+    // in cover, widening along the worn foot of a roadside verge.
+    float soil=patchNoise(xz*vec2(.373,.542)+vec2(10.54,5.31));
+    float dry=smoothstep(.19,.81,.55*sweep+.29*soil+.16*macro);
+    float edgeTraffic=smoothstep(.015,.33,types.r+types.g);
+    float sparse=.41*soil+.281*fine+.169*macro+.14*dry+.18*edgeTraffic;
+    float gaps=smoothstep(.624,.838,sparse+.32*(tufts.r-tufts.g));
+    vec3 grass=tufts*mix(vec3(.615,.919,.653),vec3(1.137,1.092,.826),dry);
+    vec3 earth=asphalt*vec3(.802,.625,.439)+.141*tufts;
+    grass=mix(grass,earth,gaps*.745);
     ${flagstoneShader}
     // Close to the camera the rice is actual foliage over dark silty earth.
     // Only the far hills need a green aerial image for the receding rows.
@@ -120,28 +152,37 @@ land.onBeforeCompile = (shader) => {
     vec3 pavement=mix(asphalt,stone,types.r/max(street,.0001));
     float edging=street+.085*(fine-.5);
     base=mix(base,mix(curb,pavement,smoothstep(.56,.91,edging)),smoothstep(.11,.52,edging));
+    ${trackShader}
     // On the main bridge the pale paths flank a central asphalt lane.
     float onBridge=1.-smoothstep(6.16,6.54,max(deck.x,deck.y));
     vec3 plain=vec3(.131,.132,.122)+.76*asphalt+.213*curb;
     vec3 lane=mix(asphalt,plain,smoothstep(3.745,3.781,deck.x));
     base=mix(base,lane,onBridge);
     float bank=clamp(pavingUV.z,0.,1.);
-    vec2 bankUv=vec2(dot(xz,vec2(.75,-.71)),altitude*.72+xz.y*.48)*.64;
+    vec3 n=normalize(cross(dFdy(vec3(xz.x,altitude,xz.y)),dFdx(vec3(xz.x,altitude,xz.y))));
+    // Keep the courses level on the steep bank. An oblique texture drags
+    // the waterline and upper turf into diagonal stripes on long faces.
+    vec2 bankUv=vec2((abs(n.x)>abs(n.z)?xz.y:xz.x)*.57,altitude*.46);
     vec3 bankStone=texture2D(layer0,pavingUV.z<0.?vec2(xz.x*.52,altitude*.32):bankUv).rgb;
     // Dark, weathered retaining faces where the DEM has been cut for a
     // hillside street. Cross the paving UV with height, never stretch turf.
-    vec3 n=normalize(cross(dFdy(vec3(xz.x,altitude,xz.y)),dFdx(vec3(xz.x,altitude,xz.y))));
-    float steep=(1.-smoothstep(.76,.92,abs(n.y)))*smoothstep(.16,.48,street);
+    // A hard slope test per triangle leaves saw teeth along the asphalt.
+    // Let the interpolated tilt follow a continuous grass line instead.
+    vec3 facet=abs(normalize(vNormal*mat3(viewMatrix)));
+    float side=1.-smoothstep(.734,.942,facet.y+.045*(fine-.5));
+    float steep=side*max(farm,smoothstep(.16,.48,street));
     // The negative half of the bank attribute denotes a residential bench.
     // The gravel apron and hillside masonry share the actual walkable mesh.
-    vec2 wallUv=vec2((pavingUV.z<0.?xz.y:pavingUV.y)*.52,altitude*.32);
+    // At the lip of the farm cut the course returns a little way across
+    // the ground. Carry the grain round that bend instead of smearing it.
+    vec2 wallUv=vec2((pavingUV.z<0.?xz.y:pavingUV.y)*.52,
+                     altitude*.32+.143*max(laneTrace.x,0.)*step(0.,pavingUV.z));
     vec3 wall=texture2D(layer0,wallUv).rgb*vec3(.52,.55,.51);
     base=mix(base,mix(wall,grass*.76,.37*fine),steep);
-    if(pavingUV.z<0.){
+    if(pavingUV.z<0. && pavingUV.z>=-1.001){
        float lot=smoothstep(.09,.84,-pavingUV.z+.17*(fine-.58));
        // Blend the two vertical projections at the rounded property corners.
        // Interpolated normals avoid switching materials per DEM triangle.
-       vec3 facet=abs(normalize(vNormal*mat3(viewMatrix)));
        float batter=1.-smoothstep(.824,.969,facet.y+.047*(fine-.5));
        // Keep the actual face normal for projection. A smooth normal alone
        // can select the end-on texture where two different cuts meet.
@@ -152,7 +193,17 @@ land.onBeforeCompile = (shader) => {
        vec3 facing=joint*mix(vec3(.54,.65,.51),vec3(1.15,1.124,1.03),macro);
        base=mix(base,mix(gravel,facing,batter),lot);
     }
-    base=mix(base,vec3(.36,.39,.31)*mix(bankStone,asphalt,fine),bank);
+    if(bank>.001){
+      float slope=1.-smoothstep(.68,.936,abs(n.y));
+      // Project gravel down onto the bed. Vertical masonry UVs stretch
+      // into long stripes where the floor of a channel levels out.
+      vec3 grit=texture2D(layer1,xz*.826).rgb;
+      vec3 bed=vec3(.76,.698,.526)*mix(grit,asphalt,.23+.48*fine);
+      vec3 blocks=mix(bankStone*vec3(.46,.49,.42),grit*.97,.36+.29*fine);
+      vec3 lichen=mix(blocks,grass*vec3(.74,.77,.53),.21+.27*macro);
+      float mask=mix(bank,smoothstep(.0,.43,bank),slope);
+      base=mix(base,mix(bed,lichen,slope),mask);
+    }
     float shade=texture2D(canopy,(xz+vec2(800.,1400.))/vec2(1400.,2000.)).r;
     // Cool, patchy shade and traces of leaf litter under the oldest trees.
     vec3 under=mix(vec3(.31,.37,.38),vec3(.52,.49,.36),fine);
@@ -165,7 +216,12 @@ land.onBeforeCompile = (shader) => {
 // Tie the stone courses to both OSM streets, including the bend from the
 // bridge approach to the hillside. Fall back to world coordinates off-road.
 const points = (id) => osm.roads.find((r) => r[0] === id)[1].slice()
-const routes = [
+const [northRoad, ...routes] = [
+  // Follow the continuous prefectural road across OSM way boundaries so
+  // concrete drains have joints across the shoulder, not a diagonal grid.
+  [425640691, 425640692, 420909935, 420909934, 161838074].flatMap((id, i) =>
+    points(id).slice(i ? 1 : 0),
+  ),
   points(161835508).reverse(),
   [...points(161838076).reverse(), ...points(777419311).slice(1)],
 ].map((path) => {
@@ -180,15 +236,38 @@ const routes = [
   }
   return stations
 })
+const northRows = new Map()
+for (const s of northRoad) {
+  const endZ = s.z + s.dz * s.l,
+    endX = s.x + s.dx * s.l
+  const first = Math.floor((Math.min(s.z, endZ) - 13) / 32)
+  const last = Math.floor((Math.max(s.z, endZ) + 13) / 32)
+  for (let i = first; i <= last; i++) {
+    let row = northRows.get(i)
+    if (!row) {
+      row = { left: Infinity, right: -Infinity, routes: [[]] }
+      northRows.set(i, row)
+    }
+    row.left = Math.min(row.left, s.x - 13, endX - 13)
+    row.right = Math.max(row.right, s.x + 13, endX + 13)
+    row.routes[0].push(s)
+  }
+}
 function uv(x, z, bank, out) {
-  if (z < -2 || z > 425 || x < -77 || x > 143) {
+  const north = z < -2
+  const row = north && northRows.get(Math.floor(z / 32))
+  if (
+    north
+      ? !row || x < row.left || x > row.right
+      : z > 425 || x < -77 || x > 143
+  ) {
     out.push(x, z, bank)
     return
   }
   let A = x,
     B = z,
     best = Infinity
-  for (const route of routes) {
+  for (const route of north ? row.routes : routes) {
     let a = 0,
       b = 0,
       total = 0,
@@ -208,7 +287,7 @@ function uv(x, z, bank, out) {
       b += (s.sum + along) * w
     }
     if (total && dist < best) {
-      A = a / total
+      A = a / total + (north ? repeats.kerb * 0.5 : 0)
       B = b / total
       best = dist
     }
@@ -228,12 +307,14 @@ let wetGround,
 export function current(t, rain = 0, wetness = 0) {
   time.value = t
   shower.value = rain
+  if (moisture.value !== wetness) boards.color.setScalar(1 - 0.34 * wetness)
   moisture.value = wetness
   const wet = rain > 0.001 || wetness > 0.001
   if (wet === active) return
   active = wet
   if (!wetGround) {
     wetGround = land.clone()
+    wetGround.defaultAttributeValues = land.defaultAttributeValues
     wetGround.onBeforeCompile = wetPavement
     wetStream = water.clone()
     wetStream.onBeforeCompile = (shader) => streamProgram(shader, true)
@@ -380,7 +461,7 @@ const pebbles = texture(768, 768, (a, w, h) => {
   }
 })
 pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
-const riffles = rippleMap()
+export const riffles = rippleMap()
 const water = new T.MeshPhongMaterial({
   color: 0x6a9997,
   side: T.DoubleSide,
@@ -397,14 +478,14 @@ function streamProgram(shader, wet) {
     ripple: { value: riffles },
   })
   shader.vertexShader =
-    'attribute vec3 flow; varying vec3 river;\n' +
+    'attribute vec4 flow; varying vec4 river; varying float brook;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nriver=flow;',
+      '#include <begin_vertex>\nbrook=step(1.5,flow.w); river=vec4(flow.xyz,flow.w-2.*brook);',
     )
   shader.fragmentShader =
     `
-  varying vec3 river;
+  varying vec4 river; varying float brook;
   uniform sampler2D gravel,ripple;
   uniform float uTime;
   ${streamMotion}
@@ -440,6 +521,9 @@ function streamProgram(shader, wet) {
     float fresnel=pow(1.-clamp(dot(-eye,N),0.,1.),3.);
     float caustic=.93+.15*sin(3.7*waves.x+2.2*waves.y);
     vec3 base=mix(vec3(.029,.098,.089),bed*vec3(.63,.86,.69),.43+.48*edge);
+    // The shallow, clear creeks pick up warm gravel below and green
+    // banks on either side instead of reflecting a broad blue sky.
+    base=mix(base,bed*vec3(.81,.91,.69)+vec3(.007,.027,.022),.68*brook);
     base=base*caustic*(.39+outgoingLight*2.7);
     vec3 specularTint=mix(vec3(.69,.91,.96),vec3(1.),fresnel);
     float spec=clamp(dot(N,normalize(sunRay-eye)),0.,1.);
@@ -449,7 +533,7 @@ function streamProgram(shader, wet) {
     // stretch along the direction of flow before breaking around the bank.
     float shore=1.-smoothstep(.81,1.97,river.z);
     float froth=clamp(moving.z*(1.1+2.25*shore),0.,1.)*smoothstep(.055,.34,river.z);
-    outgoingLight=mix(base,mirror*specularTint,.32+.61*fresnel-.13*edge);
+    outgoingLight=mix(base,mirror*specularTint,.32+.61*fresnel-.13*edge-.118*brook*(1.-fresnel));
     outgoingLight=mix(outgoingLight,vec3(.593,.684,.696)*(.41+outgoingLight),froth*.66*nearWave);
     ${wet ? 'glitter*=1.-.88*showerRate;' : ''}
     outgoingLight+=glitter*mix(vec3(1.,.92,.71),vec3(1.,.61,.315),max(twilight,dawn));
@@ -462,13 +546,16 @@ function streamProgram(shader, wet) {
     `
         : ''
     }
+    // A deck screens both the sky and its reflected light. Keep the
+    // darkness even beyond the moving shadow cascade.
+    outgoingLight*=1.-.79*smoothstep(0.,1.,river.w);
     #include <opaque_fragment>`,
     )
 }
-function geometry(vertices, tris, extra, attr) {
+function geometry(vertices, tris, extra, attr, size = 3) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  geo.setAttribute(attr, new T.Float32BufferAttribute(extra, 3))
+  geo.setAttribute(attr, new T.Float32BufferAttribute(extra, size))
   geo.setIndex(tris)
   geo.computeVertexNormals()
   return geo
@@ -488,6 +575,7 @@ export function terrainExtent(cx, cz, hasPaddy = false) {
   return extent
 }
 function terrainTile(x, z, lots) {
+  const turf = turfTile(x, z)
   let hasPaddy = false
   const indices = [],
     distant = [],
@@ -500,28 +588,27 @@ function terrainTile(x, z, lots) {
     wet = new Map()
   const center = {}
   function vertex(u, v) {
-    const k = (u - x) * 2 * 256 + (v - z) * 2
+    const k = (u - x) * 4 * 512 + (v - z) * 4
     if (byKey.has(k)) return byKey.get(k)
     const index = pos.length / 3
     byKey.set(k, index)
     let y = ground(u, v)
     const f = shopAt(u, v, 0.56)
     if (f) y = Math.min(y, f.y - 0.132)
-    let bank = 0
+    const ditch = drainDepth(u, v)
+    y -= ditch
+    let bank = Math.min(1, ditch * 2.54)
     if (streamVertex(u, v, y, center)) {
       const { level, depth, vx, vz } = center
-      if (depth > -0.05) {
-        const cut = Math.min(1, Math.max(0, (depth + 0.03) / 0.68))
-        y += (level - 0.51 - y) * cut
-        bank = Math.min(1, cut * 1.7)
-      }
+      y = center.bed
+      bank = center.bank
       wet.set(index, waterPos.length / 3)
       waterPos.push(u, level, v)
-      flow.push(vx, vz, depth)
+      flow.push(vx, vz, depth, center.shade + (center.r < 1 ? 2 : 0))
       recordStream(u, v, center)
     }
     pos.push(u, y, v)
-    uv(u, v, bank || -lotAt(lots, u, v), tex)
+    uv(u, v, bank || -lotAt(lots, Math.round(u), Math.round(v)), tex)
     return index
   }
   const nFine = 4
@@ -530,10 +617,19 @@ function terrainTile(x, z, lots) {
       const u = x + i,
         v = z + j
       const margin = riverMargin(u + 2, v + 2)
+      const step = Math.min(gradeStep(u, v), streamStep(u, v), drainStep(u, v))
       const n =
-        margin > -3.8 || graded(u, v) || shopAt(u + 2, v + 2, 4.1) ? nFine : 1
+        step < 1
+          ? 4 / step
+          : margin > -3.8 ||
+              graded(u, v) ||
+              lanes.refined(u, v) ||
+              shopAt(u + 2, v + 2, 4.1)
+            ? nFine
+            : 1
       const l = 4 / n,
         first = indices.length
+      turf.record(u, v, first, n)
       for (let a = 0; a < n; a++)
         for (let b = 0; b < n; b++) {
           const X = u + a * l,
@@ -554,7 +650,7 @@ function terrainTile(x, z, lots) {
         }
       const flooded = floodedBlock(u, v)
       if (flooded) hasPaddy = true
-      if (n === 1 || margin > -3.8 || flooded) {
+      if (n !== nFine || margin > -3.8 || flooded) {
         for (let k = first; k < indices.length; k++) distant.push(indices[k])
       } else {
         // At distance the centre and edge midpoints are sufficient. Keep the
@@ -578,6 +674,9 @@ function terrainTile(x, z, lots) {
       }
     }
   const detailed = geometry(pos, indices, tex, 'road')
+  turf.attach(detailed)
+  const lane = lanes.markers(pos)
+  if (lane) detailed.setAttribute('laneProfile', new T.BufferAttribute(lane, 2))
   let tile
   if (distant.length < indices.length * 0.92) {
     const coarse = new T.BufferGeometry()
@@ -611,7 +710,7 @@ function terrainTile(x, z, lots) {
   if (waterIndex.length) {
     const patch = mesh(
       waterLayer,
-      geometry(waterPos, waterIndex, flow, 'flow'),
+      geometry(waterPos, waterIndex, flow, 'flow', 4),
       water,
       0,
       0,
@@ -628,97 +727,130 @@ const abutment = new T.MeshLambertMaterial({
   color: 0x8c887c,
   side: T.DoubleSide,
 })
-function span(path, width) {
+const boards = photo('m2')
+boards.onBeforeCompile = cedarPanels
+function span(path, width, id) {
+  const wood = id === eastFootpath
   const pos = [],
     tex = [],
     tri = []
   const sides = [],
     strips = [],
     sideUV = []
-  function fascia(u, v, height, station, start, lift) {
-    const y = ground(u, v) + lift
-    const k = sides.length / 3
-    sides.push(u, y, v, u, y - height, v)
-    sideUV.push(station, 1, station, 1 - height)
-    if (!start) strips.push(k - 2, k, k - 1, k - 1, k, k + 1)
+  const frames = bridgeFrames(path)
+  if (frames.length < 2) return
+  const start = frames[0],
+    finish = frames.at(-1)
+  // On the wide bridge the two mapped footways extend just outside the
+  // parapets. Keep both routes on the same projecting concrete slab.
+  const w = width + (width > 12 ? 0.7 : width < 2 ? 0.58 : 0.46)
+  const apron = width < 2 ? 2.34 : 1.35
+  const channel = {}
+  function approach({ x, z, nx, nz }, sign) {
+    const dx = -nz,
+      dz = nx
+    // An oblique cut can extend into the approach by one more triangle.
+    // Follow the same excavation test used by the terrain, including the
+    // finer sampling at creek mouths and the dry shoulder of a culvert.
+    const pad = Math.max(Math.abs(dx), Math.abs(dz), Math.abs(dx - dz)) + 0.08
+    const radius = Math.ceil(Math.hypot(w * 0.5 + pad, width * 0.5 + pad))
+    const step = streamStep(x, z)
+    let extent = apron
+    for (let a = Math.ceil(x - radius); a <= x + radius; a += step)
+      for (let b = Math.ceil(z - radius); b <= z + radius; b += step) {
+        const along = sign * ((a - x) * dx + (b - z) * dz)
+        if (along + pad <= extent || along > width * 0.5 + pad) continue
+        if (Math.abs((a - x) * dz - (b - z) * dx) > w * 0.5 + pad) continue
+        if (streamVertex(a, b, ground(a, b), channel) && channel.bank > 0)
+          extent = along + pad
+      }
+    return extent
   }
-  for (let i = 1; i < path.length; i++) {
-    const [x, z] = path[i - 1],
-      [X, Z] = path[i],
-      length = Math.hypot(X - x, Z - z)
-    if (!length) continue
-    const dx = (X - x) / length,
-      dz = (Z - z) / length,
-      w = width + (width < 2 ? 0.58 : 0.46)
-    const apron = width < 2 ? 2.34 : 1.35
-    // The river cut is sampled on the one-metre grid of terrainTile.
-    // Where a bank meets a road obliquely its last lowered vertex can
-    // lie beyond the mapped bridge. Return the deck onto solid ground,
-    // including that vertex's neighbouring triangle in the road direction.
-    function approach(u, v, sign) {
-      const pad = Math.max(Math.abs(dx), Math.abs(dz), Math.abs(dx - dz)) + 0.08
-      const radius = Math.ceil(Math.hypot(w * 0.5 + pad, width * 0.5 + pad))
-      let extent = apron
-      for (let a = Math.ceil(u - radius); a <= u + radius; a++)
-        for (let b = Math.ceil(v - radius); b <= v + radius; b++) {
-          const along = sign * ((a - u) * dx + (b - v) * dz)
-          if (along + pad <= extent || along > width * 0.5 + pad) continue
-          if (Math.abs((a - u) * dz - (b - v) * dx) > w * 0.5 + pad) continue
-          if (riverMargin(a, b) <= -0.03) continue
-          if (roadMargin(a, b, true) > 0.075 || roadMargin(a, b) < -0.188)
-            extent = along + pad
-        }
-      return extent
-    }
-    const lead = i === 1 ? approach(x, z, -1) : apron
-    const tail = i === path.length - 1 ? approach(X, Z, 1) : apron
-    const total = length + lead + tail
-    const n = Math.ceil(total * 2),
-      m = Math.ceil(w * 2)
-    const easeIn = lead > apron ? total / lead : 6
-    const easeOut = tail > apron ? total / tail : 6
-    const lift = (j) =>
-      0.002 + 0.029 * Math.min(1, (j / n) * easeIn, ((n - j) / n) * easeOut)
-    for (let j = 0; j <= n; j++) {
-      const v = (j / n) * total - lead
+  const lead = approach(start, -1),
+    tail = approach(finish, 1)
+  function extend({ x, z, nx, nz, d }, length) {
+    return { x: x - nz * length, z: z + nx * length, nx, nz, d: d + length }
+  }
+  frames.unshift(extend(start, -lead))
+  frames.push(extend(finish, tail))
+
+  // A single indexed strip. The shared miter is sampled only once on both
+  // spans, never capped or returned to the ground at an interior node.
+  const stations = []
+  const m = 2 * Math.ceil(w * 1.25)
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1],
+      b = frames[i]
+    const n = Math.ceil((b.d - a.d) * 2.5)
+    for (let j = i === 1 ? 0 : 1; j <= n; j++) {
+      const t = j / n
+      const d = a.d + (b.d - a.d) * t
+      const x = a.x + (b.x - a.x) * t,
+        z = a.z + (b.z - a.z) * t
+      const nx = a.nx + (b.nx - a.nx) * t,
+        nz = a.nz + (b.nz - a.nz) * t
+      const blend = Math.min(1, (d + lead) / lead, (finish.d + tail - d) / tail)
+      const lift = 0.002 + 0.031 * blend
+      stations.push(d)
       for (let l = 0; l <= m; l++) {
-        const u = (l / m - 0.5) * w,
-          a = x + v * dx + u * dz,
-          b = z + v * dz - u * dx
+        const u = (l / m - 0.5) * w
+        const X = x + u * nx,
+          Z = z + u * nz
         const k = pos.length / 3
-        pos.push(a, ground(a, b) + lift(j), b)
-        uv(a, b, 0, tex)
-        if (j && l) tri.push(k - m - 2, k - 1, k - m - 1, k - m - 1, k - 1, k)
+        pos.push(X, ground(X, Z) + lift, Z)
+        // The raster road mask is half a metre per pixel. It can expose
+        // thin strips of turf on bends. Carry the real deck outline instead.
+        const paving =
+          width >= 2.5 ? -2 - blend * (l === 0 || l === m ? 0.63 : 1) : 0
+        if (wood) tex.push((d + 0.5) / 1.255, u / 2.531)
+        else uv(X, Z, paving, tex)
+        if (stations.length > 1 && l)
+          tri.push(k - m - 2, k - 1, k - m - 1, k - m - 1, k - 1, k)
       }
     }
-    // The deck meets excavated banks at an angle. Close both sides and
-    // return the abutments downhill so the water never shows through a gap.
-    for (const sign of [-1, 1]) {
-      for (let j = 0; j <= n; j++) {
-        const a = sign * w * 0.5,
-          b = (j / n) * total - lead
-        const depth = Math.min(b, length - b) < 0.62 ? 1.23 : 0.26
-        fascia(
-          x + a * dz + b * dx,
-          z - a * dx + b * dz,
-          depth,
-          b,
-          j === 0,
-          lift(j),
-        )
+  }
+  function fascia(row, col, height, station, first) {
+    const offset = 3 * (row * (m + 1) + col)
+    const x = pos[offset],
+      y = pos[offset + 1],
+      z = pos[offset + 2]
+    const k = sides.length / 3
+    sides.push(x, y, z, x, y - height, z)
+    sideUV.push(station, 1, station, 1 - height)
+    if (!first) strips.push(k - 2, k, k - 1, k - 1, k, k + 1)
+  }
+  for (const col of [0, m]) {
+    for (let row = 0; row < stations.length; row++) {
+      const d = stations[row]
+      let depth = Math.min(d, finish.d - d) < 0.62 ? 1.23 : 0.26
+      if (id === confluenceBridge && d < frames[2].d + 2.62) {
+        // The approach doubles as a low box culvert. Follow the oblique
+        // stream at each cheek, leaving its central current unobstructed.
+        const k = (row * (m + 1) + col) * 3
+        const margin = riverMargin(pos[k], pos[k + 2])
+        depth =
+          0.302 + 0.928 * Math.max(0, Math.min(1, (0.328 - margin) / 0.361))
       }
-      for (let l = 0; l <= m; l++) {
-        const a = (l / m - 0.5) * w,
-          b = sign === 1 ? length + tail : -lead
-        fascia(
-          x + a * dz + b * dx,
-          z - a * dx + b * dz,
-          1.23,
-          a,
-          l === 0,
-          lift(0),
-        )
+      fascia(row, col, depth, d, row === 0)
+    }
+  }
+  for (const row of [0, stations.length - 1])
+    for (let l = 0; l <= m; l++)
+      fascia(row, l, 1.23, (l / m - 0.5) * w, l === 0)
+  // Looking upstream from the bank, close the underside of these short
+  // openings with the same wall mesh. Keep the abutments out of the flow.
+  if (wood || id === confluenceBridge || id === fieldBridge) {
+    for (let row = 0; row < stations.length; row++) {
+      const d = stations[row]
+      const depth =
+        id === confluenceBridge && d < frames[2].d + 2.62 ? 0.302 : 0.26
+      const k = sides.length / 3
+      for (const col of [0, m]) {
+        const a = 3 * (row * (m + 1) + col)
+        sides.push(pos[a], pos[a + 1] - depth, pos[a + 2])
+        sideUV.push(d, col === 0 ? 0 : w)
       }
+      if (row) strips.push(k - 2, k, k - 1, k - 1, k, k + 1)
     }
   }
   const wall = new T.BufferGeometry()
@@ -729,13 +861,16 @@ function span(path, width) {
   const foundation = mesh(scene, wall, abutment, 0, 0, 0)
   foundation.castShadow = false
   foundation.userData.tile = [...path[0], 115]
-  const o = mesh(scene, geometry(pos, tri, tex, 'road'), land, 0, 0, 0)
-  groundMeshes.push(o)
+  const surface = wood
+    ? geometry(pos, tri, tex, 'uv', 2)
+    : geometry(pos, tri, tex, 'road')
+  const o = mesh(scene, surface, wood ? boards : land, 0, 0, 0)
+  if (!wood) groundMeshes.push(o)
   o.castShadow = false
   o.userData.tile = [...path[0], 170]
 }
-export function shoreline(leaves) {
-  riverbanks(maps[1], maps[4], leaves)
+export function shoreline() {
+  return riverbanks(maps[1], maps[4], time)
 }
 export function landscape(lots) {
   fillPaddies(
@@ -750,7 +885,7 @@ export function landscape(lots) {
   for (let x = -800; x < 600; x += 100)
     for (let z = -1400; z < 600; z += 100) terrainTile(x, z, lots)
   span(tosoBridge[1], tosoBridge[3])
-  for (const [id, p, , w, , , bridge] of osm.roads)
-    if (bridge && id !== 777419306 && id !== 777427602)
-      span(p, id === 161838073 ? 12.19 : w)
+  for (const [id, p, , w, , , bridge] of crossingSections)
+    if (bridge && id > 0 && id !== 777419306 && id !== 777427602)
+      span(p, id === 161838073 ? 12.19 : w, id)
 }

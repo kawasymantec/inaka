@@ -15,20 +15,21 @@ import { glaze, glassFront, darkGlass } from './reflections.js'
 import {
   plaster,
   woodwork,
+  tiledBox,
   dressedBase,
   drainRun,
   streak,
   meterBay,
   condenser,
 } from './architecture.js'
-import { block } from './collision.js'
+import { block, overhang, roadMargin } from './collision.js'
 
 const plane = new T.PlaneGeometry()
 const cedar = woodwork(1.17, 2.64, 0xcdbda7)
 const lightCedar = woodwork(1.3, 2.65)
 lightCedar.color.setRGB(1.54, 1.62, 1.61)
 const shutter = woodwork(1.31, 2.51, 0xd3c3ad)
-const slate = cladding('m1', 1.64, 1.11, 0x959699)
+const slate = tiledBox(1.64, 1.11, 0x959699)
 const sandstone = cladding('m0', 1.71, 1.72, 0xaba69d)
 function trim(color, range) {
   const m = new T.MeshPhongMaterial({ color, specular: 0x28231e, shininess: 9 })
@@ -60,9 +61,9 @@ function finish(mat) {
     shader.fragmentShader =
       'varying vec2 wallUV;\n' +
       shader.fragmentShader.replace(
-        '#include <map_fragment>',
+        '#include <color_fragment>',
         `
-    #include <map_fragment>
+    #include <color_fragment>
     float shade=1.-.32*smoothstep(.78,1.,wallUV.y)-.21*(1.-smoothstep(.00,.12,wallUV.y));
     diffuseColor.rgb*=shade;
    `,
@@ -455,6 +456,62 @@ export function residence(g, { id, w, h, r, f, sx, sz, floor, type, dist }) {
   }
 }
 
+// Low wooden service bay where the stone lane curves towards the river.
+// The high side of the sheet roof abuts the rear wall.
+export function riversideWing(parent, width, depth, wing) {
+  const { x, z, w, d } = wing
+  const r = parent.rotation.y
+  const y = ground(x, z) - 0.05
+  const g = group(
+    parent,
+    (width + w) * 0.5,
+    y - parent.position.y,
+    (d - depth) * 0.5,
+  )
+  block(x, z, w, d, true, r, 2.87)
+  overhang(x, z, w + 0.45, d + 0.61, r, y + 2.456, y + 3.05)
+  box(g, sandstone, 0, -1.302, 0, w + 0.036, 3.29, d + 0.089)
+  box(g, siding, 0, 1.481, 0, w, 2.28, d)
+  const front = group(g, 0, 0, d * 0.5)
+  for (let j = 0; j < 4; j++) {
+    const u = w * (j / 3 - 0.5)
+    box(front, posts, u, 1.48, 0.038, 0.09, 2.305, 0.098)
+    if (j < 3)
+      windowBay(front, u + w / 6, 1.628, w * 0.222, 0.817, 6 + j, true, false)
+  }
+  box(front, dark, 0, 0.438, 0.051, w + 0.121, 0.123, 0.121)
+  box(front, iron, 0, 2.445, 0.295, w + 0.381, 0.105, 0.101)
+  cyl(front, iron, w * 0.5 - 0.09, 1.19, 0.28, 0.041, 2.54, 0.041, 8)
+  const cap = group(g, 0, 2.799, 0)
+  cap.rotation.x = 0.188
+  box(cap, slate, 0, 0, 0, w + 0.43, 0.124, d + 0.624)
+  for (let j = 0; j <= 16; j++)
+    box(
+      cap,
+      rails,
+      (w + 0.37) * (j / 16 - 0.5),
+      0.069,
+      0,
+      0.025,
+      0.042,
+      d + 0.61,
+    )
+  box(g, cedar, 0, 2.794, -d * 0.5 + 0.032, w, 0.403, 0.07)
+  for (let i = 0; i < 5; i++) {
+    const u = (i / 5 - 0.4) * d
+    box(
+      g,
+      cedar,
+      w * 0.5 - 0.043,
+      2.635 - u * 0.096,
+      u,
+      0.098,
+      Math.max(0.029, 0.254 - u * 0.192),
+      d * 0.2,
+    )
+  }
+}
+
 // Model the street-side walls of houses and potteries in three dimensions.
 // Unseen service sides retain the survey-style siding maps as a distant LOD.
 export function domesticSide(g, length, h, id, type, side, shop, dist) {
@@ -645,14 +702,32 @@ export function frontGarden(g, w, f, id, garden) {
       height,
     )
   }
-  const u = w * 0.5 - Math.min(1.11, w * 0.121),
-    v = f + 0.527
-  const level = levelAt(g, u, v)
+  let u = w * 0.5 - Math.min(1.11, w * 0.121)
+  const v = f + 0.527
   const side = id % 4
   if (side === 0 || side === 1) {
     const width = Math.min(w * 0.24, 1.913)
+    // At angled junctions the far corner of a long bed can protrude into
+    // another street. Slide it along the wall without crowding the entrance.
+    const c = Math.cos(g.rotation.y),
+      s = Math.sin(g.rotation.y)
+    function clearance(u) {
+      let margin = -Infinity
+      for (const a of [u - width / 2, u + width / 2])
+        for (const b of [v - 0.28, v + 0.28])
+          margin = Math.max(
+            margin,
+            roadMargin(
+              g.position.x + c * a + s * b,
+              g.position.z - s * a + c * b,
+            ),
+          )
+      return margin
+    }
+    for (let a = u - 0.2; a > 2 + width / 2 && clearance(u) > -0.1; a -= 0.2)
+      if (clearance(a) < clearance(u)) u = a
     const high = Math.max(
-      level,
+      levelAt(g, u, v),
       levelAt(g, u - width * 0.5, v),
       levelAt(g, u + width * 0.5, v),
     )

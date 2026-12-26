@@ -39,12 +39,19 @@ try {
   const { scene, T } = await vite.ssrLoadModule('/engine.js')
   const { reserveEntrances } = await vite.ssrLoadModule('/propertyPlots.js')
   const { plantRoom, surfaceAt } = await vite.ssrLoadModule('/planting.js')
-  const { ground } = await vite.ssrLoadModule('/terrain.js')
+  const { ground, streetSections } = await vite.ssrLoadModule('/terrain.js')
   const { fitDwellings, gradeDwellings, treeSite, isPottery } =
     await vite.ssrLoadModule('/residentialLots.js')
   const { irrigate, paddyLevel } = await vite.ssrLoadModule('/irrigation.js')
-  const { block, blocks, collides, intersects, roadMargin, riverMargin } =
-    await vite.ssrLoadModule('/collision.js')
+  const {
+    block,
+    blocks,
+    collides,
+    intersects,
+    roadMargin,
+    riverMargin,
+    vehicleBody,
+  } = await vite.ssrLoadModule('/collision.js')
   const layout = fitDwellings(
     (await vite.ssrLoadModule('/data/layout.json')).default,
   )
@@ -62,10 +69,11 @@ try {
   const houses = [],
     probes = [],
     doors = []
-  for (const [id, x, z, r, w, d] of layout.houses) {
+  for (const [id, x, z, r, w, d, , wing] of layout.houses) {
     // Reserve the entire shell of a shop, including its walkable display area.
     const rect = block(x, z, w, d, true, r)
     houses.push(rect)
+    if (wing) houses.push(block(wing.x, wing.z, wing.w, wing.d, true, r))
     const { c, s } = rect
     const a = x + s * d * 0.5,
       b = z + c * d * 0.5
@@ -108,6 +116,27 @@ try {
   const before = blocks.length
   const runs = buildPropertyEdges(layout, skip)
   const added = blocks.slice(before)
+  // Sweep the physical truck continuously along each mapped vehicle
+  // segment. Include the front and rear bumpers beyond the end points.
+  const buildings = houses.concat(added)
+  for (const [id, path, kind] of streetSections) {
+    if (['footway', 'path', 'steps'].includes(kind)) continue
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        [X, Z] = path[i]
+      const sweep = vehicleBody(
+        (X + x) * 0.5,
+        (Z + z) * 0.5,
+        Math.atan2(X - x, Z - z),
+      )
+      sweep.d += hypot(X - x, Z - z) * 0.5
+      const hit = buildings.find((b) => intersects(sweep, b))
+      assert.ok(
+        !hit,
+        `road ${id} segment ${i} blocked by property at ${hit?.x}, ${hit?.z}`,
+      )
+    }
+  }
   const walks = new Set()
   let grass = 0
   for (const { x, z, id, clear } of probes) {

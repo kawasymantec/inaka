@@ -41,6 +41,20 @@ for (const name of [
   'surface.bin',
   'surface.png',
   'boards.webp',
+  'faces.webp',
+  'neighbors.webp',
+  'nape.webp',
+  'kin.webp',
+  'andesite.webp',
+  'compare/garden.jpg',
+  'compare/creek.jpg',
+  'compare/bend.jpg',
+  'compare/hydrangea.jpg',
+  'compare/hydrangea-control.jpg',
+  'compare/garden-control.jpg',
+  'compare/bend-control.jpg',
+  'compare/creek-control.jpg',
+  'compare/stroll.mp4',
   'compare/streams.mp4',
 ]) {
   const data = files.get(prefix + name)?.data
@@ -58,6 +72,10 @@ for (const name of [
   'shower',
   'motor',
   'contact',
+  'audio/bike',
+  'audio/falls',
+  'audio/market',
+  'audio/stalls',
 ]) {
   const sound = files.get(prefix + name + '.mp3')
   assert.ok(

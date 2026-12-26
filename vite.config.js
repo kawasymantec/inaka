@@ -41,6 +41,8 @@ export default defineConfig({
           if (id.includes('node_modules/three/')) return 'three'
           if (id.includes('imari-dem')) return 'elevation'
           if (id.includes('data/')) return 'village'
+          // Scene construction stays cacheable while the game controls change.
+          if (id.endsWith('/world.js')) return 'scenery'
           // Static site builders have no dependency on the live game loop.
           // Keep them in a cacheable chunk when the controls or story change.
           if (

@@ -14,6 +14,9 @@ import { createAlbum } from './scrapbook.js'
 import './album.css'
 import { pictureLabel, nextPicture, tune } from './quality.js'
 import { fair } from './festival.js'
+import { byCounter, games, snacksById, yen } from './fair/program.js'
+import { setHairpin } from './fair/hairpin.js'
+import { snacks } from './fair/snacks.js'
 import { launch, followFireworks } from './hanabi.js'
 import { fauna } from './fauna.js'
 import { develop } from './finish.js'
@@ -52,6 +55,7 @@ import {
   waterLayer,
   cull,
 } from './world.js'
+import { meadow } from './meadow.js'
 import { wind } from './plants.js'
 import {
   scenic,
@@ -61,18 +65,33 @@ import {
   zoom,
   eyeLevel,
   adjustFinder,
+  liftCamera,
 } from './viewfinder.js'
 import { surfaceAt } from './planting.js'
 import { current } from './landscape.js'
 import { driftOnStream } from './drifters.js'
 import { waterAt, wetStep } from './ripples.js'
+import { footLevel, riverStep, riverPace, fordDepth } from './wading.js'
 import { scatterCargo, updateCargo } from './cargoImpact.js'
 import { reflections } from './reflections.js'
 import { createCrowd } from './crowd.js'
 import { countryRide } from './countryRide.js'
-import { carBlocked, vehicleBody, overlaps, roadMargin } from './collision.js'
+import {
+  carBlocked,
+  vehicleBody,
+  overlaps,
+  roadMargin,
+  riverMargin,
+  intersects,
+} from './collision.js'
+import { pedal } from './pedal.js'
+import { falls } from './fallsProfile.js'
+import { waterfall } from './waterfall.js'
+const cascade = waterfall()
 import { getInOrOut } from './boarding.js'
 import { person, truck } from './people.js'
+import { express } from './heads.js'
+import { caught, dialogueShot } from './encounters.js'
 const $ = (id) => document.getElementById(id)
 import { walkingSpeed, runningSpeed, teaSpeed } from './motion.js'
 const hero = person(84.7, 61, undefined, 'haru'),
@@ -82,7 +101,8 @@ local.g.rotation.y = 0.2
 hero.g.rotation.y = car.rotation.y = -2.72
 car.rig.ground()
 import { drawMap, markerAt } from './map.js'
-import { sights, openSights } from './sights.js'
+import { waypoint } from './waypoint.js'
+import { sights, openSights, bikeSite, creek, cascades } from './sights.js'
 import { calendars } from './farmyards.js'
 import * as audio from './sound.js'
 const { sin, cos, min, max, hypot, abs, round } = Math
@@ -237,6 +257,12 @@ const save = readProgress(
   steps.length,
   side.map((item) => item.title),
 )
+const treat = snacks(hero)
+function wearPin(id) {
+  setHairpin(hero.head, id)
+  if (car.rig.driverHead) setHairpin(car.rig.driverHead, id)
+}
+wearPin(save.fair.pin)
 const work = createFieldwork({
   hero,
   save,
@@ -254,10 +280,16 @@ const work = createFieldwork({
     hud()
   },
 })
-const crowd = createCrowd(people, walkers, car, alertCop)
-const cyclist = countryRide(crowd, alertCop)
+const crowd = createCrowd(people, walkers, car, (n) =>
+  alertCop(n, driving || bicycle.riding ? 'collision' : 'bump'),
+)
+const cyclist = countryRide(crowd, (n) =>
+  alertCop(n, driving || bicycle.riding ? 'collision' : 'bump'),
+)
 crowd.join(cyclist)
 const celebration = fair(crowd, kid, potter, widow, walkers)
+const bicycle = pedal(hero, crowd, notify)
+const onFoot = () => !driving && !bicycle.active && !transfer
 let driving = false,
   yaw = -2.72,
   pitch = 0.111,
@@ -289,7 +321,8 @@ const delivery = [
 ]
 let job = -1,
   limit = 0,
-  boost = 0
+  boost = 0,
+  boostName = '麦茶'
 const cargo = group(car, 0, 0.77, 0.56)
 cargo.scale.set(0.897, 1, 0.95)
 for (let i of [-1, 1]) {
@@ -322,7 +355,7 @@ function requestRun() {
     ],
   )
 }
-function endRun(success) {
+function endRun(success, silent = false) {
   if (job < 0) return
   cargo.visible = false
   job = -1
@@ -333,7 +366,7 @@ function endRun(success) {
     if (heat) clearHeat(false)
     audio.chime()
     notify('運搬完了　＋¥2,500')
-  } else notify('運搬中止　集荷場から再挑戦できます')
+  } else if (!silent) notify('運搬中止　集荷場から再挑戦できます')
   hud()
 }
 function shipment(dt) {
@@ -346,7 +379,7 @@ function shipment(dt) {
       cargo.visible = true
       limit = 85
       notify('積み込み完了　北へ向かおう')
-    } else if (job === 2 || job === 3) alertCop(2)
+    } else if (job === 2 || job === 3) alertCop(2, 'cargo')
     audio.tone(640)
     hud()
   }
@@ -362,7 +395,9 @@ function buy() {
         '¥140 で買う',
         () => {
           save.money -= 140
-          boost = 60
+          boost = Math.max(60, boost)
+          treat.clear()
+          boostName = '麦茶'
           hero.motion.act('tea')
           persist()
           hud()
@@ -388,9 +423,10 @@ function openCamera(
   item = album.near ? album.point : null,
   waitForSun = false,
 ) {
-  if (driving || transfer || work.busy || heat || scenic) return
+  if (!onFoot() || work.busy || heat || scenic) return
   toggleFinder()
   if (!item || !scenic) return
+  if (item === creek) liftCamera()
   if (waitForSun && item.id === 'field') {
     save.minute = item.high ? 376 : 487
     clearSky()
@@ -437,7 +473,7 @@ const album = createAlbum({
   distance: dist,
   frame: openCamera,
   available: () => job < 0 && !heat && !transfer && !work.busy,
-  onFoot: () => !driving && !transfer,
+  onFoot,
   onSelect: (item) => {
     if (item) pin = null
     hud()
@@ -464,8 +500,8 @@ function hud() {
   if (album.point) {
     $('quest').textContent = '夏の写真帳　' + album.point.title
     $('goal').textContent = album.near
-      ? driving
-        ? '車を降りて撮影しよう'
+      ? !onFoot()
+        ? '降りて撮影しよう'
         : '撮影場所に到着　・　調べる'
       : album.point.district + 'に向かう'
   }
@@ -476,18 +512,19 @@ function hud() {
       : '地図に記した場所に向かう'
   }
   $('hud').classList.toggle('excursion', !!pin)
+  $('hud').classList.toggle('cycling', bicycle.riding)
   for (const icon of [$('task'), $('marker')])
     icon.querySelector('em').textContent = pin ? '●' : '!'
   $('money').textContent = save.money.toLocaleString('ja-JP')
   $('wanted').textContent = heat ? '★'.repeat(heat) + '☆'.repeat(3 - heat) : ''
   $('keys').innerHTML = (
-    driving
+    driving || bicycle.riding
       ? [
           ['W S', '前進・後退'],
           ['A D', 'ハンドル'],
           ['Space', 'ブレーキ'],
           ['F', '降りる'],
-          ['Q', '警笛'],
+          ['Q', bicycle.riding ? 'ベル' : '警笛'],
           ['M', '地図'],
         ]
       : [
@@ -496,16 +533,18 @@ function hud() {
           ['F', '乗車'],
           ['Q', '投石'],
           ['V', '写真'],
+          ['G', '縁日'],
           ['M', '地図'],
         ]
   )
     .map(([k, a]) => '<span><kbd>' + k + '</kbd>' + a + '</span>')
     .join('')
-  $('run').textContent = driving ? '加速' : '走る'
-  $('jump').textContent = driving ? '制動' : '跳ぶ'
-  $('attack').textContent = driving ? '警笛' : '投石'
+  $('run').textContent = driving ? '加速' : bicycle.riding ? '立ちこぎ' : '走る'
+  $('jump').textContent = driving || bicycle.riding ? '制動' : '跳ぶ'
+  $('attack').textContent = driving ? '警笛' : bicycle.riding ? 'ベル' : '投石'
 }
 function release() {
+  audio.bicycleDrive(0)
   keys.clear()
   drag = null
   stickId = null
@@ -513,8 +552,14 @@ function release() {
   $('stick').firstElementChild.style.transform = ''
 }
 let speaking = null,
+  talkShot = null,
   exchangeTime = 0
 function close() {
+  if (talkShot) {
+    hero.g.visible = true
+    talkShot = null
+    document.body.classList.remove('in-talk')
+  }
   speaking = null
   mode = ''
   $('hud').inert = false
@@ -581,6 +626,11 @@ function talk() {
   const step = steps[save.step]
   speaking = step[0]
   exchangeTime = 0
+  const npc = people.find((a) => a.g === speaking)
+  if (npc) {
+    talkShot = dialogueShot(npc, hero, crowd)
+    document.body.classList.add('in-talk')
+  }
   hero.motion.act('talk', step[0].position)
   panel('dialogue', step[3], '<p>' + step[4] + '</p>', [
     [step[5], complete],
@@ -609,6 +659,8 @@ function cancelErrand() {
 }
 function help(e) {
   speaking = e.npc.g
+  talkShot = dialogueShot(e.npc, hero, crowd)
+  document.body.classList.add('in-talk')
   exchangeTime = 0
   hero.motion.act('talk', speaking.position)
   const outside = e.title === circular || e.title === mowing
@@ -707,6 +759,7 @@ function openMap(region = null) {
             ],
           ]
         : []),
+      ...(canPlay() ? [['縁日で遊ぶ', () => openBooths()]] : []),
       ['夏の写真帳', album.open],
       ...(album.point
         ? [
@@ -776,8 +829,10 @@ function openMap(region = null) {
 function resetCar() {
   if (heat) return notify('追跡中は移動できません')
   endRun(false)
+  treat.clear()
   work.stop()
   transfer = null
+  bicycle.reset()
   car.rig.open(1, 0)
   driving = false
   speed = 0
@@ -814,16 +869,17 @@ function instructions() {
         ['跳ぶ', 'Space'],
         ['投石', 'Q'],
       ]) +
-      group('軽トラ', [
+      group('軽トラ・自転車', [
         ['乗る・降りる', 'F'],
         ['進む・戻る', 'W S'],
         ['ハンドル', 'A D'],
         ['加速・ブレーキ', 'Shift・Space'],
-        ['警笛', 'Q'],
-        ['訳ありの荷物', 'R'],
+        ['警笛・ベル', 'Q'],
+        ['訳ありの荷物（軽トラ）', 'R'],
       ]) +
       group('写真と散策', [
         ['地図', 'M'],
+        ['縁日で遊ぶ', 'G'],
         ['夏の写真帳', 'B'],
         ['写真モード', 'V'],
         ['撮影の高さ', 'C'],
@@ -831,7 +887,7 @@ function instructions() {
         ['写真を保存', 'Enter'],
         ['空模様の変更', 'Y'],
       ]) +
-      '</div><p>窯元の開いた入口から中へ進み、「調べる」を使うと絵付けができます。器物を壊したり、人を傷つけたりすると、駐在さんが追いかけてきます。</p><p>スマホでは左のスティックで移動し、画面をスワイプして見回します。右のボタンで調べたり、車を運転したりできます。</p>',
+      '</div><p>出発地点の近く、川側の路肩に古い自転車があります。横から乗って、坂道では立ちこぎを試してみてください。</p><p>窯元の開いた入口から中へ進み、「調べる」を使うと絵付けができます。器物を壊したり、人を傷つけたりすると、駐在さんが追いかけてきます。</p><p>スマホでは左のスティックで移動し、画面をスワイプして見回します。右のボタンで調べたり、車を運転したりできます。</p>',
     [
       ['メニューに戻る', menu],
       ['続ける', close],
@@ -867,7 +923,7 @@ function menu() {
       '</div>',
     [
       ['続ける', close],
-      ...(!driving && !transfer && !heat && !work.busy
+      ...(onFoot() && !heat && !work.busy
         ? [
             [
               '写真モード（V）',
@@ -878,6 +934,7 @@ function menu() {
             ],
           ]
         : []),
+      ...(canPlay() ? [['縁日で遊ぶ（G）', () => openBooths()]] : []),
       ['夏の写真帳（B）', album.open],
       ['里の地図', openMap],
       [
@@ -917,7 +974,7 @@ function menu() {
           panel(
             'menu',
             '最初から遊びますか？',
-            '<p>保存した物語と所持金をリセットします。</p>',
+            '<p>保存した物語・所持金・縁日の記録と景品をリセットします。</p>',
             [
               ['やめる', menu],
               [
@@ -947,7 +1004,26 @@ $('sound').onclick = () => {
 }
 let transfer = null
 function ride() {
-  if (transfer || work.busy || (!driving && hero.motion.busy)) return
+  if (
+    transfer ||
+    bicycle.changing ||
+    work.busy ||
+    (onFoot() && hero.motion.busy)
+  )
+    return
+  if (
+    bicycle.riding ||
+    (!driving && bicycle.near() && bicycle.distance() < dist(car.position))
+  ) {
+    if (bicycle.startRide()) {
+      release()
+      treat.clear()
+      speed = 0
+      lookTime = 0
+      interact()
+    }
+    return
+  }
   if (!driving && dist(car.position) >= 3.45) {
     notify(
       '軽トラまで ' +
@@ -1023,23 +1099,148 @@ function readCalendar(i) {
     ['読み終える', close],
   ])
 }
+function canPlay() {
+  return onFoot() && !work.busy && !heat && job < 0 && !stopScene && !scenic
+}
+function fieldAudio(playing = false) {
+  const p = pos()
+  audio.fairAmbience(playing ? 0 : hypot(p.x - 52, p.z + 12), playing)
+}
+function visit(item) {
+  // The central corridor belongs to the story. Use each counter's own
+  // approach, and walk around other guests or the player's parked truck.
+  const c = cos(item.yaw),
+    s = sin(item.yaw)
+  for (const out of [0, 0.36, -0.32, 0.92, 1.27]) {
+    for (const across of [0, 0.67, -0.67, 1.29, -1.29]) {
+      const x = item.x + c * across + s * out,
+        z = item.z - s * across + c * out
+      if (!crowd.canStand(x, z, 0.34) || byCounter({ x, z })?.id !== item.id)
+        continue
+      if (album.point) album.select(null)
+      pin = null
+      yaw = hero.g.rotation.y = Math.atan2(x - item.origin, z + 14)
+      pitch = 0.054
+      armLength = 3.61
+      room = shoulder = catView = 0
+      player.set(x, footing(x, z), z)
+      hero.motion.reset()
+      hero.g.visible = true
+      hud()
+      interact()
+      notify(item.name + 'の屋台に着きました')
+      return
+    }
+  }
+  notify('屋台の前が混み合っています。地図で広場にご案内します。')
+  setPin(item)
+}
+async function openBooths(index = -1) {
+  if (!canPlay()) {
+    notify(
+      !onFoot()
+        ? '乗り物を降りてから遊ぼう'
+        : 'ひと段落したら、縁日をのぞいてみよう',
+    )
+    return
+  }
+  close()
+  $('toast').textContent = ''
+  $('hud').inert = true
+  mode = 'fair'
+  audio.rev(-1)
+  fieldAudio(true)
+  function exit() {
+    close()
+    fieldAudio()
+    hud()
+    interact()
+  }
+  try {
+    const { openFair } = await import('./fair/fairground.js')
+    openFair({
+      hero,
+      save,
+      index,
+      persist() {
+        persist()
+        hud()
+      },
+      equip: wearPin,
+      exit,
+      arrive(item) {
+        exit()
+        visit(item)
+      },
+      guide(item) {
+        exit()
+        setPin(item)
+      },
+      sound: () => $('sound').onclick(),
+    })
+  } catch (error) {
+    console.error(error)
+    document.querySelector('.fairground')?.remove()
+    exit()
+    notify('縁日の準備ができませんでした。もう一度お試しください。')
+  }
+}
+function buySnack(item) {
+  const available = save.money >= item.fee
+  panel(
+    'dialogue',
+    item.name,
+    '<p>' +
+      item.description +
+      '<br>' +
+      item.boost +
+      '秒間、走る速さが上がります。</p><p>所持金　' +
+      yen(save.money) +
+      (available ? '' : '　お金が足りません') +
+      '</p>',
+    [
+      ...(available
+        ? [
+            [
+              yen(item.fee) + ' で買う',
+              () => {
+                save.money -= item.fee
+                boost += item.boost
+                boostName = item.name
+                treat.hold(item.id)
+                persist()
+                close()
+                hud()
+                audio.fairSound('coin', 0.85)
+                notify(item.name + 'でひと息　走力アップ')
+              },
+            ],
+          ]
+        : []),
+      ['やめる', close],
+    ],
+  )
+}
 function interact() {
   action = null
   let label = '',
     k = 'E'
-  const floor = !driving && shopAt(player.x, player.z)
-  if (!driving && job < 0 && !work.busy && work.range() < 2.35) {
+  const floor = onFoot() && shopAt(player.x, player.z)
+  if (onFoot() && job < 0 && !work.busy && work.range() < 2.35) {
     label = work.label()
     action = work.begin
   }
-  if (!action && !driving && job < 0 && !work.busy && !hero.motion.praying) {
+  if (!action && onFoot() && job < 0 && !work.busy && !hero.motion.praying) {
     const site = sights.find(
       (a) =>
-        a.kind !== 'barn' &&
+        (wishes[a.kind] || a.view) &&
         (a.kind !== 'shrine' || floor?.shrine) &&
         dist(a) < 1.69,
     )
-    if (site) {
+    if (site?.view) {
+      label = site.view
+      action = () => openCamera(site)
+    } else if (site) {
       label = site.kind === 'shrine' ? 'お参りする' : '手を合わせる'
       action = () => pray(site)
     } else if (surfaceAt(player.x, player.z) === 'stone') {
@@ -1054,30 +1255,48 @@ function interact() {
     label = '器の絵付け体験'
     action = () => paint(floor)
   }
-  if (!action && !driving && album.near) {
+  if (!action && onFoot() && album.near) {
     label = '写真帳の一枚を撮る'
     action = () => openCamera()
   }
-  if (!action && job < 0 && !driving && goal() && dist(goal()) < 2.95) {
+  if (!action && job < 0 && onFoot() && goal() && dist(goal()) < 2.95) {
     label =
       save.step === 3 ? 'タマに煮干しをあげる' : steps[save.step][3] + 'と話す'
     action = talk
   }
   let extra = extras().find((e) => dist(e) < 2.7)
-  if (!action && extra && !driving) {
+  if (!action && extra && onFoot()) {
     label = extra.title
     action = () => help(extra)
   }
-  if (!action && !driving && vendors.some((v) => dist(v) < 2.35)) {
+  if (!action && canPlay()) {
+    const counter = byCounter(player)
+    if (counter) {
+      const i = games.findIndex((item) => item.id === counter.id)
+      label = counter.name + '　' + yen(counter.fee)
+      action =
+        i >= 0 ? () => openBooths(i) : () => buySnack(snacksById[counter.id])
+    }
+  }
+  if (!action && onFoot() && vendors.some((v) => dist(v) < 2.35)) {
     label = '麦茶を買う'
     action = buy
+  }
+  if (
+    !action &&
+    (bicycle.riding ||
+      (onFoot() && bicycle.near() && bicycle.distance() < dist(car.position)))
+  ) {
+    k = 'F'
+    label = bicycle.riding ? '自転車を降りる' : '古いママチャリに乗る'
+    action = ride
   }
   if (!action && (driving || dist(car.position) < 3.45)) {
     k = 'F'
     label = driving ? '軽トラを降りる' : '軽トラに乗る'
     action = ride
   }
-  if (!action && !goal() && dist(girl.g.position) < 3) {
+  if (onFoot() && !action && !goal() && dist(girl.g.position) < 3) {
     label = '打ち上げ花火を見る'
     action = () => {
       startShow()
@@ -1085,17 +1304,32 @@ function interact() {
       persist()
     }
   }
-  if (transfer || work.busy || scenic || (heat && action !== ride)) {
+  if (
+    transfer ||
+    bicycle.changing ||
+    work.busy ||
+    scenic ||
+    (heat && action !== ride)
+  ) {
     label = ''
     action = null
   }
+  // The yellow button keeps its story or shop action. Leave a second
+  // way to remount if a bicycle was parked at that same counter.
+  $('remount').hidden = !(
+    onFoot() &&
+    action &&
+    action !== ride &&
+    bicycle.near() &&
+    bicycle.distance() < dist(car.position)
+  )
   if ($('action').dataset.label !== label) {
     $('action').dataset.label = label
     $('action').innerHTML =
-      label && !driving ? '<kbd>' + k + '</kbd>' + label : ''
+      label && onFoot() ? '<kbd>' + k + '</kbd>' + label : ''
     $('use').textContent =
       action === ride
-        ? driving
+        ? driving || bicycle.riding
           ? '降りる'
           : '乗る'
         : action
@@ -1104,12 +1338,16 @@ function interact() {
   }
 }
 function use() {
-  if (work.busy || transfer) return
+  if (work.busy || transfer || bicycle.changing) return
   if (action) action()
   else openMap()
 }
 $('use').onclick = $('action').onclick = use
-function alertCop(n) {
+$('remount').onclick = ride
+let stopScene = null,
+  reason = 'damage'
+function alertCop(n, why = 'damage') {
+  reason = why
   if (!heat) {
     let p = pos(),
       c = police.g.position
@@ -1131,16 +1369,49 @@ function alertCop(n) {
   audio.tone(590, 0.45, 0.19, 980)
   notify('駐在さんが追跡中！　距離を取って逃げよう')
 }
-function clearHeat(caught) {
-  if (caught) {
-    endRun(false)
-    let fine = min(save.money, heat * 300)
+function releaseStop() {
+  if (!stopScene) return
+  stopScene.close()
+  stopScene = null
+  $('hud').inert = false
+  police.g.visible = false
+  release()
+  hud()
+  interact()
+}
+function clearHeat(stopped) {
+  if (stopped && heat) {
+    const fine = min(save.money, heat * 300)
+    const delivery = job >= 0
+    endRun(false, true)
     save.money -= fine
     persist()
     speed = 0
-    notify('駐在さんに捕まった！　修理代 −¥' + fine, 3400)
-  } else notify('駐在さんをまいた！')
-  police.g.visible = false
+    if (bicycle.active) bicycle.stop()
+    release()
+    audio.rev(-1)
+    $('hud').inert = true
+    $('toast').textContent = ''
+    for (const u of particles) scene.remove(u.o)
+    particles.length = 0
+    treat.clear()
+    stopScene = caught({
+      hero,
+      police,
+      crowd,
+      car,
+      driving,
+      cause: reason,
+      fine,
+      money: save.money,
+      stars: heat,
+      delivery,
+      skip: releaseStop,
+    })
+  } else {
+    police.g.visible = false
+    notify('駐在さんをまいた！')
+  }
   heat = 0
   hud()
 }
@@ -1164,7 +1435,26 @@ function pursue(dt) {
   let p = pos(),
     c = police.g.position,
     d = dist(c)
-  if (d < (driving ? 2.15 : 1.26) && abs(speed) < 4) return clearHeat(true)
+  if (
+    !transfer &&
+    !bicycle.changing &&
+    d < (driving ? 2.15 : bicycle.riding ? 1.52 : 1.26) &&
+    abs(bicycle.riding ? bicycle.speed : speed) < 4
+  ) {
+    let clear = true
+    for (let i = 0.14; i < d - 0.14; i += 0.125) {
+      const x = c.x + ((p.x - c.x) * i) / d,
+        z = c.z + ((p.z - c.z) * i) / d
+      if (
+        collides(x, z, 0.115, true, c.y + 1.16) ||
+        (!driving && overlaps(x, z, crowd.parked(), 0.075))
+      ) {
+        clear = false
+        break
+      }
+    }
+    if (clear) return clearHeat(true)
+  }
   if ((chase -= dt) <= 0 || d > 43) return clearHeat(false)
   let target = p
   for (let i = 1; i < d; i += 0.63)
@@ -1185,31 +1475,34 @@ function pursue(dt) {
   police.g.rotation.y = a
   police.animate(t, 1, t * 12)
 }
-function splash(p, level) {
-  wetStep(p, t, 1.75)
-  audio.wade(0.89)
+function splash(p, level, step = 0) {
+  if (!step) {
+    wetStep(p, t, 1.75)
+    audio.wade(0.89)
+  }
+  const scale = step ? Math.min(1, 0.53 * step) : 1
   // A crown of small drops falls back onto the same patch of water.
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < (step ? 6 : 10); i++) {
     const a = 2.39996 * i + 0.36 * Math.random()
     const h = 0.096 + 0.29 * Math.random(),
       v = 0.39 + 0.83 * Math.random()
-    const vy = Math.sqrt(20 * h)
+    const vy = Math.sqrt(20 * h) * scale
     const o = ball(
       scene,
       i % 2 ? 0xd9eff1 : 0xb4cac6,
       p.x,
       level + 0.012,
       p.z,
-      0.011,
-      0.021,
-      0.011,
+      0.011 * scale,
+      0.021 * scale,
+      0.011 * scale,
     )
     o.castShadow = false
     particles.push({
       o,
-      vx: v * cos(a),
+      vx: v * cos(a) * scale,
       vy,
-      vz: v * sin(a),
+      vz: v * sin(a) * scale,
       life: 0.2 * vy,
       kind: 'drop',
     })
@@ -1223,7 +1516,8 @@ function smash(b, vx, vz) {
   if (b.can) audio.tone(1020, 0.48, 0.21, 300)
 }
 function throwRock() {
-  if (transfer) return
+  if (transfer || bicycle.changing) return
+  if (bicycle.riding) return bicycle.ring()
   if (driving) {
     crowd.horn()
     audio.tone(390, 0.49, 0.32)
@@ -1266,7 +1560,8 @@ function effects(dt) {
   updateCargo(dt)
   for (let b of breakables)
     if (!b.g.visible && b.back < t && dist(b) > 7) b.g.visible = true
-  let damage = 0
+  let damage = 0,
+    hitPerson = false
   const vehicle = driving ? crowd.parked() : null
   if (driving && abs(speed) > 0.68)
     for (let b of breakables)
@@ -1294,6 +1589,7 @@ function effects(dt) {
         damage++
         u.life = 0
       } else if (crowd.stone(p, u.vx, u.vz)) {
+        hitPerson = true
         damage++
         u.life = 0
       } else if (
@@ -1317,11 +1613,11 @@ function effects(dt) {
       particles.splice(i, 1)
     }
   }
-  if (damage) alertCop(damage > 2 ? 2 : 1)
+  if (damage) alertCop(damage > 2 ? 2 : 1, hitPerson ? 'stone' : 'damage')
   followFireworks(dt, pos())
 }
 function jump() {
-  if (!driving && !transfer) hero.motion.jump()
+  if (onFoot()) hero.motion.jump()
 }
 function input(code) {
   if (code === 'KeyY' && !mode) {
@@ -1333,11 +1629,15 @@ function input(code) {
     finderInput(code)
     return
   }
+  if (code === 'KeyG' && (!mode || mode === 'map' || mode === 'menu pause')) {
+    openBooths()
+    return
+  }
   if (code === 'KeyB' && !mode && !transfer && !work.busy) {
     album.open()
     return
   }
-  if (code === 'KeyV' && !mode && !driving && !transfer && !heat) {
+  if (code === 'KeyV' && !mode && onFoot() && !heat) {
     openCamera()
     return
   }
@@ -1360,7 +1660,7 @@ function input(code) {
       $('panel').querySelector('button').click()
     return
   }
-  if (transfer || work.busy) return
+  if (transfer || bicycle.changing || work.busy) return
   if (code === 'KeyE') use()
   if (code === 'KeyF') ride()
   if (code === 'KeyR' && driving && job < 0) requestRun()
@@ -1369,7 +1669,15 @@ function input(code) {
 }
 addEventListener('keydown', (e) => {
   if (!$('loading').hidden) return
+  if (stopScene) {
+    if (!e.repeat && ['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) {
+      e.preventDefault()
+      releaseStop()
+    }
+    return
+  }
   if (
+    mode === 'fair' ||
     mode === 'workshop' ||
     mode === 'pears' ||
     e.metaKey ||
@@ -1403,7 +1711,7 @@ addEventListener('blur', () => {
 })
 addEventListener('pointerdown', audio.unlock, { capture: true })
 canvas.onpointerdown = (e) => {
-  if (mode) return
+  if (mode || stopScene) return
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
   canvas.setPointerCapture(e.pointerId)
 }
@@ -1488,6 +1796,7 @@ function drive(dt, x, z, fast) {
   const proposed = vehicleBody(p.x + dx, p.z + dz, a)
   if (
     carBlocked(proposed) ||
+    intersects(proposed, bicycle.body) ||
     crowd.hitCar(proposed, speed) ||
     abs(ground(p.x + dx, p.z + dz) - ground(p.x, p.z)) >
       0.47 * hypot(dx, dz) + 0.015
@@ -1507,13 +1816,15 @@ function drive(dt, x, z, fast) {
   $('speed').textContent = round(abs(speed) * 3.6) + ' km/h'
 }
 const eyeTarget = new T.Vector3()
+const belowDeck = {}
+let brookView = 0,
+  bikeView = 0
 let shoulder = 0,
   catView = 0,
   room = 0,
   armLength = 3.61
 function compose(dt) {
-  const subject =
-    !driving && !transfer && (work.busy ? work.target() : attention())
+  const subject = onFoot() && (work.busy ? work.target() : attention())
   const distance = subject ? dist(subject) : 100
   let frame = 0
   if (subject && distance < 3.6) {
@@ -1531,7 +1842,28 @@ function compose(dt) {
   room +=
     ((inside?.shrine ? 0.33 : inside ? 1 : 0) - room) *
     (1 - Math.exp(-dt * 14.5))
-  armLength = min(7, armLength + dt * 7.4)
+  // Looking down from the truck in portrait can crop both banks and
+  // the entire stream. Ease back only while slowing to look at the water.
+  const { x, z } = car.position
+  let widen = 0
+  if (
+    driving &&
+    !transfer &&
+    camera.aspect < 0.87 &&
+    pitch > 0.32 &&
+    Math.abs(speed) < 4 &&
+    roadMargin(x, z, true) > 0.01 &&
+    riverMargin(x, z, belowDeck) > -4.8 &&
+    belowDeck.r < 1
+  ) {
+    widen =
+      clamp((0.87 - camera.aspect) / 0.32, 0, 1) *
+      clamp((pitch - 0.32) / 0.33, 0, 1) *
+      clamp(1.25 - Math.abs(speed) * 0.32, 0, 1)
+  }
+  brookView += (widen - brookView) * (1 - Math.exp(-dt * 4.2))
+  bikeView += (Number(bicycle.riding) - bikeView) * touch
+  armLength = min(7 + 3.85 * brookView, armLength + dt * 7.4)
 }
 function attention() {
   let closest = 3.66,
@@ -1555,6 +1887,7 @@ function attention() {
 // responding to one another during the conversation.
 function converse(dt) {
   exchangeTime += dt
+  treat.update(dt, false)
   const focus = speaking.position
   const aim = Math.atan2(player.x - focus.x, player.z - focus.z)
   yaw += angle(aim - yaw) * (1 - Math.exp(-dt * 4.4))
@@ -1565,9 +1898,11 @@ function converse(dt) {
     const gesture = 0.31 + 0.137 * sin(exchangeTime * 3.14)
     npc.animate(t + exchangeTime, 0, 0, 0, 0, gesture)
     npc.trunk.rotation.y = 0.064 * sin(exchangeTime * 1.61)
+    express(npc.head, t + exchangeTime, true)
     npc.head.rotation.x += 0.046 * sin(exchangeTime * 4.84) - 0.061
   } else tama.update(t + exchangeTime, dt, player, false)
   hero.motion.move(dt, 0, 0, 0, () => {})
+  express(hero.head, t + exchangeTime)
   hero.motion.update(dt, 0, attention())
   compose(dt)
 }
@@ -1580,6 +1915,7 @@ function soundStep(foot, fast, landing = false) {
   const force = landing ? 1.71 : fast ? 1.29 : 1
   if (!floor && wetStep(foot, t, force)) {
     audio.wade(force, side)
+    if (fordDepth(x, z) > 0.03) splash(foot, waterAt(x, z), force)
     return
   }
   audio.footfall(
@@ -1590,8 +1926,16 @@ function soundStep(foot, fast, landing = false) {
     landing,
   )
 }
+function canStep(p, x, z) {
+  return !bicycle.blocks(x, z, 0.252) && riverStep(p, x, z, hero.motion.lift)
+}
 function update(dt) {
   t += dt
+  if (stopScene) {
+    if (stopScene.update(dt, t)) releaseStop()
+    return
+  }
+  express(hero.head, t)
   weatherTime(dt)
   adjustFinder(dt)
   save.minute += dt * 0.43
@@ -1608,7 +1952,19 @@ function update(dt) {
   lookTime -= dt
   if (heat && scenic) toggleFinder()
   if (transfer) yaw = transfer.update(dt, yaw, soundStep)
-  else if (driving) drive(dt, x, z, fast)
+  else if (bicycle.active) {
+    if (bicycle.step(dt, x, z, fast, key('Space'))) {
+      if (pin === bikeSite) pin = null
+      release()
+      lookTime = 0
+      hud()
+    }
+    if (bicycle.riding && lookTime <= 0)
+      yaw += angle(bicycle.yaw - yaw) * (1 - Math.exp(-dt * 4.7))
+    $('speed').textContent = bicycle.riding
+      ? round(abs(bicycle.speed) * 3.6) + ' km/h'
+      : ''
+  } else if (driving) drive(dt, x, z, fast)
   else {
     audio.rev(-1)
     $('speed').textContent = ''
@@ -1618,12 +1974,14 @@ function update(dt) {
     const vx = (x * cos(yaw) + z * sin(yaw)) * v,
       vz = (-x * sin(yaw) + z * cos(yaw)) * v
     const guided = work.pace(dt)
+    const pace = riverPace(player, vx, vz, fast)
     hero.motion.move(
       dt,
-      guided ? guided[0] : vx,
-      guided ? guided[1] : vz,
+      guided ? guided[0] : vx * pace,
+      guided ? guided[1] : vz * pace,
       crowd.stumble,
-      (dx, dz) => crowd.walk(player, dx, dz, !guided && fast),
+      (dx, dz) =>
+        crowd.walk(player, dx, dz, !guided && fast, guided ? null : canStep),
     )
     const events = hero.motion.update(
       dt,
@@ -1635,8 +1993,17 @@ function update(dt) {
     if (events.takeoff) audio.hit(556, 0.091, 0.133)
     if (events.stone) releaseStone()
   }
+  treat.update(
+    dt,
+    onFoot() &&
+      !work.busy &&
+      !hero.motion.busy &&
+      !hero.motion.praying &&
+      !hero.motion.casting &&
+      crowd.stumble < 0.05,
+  )
   celebration.act(t, pos(), save.step === steps.length, save.minute)
-  crowd.update(dt, pos(), driving, speed)
+  crowd.update(dt, pos(), driving, speed, bicycle.body, bicycle.riding)
   cyclist.update(dt, pos(), driving, weather.rain)
   compose(dt)
   tama.update(t, dt, pos(), save.step > 3)
@@ -1667,14 +2034,21 @@ function update(dt) {
   if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) {
     if (Math.floor(t * 2) !== Math.floor((t - dt) * 2))
       waterDistance = Math.min(
-        ...osm.water
-          .filter((b) => b[2] > 2)
-          .map((b) => nearest(pos().x, pos().z, b[1])),
+        ...osm.water.map(
+          (b) => nearest(pos().x, pos().z, b[1]) * (b[2] < 2 ? 2.35 : 1),
+        ),
       )
+    fieldAudio()
+    const r = dist(falls)
+    const pan =
+      ((falls.x - pos().x) * cos(yaw) - (falls.z - pos().z) * sin(yaw)) /
+      max(4, r)
+    audio.cascade(r, pan, driving)
     audio.environment(t, waterDistance, night, room, driving, weather.rain)
   }
   effects(dt)
   pursue(dt)
+  if (stopScene) return
   shipment(dt)
   album.update()
   if (
@@ -1693,7 +2067,7 @@ function update(dt) {
     job > 0
       ? '残り ' + Math.ceil(limit) + ' 秒'
       : boost > 0
-        ? '麦茶 ' + Math.ceil(boost) + ' 秒'
+        ? boostName + ' ' + Math.ceil(boost) + ' 秒'
         : ''
 }
 const day = new T.Color(0xfff3de),
@@ -1795,6 +2169,7 @@ function lighting() {
       : '#ffd165'
   $('sun').classList.toggle('rain', overcast)
 }
+const placeMarker = waypoint($('marker'))
 function marker() {
   let target = destination(),
     m = $('marker')
@@ -1819,12 +2194,21 @@ function marker() {
     x = x >= 0 ? -1 : 1
     y = 0
   }
-  m.style.left = clamp(50 + x * 50, 5, 95) + '%'
-  m.style.top = clamp(50 - y * 50, 26, 82) + '%'
-  m.lastElementChild.textContent = Math.ceil(dist(target)) + ' m'
+  const label = Math.ceil(dist(target)) + ' m'
+  if (m.lastElementChild.textContent !== label)
+    m.lastElementChild.textContent = label
+  placeMarker(x, y)
 }
 const boardingCenter = new T.Vector3()
 function frameCamera() {
+  if (stopScene) {
+    stopScene.frame(camera)
+    return pos()
+  }
+  if (talkShot) {
+    talkShot(camera, exchangeTime)
+    return pos()
+  }
   const seated = transfer ? transfer.weight : Number(driving)
   const p = transfer
     ? boardingCenter.copy(player).lerp(car.position, seated)
@@ -1834,10 +2218,17 @@ function frameCamera() {
   // never obscures the splash, the tumbling pail or a bystander's reaction.
   const throwing = driving || transfer ? 0 : hero.motion.casting * (1 - room)
   const offset = max(shoulder * (1 - room), 0.83 * throwing)
-  let l = 3.61 + 2.81 * seated - 3.33 * room - 0.84 * offset - 0.61 * catView
+  let l =
+    3.61 +
+    0.97 * bikeView +
+    (2.81 + 3.59 * brookView) * seated -
+    3.33 * room -
+    0.84 * offset -
+    0.61 * catView
   let h =
     1.12 +
-    0.42 * seated +
+    0.243 * bikeView +
+    (0.42 + 0.21 * brookView) * seated +
     0.297 * room -
     0.166 * offset -
     0.175 * catView +
@@ -1846,7 +2237,7 @@ function frameCamera() {
   const dz = cos(yaw) * cos(pitch) - sin(yaw) * offset * 0.497
   const up =
     sin(pitch) + (driving ? 0.2 : 0.111) + 0.149 * offset + 0.222 * catView
-  const base = p.y - (driving ? 0 : hero.motion.lift * 0.54)
+  const base = p.y - (onFoot() ? hero.motion.lift * 0.54 : 0)
   const body = crowd.parked()
   let raise = 0
   for (let i = 0.12; i <= l + 0.15; i += 0.118) {
@@ -1860,7 +2251,7 @@ function frameCamera() {
     if (!crowd.free(x, z, 0.23)) raise = max(raise, ground(x, z) + 2.093 - eye)
     if (
       collides(x, z, 0.208, true, eye + raise) ||
-      footing(x, z) > eye + raise - 0.26
+      footLevel(x, z) > eye + raise - 0.26
     ) {
       armLength = max(0.09, i - 0.19)
       break
@@ -1872,12 +2263,17 @@ function frameCamera() {
   camera.position.set(p.x + dx * l, base + h + up * l + raise, p.z + dz * l)
   camera.position.y = max(
     camera.position.y,
-    footing(camera.position.x, camera.position.z) + 0.42,
+    footLevel(camera.position.x, camera.position.z) + 0.42,
   )
   const side = (0.233 * offset + 0.441 * throwing) * min(1, l)
   camera.lookAt(
     p.x + cos(yaw) * side,
-    base + h + (driving ? 0.04 : 0.12) * l - 0.22 * offset - 0.356 * catView,
+    base +
+      h +
+      (driving ? 0.04 : 0.12) * l -
+      0.22 * offset -
+      0.356 * catView -
+      bikeView * (0.24 + 0.088 * (1 - T.MathUtils.smoothstep(l, 1.4, 3.16))),
     p.z - sin(yaw) * side,
   )
   if (!driving && !transfer) hero.g.visible = l > 0.938
@@ -1891,7 +2287,8 @@ function frameCamera() {
 function render() {
   const p = frameCamera()
   const inside = !driving && shopAt(p.x, p.z)
-  work.update(t, pos(), !driving && !transfer)
+  work.update(t, pos(), onFoot())
+  bicycle.onCamera(p)
   camera.updateMatrixWorld()
   panorama.position.copy(camera.position)
   sun.target.position.copy(p)
@@ -1924,7 +2321,7 @@ function render() {
     : ''
   if ($('hint').textContent !== prompt) $('hint').textContent = prompt
   const sight = sights.find(
-    (a) => dist(a, p) < (a.kind === 'barn' ? 9.4 : 12.7),
+    (a) => a !== bikeSite && dist(a, p) < (a.kind === 'barn' ? 9.4 : 12.7),
   )
   $('district').textContent =
     sight?.name ??
@@ -1955,13 +2352,60 @@ function render() {
                             : '窯元通り')
   current(t, weather.rain, weather.wet)
   rainfall(t)
+  cascade(t, p)
   wind(t, driving ? null : player, crowd.parked())
+  meadow(
+    t,
+    onFoot() && hero.motion.lift < 0.121 ? hero.motion.contacts : null,
+    crowd.parked(),
+    bicycle.body,
+  )
   driftOnStream(t)
   fauna(t, Math.max(night, weather.rain), p)
-  car.rig.occupant?.(hero, driving, night, speed, key('Space'), t)
+  car.rig.occupant?.(
+    hero,
+    driving,
+    night,
+    speed,
+    key('Space'),
+    t,
+    stopScene?.look,
+  )
   reflections(p, t, night, hero.g, car, waterLayer, scenic)
   develop()
   expose(album.record)
+}
+// Shared links open at the indicated viewpoint. Story, clock and wallet
+// are restored normally. The menu's starting point is always the village.
+const landing = {
+  '#falls': cascades,
+  '#creek': creek,
+  '#garden': { x: 83.3657, z: 65.9796, yaw: 1.82527, pitch: 0.609825 },
+  '#bloom':
+    innerWidth < innerHeight
+      ? { x: 82.87, z: 63.57, yaw: Math.atan2(1.09, -1.43), pitch: 0.151 }
+      : { x: 82.68, z: 64.07, yaw: Math.atan2(0.9, -0.93), pitch: 0.073 },
+  '#bend': { x: -147.4, z: 528.16, yaw: -2.068, pitch: 0.194 },
+}[location.hash]
+if (landing) {
+  player.set(landing.x, footLevel(landing.x, landing.z), landing.z)
+  hero.g.rotation.y = yaw = landing.yaw
+  pitch = landing.pitch
+  hero.motion.reset()
+}
+if (location.hash === '#bloom') {
+  toggleFinder()
+  finderInput('KeyC')
+  // Use the phone's wider vertical frame to include the near leaves.
+  if (innerWidth > innerHeight) finderInput('Equal')
+}
+if (location.hash === '#bike') {
+  yaw = hero.g.rotation.y = Math.atan2(
+    player.x - bikeSite.x,
+    player.z - bikeSite.z,
+  )
+  pitch = 0.21
+  pin = bikeSite
 }
 $('runJob').onclick = requestRun
 hud()
@@ -1986,5 +2430,8 @@ renderer.setAnimationLoop((now) => {
     dt -= s
   }
   render()
-  $('loading').hidden = true
+  if (!$('loading').hidden) {
+    $('loading').hidden = true
+    if (location.hash === '#yomise') openBooths()
+  }
 })

@@ -25,6 +25,7 @@ const all = [
   'landmarks',
   'pilgrimage',
   'farms',
+  'riverside',
   'postcards',
   'errands',
   'slope',

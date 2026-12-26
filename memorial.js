@@ -768,6 +768,7 @@ function altar(g, stone) {
 function hillside(stone, g) {
   const y = (u, v) => ground(...at(u, v)) - level
   const hedges = group(g)
+  const rows = []
   const granite = [0x999990, 0x928978, 0x8e8b82, 0x7a7d77]
   const hedgeTones = [0xffd592, 0xb4bc82, 0xbdd391, 0xcfd8a1]
   // Bend the top of each small branch outwards. Cards are combined into
@@ -789,6 +790,7 @@ function hillside(stone, g) {
     return geo
   })
   const bush = (x, h, z, w, b) => {
+    rows.push([...at(x, z), w, b, h + level, 6])
     const a = PI * random()
     const tint = pick(hedgeTones)
     for (let i = 0; i < 3; i++) {
@@ -954,5 +956,7 @@ function hillside(stone, g) {
   canopy.side = T.DoubleSide
   canopy.alphaTest = 0.425
   canopy.alphaToCoverage = true
-  bake(hedges).material = canopy
+  const merged = bake(hedges)
+  merged.material = canopy
+  merged.userData.grassRows = rows
 }

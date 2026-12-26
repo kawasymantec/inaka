@@ -22,6 +22,7 @@ import {
 import { osm, nearest, adjustGround, registerFloor } from './terrain.js'
 import { block, overhang, collides, roadMargin } from './collision.js'
 import { flights, layStairs, stairLevel } from './shrineSteps.js'
+import { underTree } from './nearTrees.js'
 
 const { sin, cos, abs, max, min, hypot, PI } = Math
 const sides = [-1, 1]
@@ -1532,7 +1533,8 @@ function grove() {
 function understory() {
   const g = tile(445, 168, 357, 98)
   const p = [],
-    color = []
+    color = [],
+    faces = []
   const palette = [0x58672d, 0x647035, 0x404f29, 0x53582d, 0x5f6638].map(
     (c) => new T.Color(c),
   )
@@ -1549,18 +1551,29 @@ function understory() {
       const d = (0.341 + 0.912 * rand()) * h,
         w = 0.058 * h
       const mid = h * (0.286 + rand() * 0.533)
-      const point = (t, b, k) => [
-        X + t * d * u + w * b * v,
-        Y + mid * k,
-        Z + t * d * v - w * b * u,
-      ]
-      const bottom = point(0, 0, 0),
-        left = point(0.568, 1, 1),
-        right = point(0.568, -1, 1),
-        top = point(1, 0, 0.705 + rand() * 0.651)
-      p.push(...bottom, ...left, ...right, ...right, ...left, ...top)
-      for (const t of [0.2, 0.83, 0.87, 0.87, 0.83, 1.138])
-        color.push(t * tone.r, t * tone.g, t * tone.b)
+      const top = 0.705 + rand() * 0.651
+      const first = p.length / 3
+      // Twist a tapered blade from the root to a drooping tip.
+      for (let j = 0; j <= 3; j++) {
+        const t = j / 3,
+          reach = t * (0.31 + 0.69 * t) * d
+        const curl = 0.61 * sin(a * 3.8 + t * 2.7)
+        const lift = mid * t * (top + (2.91 - top) * (1 - t))
+        const spread = w * (0.51 + 0.37 * sin(t * PI))
+        for (let k = 0; k < (j === 3 ? 1 : 2); k++) {
+          const side = j === 3 ? 0 : (2 * k - 1) * spread
+          p.push(
+            X + reach * u + side * v,
+            Y + lift + side * curl,
+            Z + reach * v - side * u,
+          )
+          const light = 0.23 + 0.89 * t + 0.067 * k
+          color.push(tone.r * light, tone.g * light, tone.b * light)
+        }
+      }
+      for (let j = first; j < first + 4; j += 2)
+        faces.push(j, j + 1, j + 2, j + 2, j + 1, j + 3)
+      faces.push(first + 4, first + 5, first + 6)
     }
   }
   for (const f of flights)
@@ -1580,7 +1593,15 @@ function understory() {
       )
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
+  geo.setAttribute(
+    'color',
+    new T.Uint8BufferAttribute(
+      color.map((v) => Math.round(v * 255)),
+      3,
+      true,
+    ),
+  )
+  geo.setIndex(faces)
   geo.computeVertexNormals()
   const mat = new T.MeshLambertMaterial({
     vertexColors: true,
@@ -1593,6 +1614,7 @@ function understory() {
 // away from through roads, the crest, and both mouths of the shelter.
 function copse() {
   const g = tile(445, 168, 351, 151)
+  const rows = []
   const oak = photo('canopy')
   oak.vertexColors = true
   oak.alphaTest = 0.469
@@ -1634,6 +1656,8 @@ function copse() {
       rand() * PI,
     )
     const geo = cards[(sapling ? 0 : 2) + (rand() < 0.47 ? 1 : 0)]
+    rows.push([x, z, w, h, undefined, sapling ? 7 : 6])
+    if (sapling) underTree(x, ground(x, z), z, h, a.rotation.y, 5)
     const glow = pick([0xb2bc9e, 0xa4b29e, 0x99a687, 0x9fab98])
     for (const s of sides) {
       const bush = mesh(
@@ -1685,4 +1709,5 @@ function copse() {
     }
   const o = bake(g)
   o.material = oak
+  o.userData.grassRows = rows
 }

@@ -23,11 +23,52 @@ export function isPottery(id, sx, sz, w, z) {
   )
 }
 
-// Two rectangular envelopes in the extract reach into their neighbours.
+// Insets in the local axes of the extracted rectangle. An OSM footprint
+// can step back at a junction. Keep the opposite wall in place, especially
+// the doorway and display area of the large gallery on the service lane.
+const roadsideInsets = new Map([
+  [1219538025, { front: 2.09 }], // Tenjin bridge, recessed front on the south bank.
+  [1219538026, { front: 1.53 }], // Across the road, the end bay stops short.
+  [1219538114, { right: 2.79, front: 1.3 }], // Corner of the white storehouse.
+  [777419301, { back: 2.13 }], // Narrower rear of the gallery.
+  [1219538042, { right: 7.46, wing: true }], // Tapered riverside row.
+])
+function inset(lot, { right = 0, front = 0, back = 0, wing = false }) {
+  const [id, x, z, r, w, d, dist] = lot
+  const c = Math.cos(r),
+    s = Math.sin(r)
+  const v = (back - front) * 0.5
+  const main = [
+    id,
+    x - c * right * 0.5 + s * v,
+    z + s * right * 0.5 + c * v,
+    r,
+    w - right,
+    d - front - back,
+    dist,
+  ]
+  if (wing) {
+    // The last seven metres narrow to a shed along the river. Its back
+    // wall follows the same line, but the front steps away from the bend.
+    const depth = 1.84,
+      u = (w - right) * 0.5,
+      v = (depth - d) * 0.5
+    main.push({
+      x: x + c * u + s * v,
+      z: z - s * u + c * v,
+      w: right,
+      d: depth,
+    })
+  }
+  return main
+}
+
+// Two other rectangular envelopes in the extract reach into their neighbours.
 // Use the same corrected extents for terrain, walls, roofs and collision.
 export function fitDwellings(layout) {
   const houses = layout.houses.map((lot) => {
     const [id, x, z, r, w, d, dist] = lot
+    if (roadsideInsets.has(id)) return inset(lot, roadsideInsets.get(id))
     if (id === 1219537968) {
       // This L-shaped gallery is much wider at its back than at the door.
       // Use its mean mapped width in the facade frame, with the extractor's
@@ -81,8 +122,9 @@ export function gradeDwellings({ houses, trees }) {
   const delta = new Float32Array(stride * 2001)
   const mask = new Uint8Array(delta.length)
   const protectedSites = []
-  for (const [id, x, z, r, width, depth] of houses) {
+  for (const [id, x, z, r, width, depth, , wing] of houses) {
     reserveHouse(x, z, r, width, depth)
+    if (wing) reserveHouse(wing.x, wing.z, r, wing.w, wing.d)
     const c = Math.cos(r),
       s = Math.sin(r)
     const w = width * 0.5,

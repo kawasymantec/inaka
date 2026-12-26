@@ -18,6 +18,7 @@ import {
 } from './engine.js'
 import { darkGlass, glassFront, glass } from './reflections.js'
 import { pottery } from './ceramics.js'
+import { cedarPanels, roofCourses } from './buildingFinishes.js'
 import { block } from './collision.js'
 import { shopAt } from './terrain.js'
 export { kilnGarden } from './kilnGarden.js'
@@ -30,26 +31,7 @@ const rafters = 0x3c2e27,
 export function woodwork(width, height, color = 0xffffff) {
   const m = photo('m2', 1 / width, 1 / height, color)
   m.userData.cedar = true
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <uv_vertex>',
-      `
-    #include <uv_vertex>
-    #ifdef USE_INSTANCING
-     mat4 timberFrame=instanceMatrix;
-    #else
-     mat4 timberFrame=modelMatrix;
-    #endif
-    vec3 sizes=vec3(length(timberFrame[0].xyz),length(timberFrame[1].xyz),length(timberFrame[2].xyz));
-    vec2 faceSize=vec2(abs(normal.x)>.5?sizes.z:sizes.x,abs(normal.y)>.5?sizes.z:sizes.y);
-    vec2 timberUV=uv*faceSize;
-    if(faceSize.y<.78&&faceSize.x>faceSize.y*1.53)timberUV=timberUV.yx;
-    vec3 pt=timberFrame[3].xyz;
-    vec2 cut=fract(vec2(dot(pt,vec3(.053,.641,.117)),dot(pt,vec3(.159,.134,.061))));
-    vMapUv=timberUV*vec2(mapTransform[0][0],mapTransform[1][1])+cut;
-   `,
-    )
-  }
+  m.onBeforeCompile = cedarPanels
   return m
 }
 const cedar = woodwork(1.28, 2.67, 0xbda38a)
@@ -266,6 +248,15 @@ export function finishRoofscape() {
     const key = x + '/' + z + '/' + roof.material.id
     if (!tiles.has(key)) tiles.set(key, { mat: roof.material, list: [] })
     const geo = roof.geometry
+    // Shift by complete courses before merging. Neighbours keep their
+    // ridge and eave alignment without sharing a pattern of stained tiles.
+    if (roof.material.onBeforeCompile === roofCourses) {
+      const uv = geo.attributes.uv
+      const x = Math.round(m.elements[12]) % 97,
+        z = Math.round(m.elements[14]) % 97
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(i, uv.getX(i) + x, uv.getY(i) + z)
+    }
     geo.applyMatrix4(m)
     tiles.get(key).list.push(geo)
     roof.removeFromParent()
@@ -288,6 +279,17 @@ const darkTiles = tiles.clone()
 darkTiles.color.setHex(0x848e94)
 const warmTiles = tiles.clone()
 warmTiles.color.setHex(0xad9383)
+for (const m of [tiles, darkTiles, warmTiles]) m.onBeforeCompile = roofCourses
+
+export function tiledBox(width, height, color) {
+  const m = cladding('m1', width, height, color)
+  const base = m.onBeforeCompile
+  m.onBeforeCompile = (shader) => {
+    base(shader)
+    roofCourses(shader)
+  }
+  return m
+}
 // Four sloping tile faces merge into a ridge with diagonal hip caps.
 // Face UVs remain in real-world tile courses even when the ridge is short.
 function hipRoof(parent, w, d, h, id, detail) {
@@ -419,6 +421,10 @@ function slope(parent, w, h, z, len, angle, detail, white) {
   g.rotation.x = angle
   box(g, white ? plaster : cedar, 0, -0.12, 0, w - 0.13, 0.17, len - 0.08)
   tiledPlane(g, w, len, detail)
+  // Close the hollow under the first row of curved tiles. Seen from
+  // street level, the sunlit plaster should stop below the dark drip edge.
+  if (detail)
+    box(g, slate, 0, -0.03, len * 0.5 - 0.026, w - 0.067, 0.069, 0.056)
   box(
     g,
     white ? porcelain : rafters,
@@ -1169,7 +1175,7 @@ export function chimney(x, z, angle, h, name) {
   block(x, z, size, size, true, angle, h)
   return g.localToWorld(new T.Vector3(0, h, 0))
 }
-const tileRim = cladding('m1', 1.66, 1.12, 0x999da3)
+const tileRim = tiledBox(1.66, 1.12, 0x999da3)
 // Kiln brick acquires dark vitrified patches and chipped edges after repeated
 // firings. The courses are staggered and step with the pitch of the street.
 const clinkerMap = texture(384, 192, (a, w, h) => {

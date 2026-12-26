@@ -6,15 +6,16 @@ import {
   place,
   mesh,
   ball,
-  cyl,
   line,
   bake,
   shadow,
   photo,
 } from './engine.js'
+import { mountHead, express } from './heads.js'
 import { createMotion } from './motion.js'
+import { sleeves } from './sleeves.js'
+import { summer, tunic, slacks } from './cast.js'
 export { truck } from './truck.js'
-const black = 0x282623
 const haru = photo('haru'),
   locals = photo('people')
 // A ring is described by its height from the crown, half width, depth,
@@ -73,82 +74,61 @@ function grandmother(p) {
     section(g, haru, 676, 740, b, rows, fn, det)
   let trunk = group(p, 0, 361, 0),
     head = group(trunk, 0, 200, -18)
-  function main(y, s, c, side, [, w, , , , u = w]) {
-    let protrude =
-      !side && y < 100
-        ? Math.pow(Math.max(0, c), 16) *
-          Math.max(0, 1 - Math.abs(y - 63) / 13) *
-          11
-        : 0
-    return [(side ? 553 : 187) + (side ? 1 : -1) * s * u * 0.94, y, protrude]
+  mountHead(head, 8)
+  // Keep the shoulders inside the photographed kimono. The front and nape
+  // have different collar heights and the belt pinches in at the side.
+  const coat = (y, s, c, back, [, , , , , reach, front, rear = front]) => {
+    const u = s * 0.65 + (0.7 * Math.asin(s)) / pi
+    const x = back ? 978 + u * reach : 334 - u * reach
+    const bend = y > 270 ? c * s * s * 14 : 0
+    return [(x * 740) / 1312, ((back ? rear : front) * 676) / 1199, bend]
   }
-  build(
-    head,
-    113,
-    [
-      [1, 1, 1],
-      [5, 19, 22],
-      [13, 30, 34],
-      [27, 37, 42],
-      [41, 39, 44],
-      [50, 38, 45],
-      [58, 37, 44, -2],
-      [64, 36, 44, -4],
-      [70, 34, 42, -5],
-      [79, 31, 37, -6],
-      [89, 25, 29, -11],
-      [98, 17, 19, -15],
-      [102, 1, 1, -14],
-    ],
-    main,
-    24,
-  )
-  ball(head, 0x77736a, 0, 62, 45, 22, 21, 19, true)
-  for (let i = -3; i <= 3; i++)
-    ball(
-      head,
-      i % 2 ? 0x837f77 : 0x6e695e,
-      i * 4.2,
-      64,
-      57,
-      6.5,
-      15,
-      8,
-      true,
-    ).rotation.z = -0.4
   build(
     trunk,
     313,
     [
-      [80, 23, 26, -18],
-      [102, 26, 27, -17],
-      [115, 55, 35, -14],
-      [125, 71, 39, -11],
-      [139, 76, 42, -9],
-      [164, 71, 47, -7],
-      [196, 64, 49, -6],
-      [219, 63, 48, -3],
-      [243, 61, 45, -1],
-      [260, 67, 49],
-      [280, 73, 54],
-      [309, 79, 57],
-      [342, 83, 55],
-      [365, 82, 50],
+      [78, 17, 21, -16, 0, 23, 176, 153],
+      [93, 20, 23.5, -16, 0, 28, 178, 158],
+      [98, 21.5, 24, -16, 0, 32, 182, 165],
+      [101, 24, 27, -16, 0, 37, 185, 176],
+      [106, 35, 30, -15, 0, 46, 193, 187],
+      [115, 55, 35, -14, 0, 67, 206, 205],
+      [125, 71, 39, -11, 0, 98, 226],
+      [139, 76, 42, -9, 0, 112, 248],
+      [164, 71, 47, -7, 0, 112, 292],
+      [196, 64, 49, -6, 0, 104, 348],
+      [219, 63, 48, -3, 0, 94, 389],
+      [237, 61.4, 45, -1, 0, 91, 420],
+      [243, 61, 45, -1, 0, 92, 431],
+      [260, 67, 49, 0, 0, 101, 460],
+      [280, 73, 54, 0, 0, 113, 496],
+      [309, 79, 57, 0, 0, 126, 548],
+      [333, 84, 56, 0, 0, 135, 590],
+      [340, 84, 55, 0, 0, 137, 601, 597],
+      [342, 81, 53, 0, 0, 134, 601, 595],
+      [342, 63, 44, 0, 0, 112, 599, 590],
     ],
-    main,
+    coat,
   )
   // The loose front panel of the apron is open behind the knees.
   let apron = build(
     trunk,
     313,
     [
-      [322, 80, 59, 0],
-      [366, 85, 55, -5],
-      [410, 90, 50, -10],
-      [450, 92, 47, -13],
-      [479, 95, 46, -16],
+      [243, 61, 44, -1, 0, 92, 431],
+      [260, 67, 48, 0, 0, 101, 460],
+      [280, 73, 53, 0, 0, 113, 496],
+      [309, 79, 56, 0, 0, 126, 548],
+      [322, 84, 59, 0, 0, 132, 570],
+      [337, 86, 59, -2, 0, 135, 596],
+      [350, 87, 59, -4, 0, 138, 619],
+      [366, 90, 58, -8, 0, 141, 648],
+      [386, 92, 56, -10, 0, 144, 683],
+      [410, 94, 54, -12, 0, 147, 727],
+      [450, 96, 52, -14, 0, 151, 797],
+      [479, 97, 49, -16, 0, 154, 842],
     ],
-    main,
+    coat,
   )
   apron.geometry.setDrawRange(0, apron.geometry.index.count / 2)
   apron.material = haru.clone()
@@ -156,6 +136,7 @@ function grandmother(p) {
   // The cloth is driven by the knees. Leave the back open and give the
   // knotted ties their own pivot rather than painting them on the trousers.
   apron.geometry.attributes.position.setUsage(T.DynamicDrawUsage)
+  apron.geometry.attributes.normal.setUsage(T.DynamicDrawUsage)
   const knot = group(trunk, 0, 51, 51)
   for (let s of [-1, 1]) {
     ball(knot, 0x84705e, 7 * s, 0, 0, 11, 7, 7, true).rotation.z = s * 0.57
@@ -175,78 +156,7 @@ function grandmother(p) {
       elbow = group(arm, 0, -110, 0)
     arms.push(arm)
     elbows.push(elbow)
-    const armUV = (y, s, c, back, row) => {
-      let dy = y > 240 ? (y - 240) * 0.97 + 240 : y
-      let xc = dy < 233 ? 62 + (dy - 135) * 0.43 : 104 + (dy - 233) * 0.345
-      if (dy > 321) xc = 134 + (dy - 321) * 0.38
-      return [
-        (back ? 553 : 186) + (back ? 1 : -1) * (k * xc + s * row[1] * 0.74),
-        dy,
-      ]
-    }
-    build(
-      arm,
-      147,
-      [
-        [123, 5, 8],
-        [135, 19, 25],
-        [153, 25, 29],
-        [182, 24, 27],
-        [220, 22, 24],
-        [230, 27, 28],
-        [242, 26, 27],
-        [248, 19, 22],
-        [264, 17, 20],
-      ],
-      armUV,
-      10,
-    )
-    build(
-      elbow,
-      257,
-      [
-        [242, 15, 18],
-        [264, 17, 19],
-        [281, 16, 17],
-        [306, 12, 14],
-        [332, 10, 11],
-        [342, 11, 13],
-        [351, 10, 12],
-      ],
-      armUV,
-      10,
-    )
-    const hand = group(elbow, 0, -82, 0)
-    hands.push(hand)
-    build(
-      hand,
-      339,
-      [
-        [334, 9, 11],
-        [344, 10, 14],
-        [356, 11, 17],
-        [365, 9, 15],
-        [371, 6, 11, -1],
-      ],
-      armUV,
-      10,
-    )
-    for (let j = 0; j < 4; j++) {
-      const len = [11, 14, 13, 10][j]
-      ball(
-        hand,
-        0xb48971,
-        -k * (2 + j * 0.4),
-        -29 - len * 0.51,
-        (j - 1.5) * 6.6,
-        4.85,
-        len,
-        4.1,
-        true,
-      ).rotation.z = -k * 0.22
-    }
-    ball(hand, 0xb18a73, -k * 7, -18, -13, 5, 12, 6, true).rotation.x = 0.45
-    bake(hand)
+    hands.push(sleeves(arm, elbow, k, 8, haru).hand)
     let leg = group(p, k * 40, 323, 0),
       knee = group(leg, 0, -150, 0)
     legs.push(leg)
@@ -267,9 +177,12 @@ function grandmother(p) {
         [386, 41, 47],
         [424, 39, 42],
         [469, 37, 39],
-        [495, 35, 34],
-        [511, 31, 33],
-        [521, 19, 23],
+        [495, 35, 35],
+        [509, 34, 34],
+        [518, 30, 31],
+        [526, 23, 24],
+        [533, 12, 13],
+        [536, 0.15, 0.15],
       ],
       trousers,
       12,
@@ -278,7 +191,11 @@ function grandmother(p) {
       knee,
       501,
       [
-        [480, 26, 28],
+        [467, 0.15, 0.15],
+        [470, 13, 13],
+        [475, 21, 21],
+        [484, 29, 29],
+        [493, 33, 33],
         [504, 35, 35],
         [527, 36, 40, 4],
         [566, 35, 37, 6],
@@ -317,89 +234,46 @@ function shoe(parent, y, f, k) {
   bake(g)
   return g
 }
-import { summer, fitFestival } from './cast.js'
-function villager(p, index, dye) {
-  let [center, shoulder, waist, cap] = [
-    [123, 67, 42, 7],
-    [346, 66, 45, 6],
-    [575, 81, 37, 11],
-    [801, 69, 40, 5],
-    [244, 74, 39, 6],
-    [701, 74, 43, 6],
-    [1184, 74, 39, 6],
-    [1661, 74, 38, 6],
+// The cycle rig reprojects the torso and substitutes its own pedal and grip
+// geometry. Preserve the station heights that its seated fit expects.
+function riderPiece(part, pivot, rows) {
+  return section(
+    part,
+    locals,
+    400,
+    920,
+    pivot,
+    rows,
+    (y, s, c, back, row) => [
+      575 + (back ? 1 : -1) * s * row[1] * 0.86,
+      back ? Math.max(88, y) : y,
+    ],
+    12,
+  )
+}
+
+function villager(p, index, dye, rider = false) {
+  const [shoulder, w] = [
+    [67, 42],
+    [66, 45],
+    [81, 37],
+    [69, 40],
+    [74, 39],
+    [74, 43],
+    [74, 39],
+    [74, 38],
   ][index]
-  const garment = index === 3 && dye ? locals.clone() : locals
-  if (garment !== locals) garment.color.setHex(dye).lerp(locals.color, 0.115)
-  function build(part, side, g, b, rows, fn, n = 12) {
-    if (index >= 4)
-      return section(
-        g,
-        summer,
-        827,
-        1902,
-        b,
-        rows,
-        fitFestival(index, part, side),
-        n,
-      )
-    return section(
-      g,
-      part === 'body' ? garment : locals,
-      400,
-      920,
-      b,
-      rows,
-      fn,
-      n,
-    )
-  }
+  const tint =
+    index === 3 && dye
+      ? new T.Color(dye).lerp(locals.color, 0.115)
+      : locals.color
   let trunk = group(p, 0, 187, 0),
     head = group(trunk, 0, 145, -4)
-  const skin = (y, s, c, back, row) => {
-    let ty = y
-    if (back && y < 62) ty = (index === 1 ? 17 : cap + 7) + s * 2
-    return [
-      center + (back ? 1 : -1) * s * row[1] * 0.86,
-      ty,
-      !back && y < 65
-        ? Math.max(0, 1 - Math.abs(y - 42) / 7) * Math.pow(c, 12) * 6
-        : 0,
-    ]
-  }
-  build(
-    'head',
-    0,
-    head,
-    63,
-    [
-      [cap, 1, 1],
-      [cap + 4, 13, 16],
-      [cap + 10, 19, 20],
-      [cap + 18, 20, 24],
-      [36, 19, 23],
-      [42, 18, 24],
-      [50, 17, 22],
-      [57, 14, 17, -3],
-      [63, 9, 12, -6],
-      [67, 4, 7, -6],
-    ],
-    skin,
-    20,
-  )
+  mountHead(head, index, rider)
   if (index === 4) head.scale.setScalar(1.104)
-  if (index === 1) {
-    cyl(head, 0x192032, 0, 46, 0, 25, 12, 21)
-    ball(head, black, 0, 40, -16, 23, 2, 18)
-  }
-  if (index === 2) ball(head, black, 0, 26, 23, 13, 14, 15, true)
-  let w = waist
-  build(
-    'body',
-    0,
-    trunk,
-    208,
-    [
+  const sheet = index >= 4 ? summer : locals
+  if (rider)
+    riderPiece(trunk, 208, [
       [52, 11, 12, -5],
       [shoulder, 13, 15, -4],
       [shoulder + 7, w * 0.82, 21],
@@ -410,16 +284,14 @@ function villager(p, index, dye) {
       [181, w * 0.97, 26],
       [203, w, 28],
       [221, w, 26],
-    ],
-    (y, s, c, back, row) => [
-      center + (back ? 1 : -1) * s * row[1] * 0.86,
-      back ? Math.max(88, y) : y,
-    ],
-  )
+    ])
+  else tunic(trunk, index, sheet, tint, w)
   let arms = [],
     legs = [],
     elbows = [],
-    knees = []
+    knees = [],
+    hands = [],
+    signal
   for (let k of [-1, 1]) {
     let a = group(trunk, k * (w - 1), 208 - shoulder - 25, 0),
       el = group(a, 0, -57, 0)
@@ -429,82 +301,49 @@ function villager(p, index, dye) {
     elbows.push(el)
     legs.push(l)
     knees.push(kn)
-    function sleeve(y, s, c, back, row) {
-      let x = Math.min(83, (y - 90) * 0.35 + 42)
-      if (index === 2) x -= 5
-      return [center + (back ? 1 : -1) * (k * x + s * row[1] * 0.75), y]
-    }
-    build(
-      'arm',
-      k,
-      a,
-      shoulder + 25,
-      [
+    if (!rider) {
+      const sleeve = sleeves(a, el, k, index, sheet, tint)
+      if (sleeve.hand) hands.push(sleeve.hand)
+      if (sleeve.signal) signal = sleeve.signal
+      slacks(l, kn, k, index, sheet)
+    } else {
+      riderPiece(a, shoulder + 25, [
         [shoulder + 9, 5, 8],
         [shoulder + 18, 13, 16],
         [108, 14, 16],
         [130, 13, 14],
         [134, 9, 10],
         [157, 9, 10],
-      ],
-      sleeve,
-    )
-    let elbowY = shoulder + 82
-    build(
-      'arm',
-      k,
-      el,
-      elbowY,
-      [
+      ])
+      riderPiece(el, shoulder + 82, [
         [147, 9, 9],
         [160, 9, 10],
         [189, 6, 7],
         [202, 6, 8],
         [218, 5, 9],
         [228, 3, 6],
-      ],
-      sleeve,
-    )
-    function pants(y, s, c, side, row) {
-      return [
-        center + k * (21 + (y - 220) * 0.071) + s * row[1] * 0.82,
-        Math.min(y, 369),
-      ]
-    }
-    build(
-      'leg',
-      k,
-      l,
-      206,
-      [
+      ])
+      riderPiece(l, 206, [
         [188, 16, 20],
         [210, 22, 27],
         [235, 21, 25],
         [275, 18, 20],
         [302, 17, 20],
-      ],
-      pants,
-    )
-    build(
-      'leg',
-      k,
-      kn,
-      293,
-      [
+      ])
+      riderPiece(kn, 293, [
         [282, 15, 16],
         [302, 18, 20],
         [344, 16, 16],
         [368, 16, 17],
         [378, 11, 13],
-      ],
-      pants,
-    )
+      ])
+    }
     shoe(kn, 94, 0.55, k)
   }
-  return { trunk, head, legs, arms, knees, elbows }
+  return { trunk, head, legs, arms, knees, elbows, hands, signal }
 }
 let serial = 0
-export function person(x, z, c, kind = 'elder') {
+export function person(x, z, c, kind = 'elder', rider = false) {
   let g = place(x, z),
     pivot = group(g),
     old = kind === 'haru',
@@ -524,7 +363,7 @@ export function person(x, z, c, kind = 'elder') {
                   : serial++ % 2
                     ? 0
                     : 3
-  let figure = old ? grandmother(pivot) : villager(pivot, index, c)
+  let figure = old ? grandmother(pivot) : villager(pivot, index, c, rider)
   let { arms, legs, head, knees, elbows, trunk } = figure
   const shade = shadow(g, 1.17, 0.87)
   pivot.scale.setScalar(
@@ -549,6 +388,8 @@ export function person(x, z, c, kind = 'elder') {
     ...figure,
     kind,
     animate(t, pace, phase, throwing = 0, flinch = 0, guard = 0, side = 1) {
+      express(head, t)
+      figure.signal?.(0)
       let stride = Math.sin(phase) * pace
       let sole = Infinity
       legs.forEach((limb, i) => {

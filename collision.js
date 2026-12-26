@@ -1,7 +1,8 @@
 // Metres east and south. All fixed obstacles, including rotated facades, share
 // an index with navigation and the third-person camera. A vehicle is dynamic.
-import { osm, ground, streetSections } from './terrain.js'
-import { watercourses, channelAt } from './channel.js'
+import { osm, ground } from './terrain.js'
+import { crossingSections } from './crossingWorks.js'
+import { watercourses, channelAt, channelRadius } from './channel.js'
 
 const key = (x, z) => Math.floor(x / 16) * 1000 + Math.floor(z / 16)
 const solids = new Map(),
@@ -43,20 +44,40 @@ function segments(index, path, width, bridge = false) {
     )
   }
 }
-for (const [id, path, , width, , , bridge] of streetSections)
+for (const [id, path, , width, , , bridge] of crossingSections)
   segments(streets, path, id === 161838073 ? 12.19 : width, bridge)
-for (const e of watercourses(osm.water, ground))
+// Refine only the DEM blocks crossed by little streams and their neighbours.
+// Both drawing and surface queries must choose the same triangle spacing.
+const creekBlocks = new Set()
+export function creekGrid(x, z) {
+  return creekBlocks.has(Math.floor(x / 4) * 1000 + Math.floor(z / 4))
+}
+for (const e of watercourses(osm.water, ground, (x, z) =>
+  roadMargin(x, z, true),
+)) {
   insert(streams, e, e.x, e.z, e.b.x, e.b.z, e.r + 12)
+  if (e.r >= 1) continue
+  for (let i = 0; i <= e.n; i++) {
+    const x = e.x + (e.dx * i) / e.n,
+      z = e.z + (e.dz * i) / e.n
+    const a = Math.floor(x / 4),
+      b = Math.floor(z / 4)
+    for (let j = a - 1; j <= a + 1; j++)
+      for (let k = b - 1; k <= b + 1; k++)
+        if ((j * 4 + 2 - x) ** 2 + (k * 4 + 2 - z) ** 2 < 16)
+          creekBlocks.add(j * 1000 + k)
+  }
+}
 function projection(x, z, s) {
   return Math.max(0, Math.min(1, ((x - s.x) * s.dx + (z - s.z) * s.dz) * s.inv))
 }
 // Signed distance from the nearest edge, positive inside the mapped width.
-export function roadMargin(x, z, bridgeOnly = false) {
+function streetMargin(x, z, bridge) {
   let edge = -Infinity
   const list = streets.get(key(x, z))
   if (list)
     for (const s of list) {
-      if (bridgeOnly && !s.bridge) continue
+      if (bridge !== undefined && bridge !== s.bridge) continue
       let u = projection(x, z, s),
         a = x - s.x - u * s.dx,
         b = z - s.z - u * s.dz
@@ -64,17 +85,24 @@ export function roadMargin(x, z, bridgeOnly = false) {
     }
   return edge
 }
-export function riverMargin(x, z, center) {
+export function roadMargin(x, z, bridgeOnly = false) {
+  return streetMargin(x, z, bridgeOnly ? true : undefined)
+}
+export function approachMargin(x, z) {
+  return streetMargin(x, z, false)
+}
+export function riverMargin(x, z, center, mainOnly = false) {
   let edge = -Infinity,
     nearest,
     t
   const list = streams.get(key(x, z))
   if (list)
     for (const s of list) {
+      if (mainOnly && s.r < 1) continue
       const u = projection(x, z, s),
         cx = s.x + u * s.dx,
         cz = s.z + u * s.dz
-      const f = s.r - Math.sqrt((x - cx) ** 2 + (z - cz) ** 2)
+      const f = channelRadius(s, u) - Math.sqrt((x - cx) ** 2 + (z - cz) ** 2)
       if (f <= edge) continue
       edge = f
       nearest = s
@@ -165,8 +193,15 @@ export function carBlocked(body) {
     }
   return false
 }
-export function collides(x, z, r = 0.3, cam = false, eyeY = null) {
-  if (!cam && (outside(x, z) || inRiver(x, z, r))) return true
+export function collides(
+  x,
+  z,
+  r = 0.3,
+  cam = false,
+  eyeY = null,
+  wading = false,
+) {
+  if (!cam && (outside(x, z) || (!wading && inRiver(x, z, r)))) return true
   const list = solids.get(key(x, z))
   if (list)
     for (const b of list) {

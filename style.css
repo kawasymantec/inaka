@@ -198,12 +198,13 @@ h1 span {
   transform: rotate(45deg);
   box-shadow: 0 0 0 2px #30261888;
 }
-em {
+.diamond em {
   transform: rotate(-45deg);
   font: 900 18px Arial;
 }
 #marker {
   transform: translate(-50%, -100%);
+  width: max-content;
   display: flex;
   align-items: center;
   flex-direction: column;
@@ -492,7 +493,7 @@ p {
 }
 #panel.map #atlas {
   grid-column: 1;
-  grid-row: 1 / span 9;
+  grid-row: 1 / span 11;
   width: 100%;
   height: auto;
   margin: 0;
@@ -742,7 +743,7 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
     padding: 5px;
   }
   #panel.map #atlas {
-    grid-row: 1/7;
+    grid-row: 1/8;
   }
   .map-caption {
     padding: 5px 0;
@@ -823,6 +824,11 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
     background: #ffcf65d9;
     color: #312616;
   }
+  #mobile #remount {
+    right: 168px;
+    bottom: 26px;
+    background: #214647dc;
+  }
   #attack {
     right: 106px;
     bottom: 25px;
@@ -894,12 +900,13 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
     padding: 18px;
   }
 }
-@media (max-width: 490px) and (orientation: portrait) {
+@media (max-width: 540px) and (orientation: portrait) {
   #action,
   #hint,
   #speed {
     left: calc(50% + 66px);
     bottom: 184px;
+    width: max-content;
     max-width: calc(100% - 160px);
     text-align: center;
     white-space: normal;
@@ -913,25 +920,30 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
     top: 204px;
   }
 }
+@media (max-width: 385px) {
+  #status {
+    transform: scale(0.64);
+  }
+  #hud #timer {
+    left: var(--pad);
+    transform: none;
+    padding: 7px 10px;
+  }
+}
 @media (max-width: 359px) {
   #status {
-    transform: scale(0.61);
+    transform: scale(0.56);
   }
   h1 {
-    font-size: 22px;
+    font-size: 20px;
   }
   #stick {
+    left: 13px;
     width: 94px;
     height: 94px;
   }
 }
 @media (max-height: 570px) {
-  #mapButton {
-    left: auto;
-    right: 20px;
-    top: 62px;
-    bottom: auto;
-  }
   #mini {
     width: 84px;
   }
@@ -939,17 +951,46 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
     display: none;
   }
   #task {
-    top: 67px;
     transform: scale(0.7);
-    transform-origin: left top;
+  }
+  #wanted {
+    font-size: 16px;
+  }
+}
+/* Keep the space above the thumbs for actions. Only move the map up to
+   the top corner when the screen is wide enough to leave the task clear. */
+@media (max-height: 570px) and (orientation: portrait) {
+  #wanted {
+    top: 48px;
+  }
+  #hud #timer {
+    top: 145px;
+    left: var(--pad);
+    transform: none;
+    padding: 7px 10px;
+  }
+  #hud #runJob {
+    top: 145px;
+    padding: 7px 10px;
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #mapButton {
+    left: auto;
+    right: 20px;
+    top: 62px;
+    bottom: auto;
+  }
+  #task {
+    top: 71px;
+    max-width: calc(64% - 63px);
   }
   h1 {
     font-size: 24px;
   }
   #wanted {
-    top: 42px;
+    top: 109px;
     right: 120px;
-    font-size: 16px;
   }
   #toast {
     top: 12px;
@@ -964,11 +1005,66 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
   }
   #hud #runJob {
     right: 125px;
-    top: 64px;
+    top: 66px;
     padding: 7px 10px;
   }
   #hud #timer {
-    top: 51px;
+    top: 18px;
+    padding: 6px 11px;
+    font-size: 13px;
+  }
+  #hint,
+  #action {
+    left: calc(50% - 11px);
+    max-width: calc(100% - 335px);
+    white-space: normal;
+    text-align: center;
+  }
+  #hud:has(#remount:not([hidden])) #action {
+    left: calc(50% - 45px);
+    max-width: calc(100% - 381px);
+  }
+  @media (max-width: 680px) {
+    #hud #timer {
+      left: 44%;
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 479px) {
+    #status {
+      transform: scale(0.55);
+    }
+    #hud #timer {
+      font-size: 11px;
+      padding: 5px 4px;
+    }
+    h1 {
+      font-size: 20px;
+    }
+    .pref {
+      font-size: 9px;
+    }
+    #stick {
+      width: 88px;
+      height: 88px;
+      left: 11px;
+    }
+    #mobile #remount {
+      left: 117px;
+      bottom: 24px;
+    }
+    #hint,
+    #action,
+    #hud:has(#remount:not([hidden])) #action {
+      left: calc(50% - 25px);
+      bottom: 26%;
+      width: 144px;
+      max-width: calc(100% - 292px);
+      font-size: 12px;
+      padding: 7px;
+      line-height: 1.3;
+    }
   }
 }
 #marker small {
@@ -1002,6 +1098,12 @@ body:has(#overlay:not([hidden]) .pause) #hud > :not(#credit, #status) {
   #runJob {
     top: 147px;
     font-size: 11px;
+  }
+}
+@media (min-width: 581px) and (max-width: 740px) and (min-height: 571px) {
+  #hud #timer,
+  #hud #runJob {
+    top: 156px;
   }
 }
 #credit {
@@ -1136,4 +1238,44 @@ body.scenic #stick:active {
 }
 #hud:has(#hint:not(:empty)) #speed {
   display: none;
+}
+
+/* Keep the pedals and rear wheel visible when viewed from either side. */
+#hud.cycling #speed {
+  left: auto;
+  transform: none;
+  right: var(--pad);
+  padding: 8px 14px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: fine) and (min-width: 861px) and (max-height: 700px) {
+  #hud.cycling #keys {
+    font-size: 12px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+}
+@media (pointer: coarse), (max-width: 860px) {
+  #hud.cycling #speed {
+    bottom: 174px;
+  }
+}
+@media (max-height: 496px) and (orientation: landscape) {
+  #hud.cycling #speed {
+    top: calc(var(--pad) + 51px);
+    right: 118px;
+    bottom: auto;
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 369px) {
+  #mobile #remount {
+    right: 157px;
+    bottom: 109px;
+    width: 54px;
+    height: 54px;
+  }
 }

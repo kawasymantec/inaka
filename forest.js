@@ -5,9 +5,10 @@ import { T, ground, photo, scene, rand, pi, camera } from './engine.js'
 import { solar } from './vista.js'
 import { blendHorizon } from './reflections.js'
 import { terrainExtent } from './landscape.js'
-import { leafGaps, underTree, prune } from './nearTrees.js'
+import { bankOaks, leafGaps, underTree, prune } from './nearTrees.js'
 import { branchLimits } from './planting.js'
 import layout from './data/layout.json'
+import { fallsTrees } from './fallsProfile.js'
 const gaps = leafGaps()
 const map = photo('canopy').map
 map.anisotropy = 2
@@ -187,8 +188,13 @@ const distantSections = panel(1)
 const byRoof = panel(6)
 const capacity = new Map(),
   groves = new Map()
-const tile = (x, z) => Math.floor(x / 100) * 1000 + Math.floor(z / 100)
-for (const [x, z] of layout.trees) {
+// The west brook drops steeply into this small stand. From upstream the
+// broad faces of the distant crowns would meet the bank edge-on.
+const tile = (x, z) =>
+  x >= -339 && x <= -313 && z >= 36 && z <= 80
+    ? 'brook'
+    : Math.floor(x / 100) * 1000 + Math.floor(z / 100)
+for (const [x, z] of layout.trees.concat(fallsTrees)) {
   const key = tile(x, z)
   capacity.set(key, (capacity.get(key) || 0) + 2)
 }
@@ -205,6 +211,11 @@ function groveAt(x, z) {
     Z = Math.floor(z / 100) * 100 + 50
   grove.position.set(X, ground(X, Z), Z)
   grove.userData.tile = terrainExtent(X, Z)
+  const oaks = key === 'brook' ? bankOaks(count / 2) : null
+  if (oaks) {
+    oaks.position.copy(grove.position).negate()
+    grove.addLevel(oaks, 0)
+  }
   // The two levels share all transforms and species. Only the bend in the
   // broad branches and shadow casting are simplified out at a distance.
   far.instanceMatrix = near.instanceMatrix
@@ -215,21 +226,21 @@ function groveAt(x, z) {
     part.position.copy(grove.position).negate()
     part.updateMatrix()
     part.matrixAutoUpdate = false
-    grove.addLevel(part, part === near ? 0 : 153, 0.062)
+    grove.addLevel(part, part === far ? 153 : oaks ? 114 : 0, 0.062)
   }
   near.castShadow = near.receiveShadow = true
   near.customDepthMaterial = depth
   scene.add(grove)
-  const group = { near, far, crown, wallGap }
+  const group = { near, far, crown, wallGap, oaks }
   groves.set(key, group)
   return group
 }
-export function woodland(trees) {
+export function woodland(trees, roll = rand) {
   const o = new T.Object3D()
   for (const [x, z, h] of trees) {
-    const { near, far, crown, wallGap } = groveAt(x, z)
-    const a = rand(),
-      b = rand()
+    const { near, far, crown, wallGap, oaks } = groveAt(x, z)
+    const a = roll(),
+      b = roll()
     const mix =
       Math.sin(0.071 * x - 0.021 * z) +
       0.82 * Math.cos(0.044 * z + 0.019 * x) +
@@ -250,8 +261,19 @@ export function woodland(trees) {
     const crest = T.MathUtils.smoothstep(z, 318, 491)
     const height = h * (0.884 + 0.137 * a) * (1 - 0.424 * crest)
     o.position.set(x, ground(x, z) + height * 0.453, z)
-    underTree(x, o.position.y - height * 0.453, z, height, a * pi, k)
+    const base = o.position.y - height * 0.453
+    underTree(x, base, z, height, a * pi, oaks ? -1 : k)
     const room = branchLimits(wallGap, near.count, x, z, height)
+    if (oaks) {
+      const width = Math.min(height * aspect, room * 1.82)
+      oaks.geometry.attributes.wallGap.copyAt(oaks.count, wallGap, near.count)
+      o.position.y = base
+      o.rotation.y = a * pi
+      o.scale.set(width, height, width)
+      o.updateMatrix()
+      oaks.setMatrixAt(oaks.count++, o.matrix)
+      o.position.y = base + height * 0.453
+    }
     wallGap.copyAt(near.count + 1, wallGap, near.count)
     if (
       near.geometry !== far.geometry &&

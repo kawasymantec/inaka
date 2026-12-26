@@ -41,7 +41,9 @@ function capacity(centers, range, bounds) {
   return peak
 }
 
-export function detailBatch(list, range) {
+// Reserve the densest cell at the longest lens. This keeps the candidate
+// list valid when zooming in place, without resizing GPU buffers.
+export function detailBatch(list, range, searchRange = range) {
   const { geometry, material } = list[0]
   if (!geometry.boundingSphere) geometry.computeBoundingSphere()
   // Most hardware, tiles and boards have a centred geometry. Their world
@@ -70,7 +72,7 @@ export function detailBatch(list, range) {
       source[p++] = m[j + 2]
     }
   }
-  const limit = capacity(centers, range, bounds)
+  const limit = capacity(centers, searchRange, bounds)
   const object = new T.InstancedMesh(geometry, material, limit)
   object.count = 0
   object.boundingSphere = bounds
@@ -84,6 +86,7 @@ export function detailBatch(list, range) {
     stride,
     centers,
     range,
+    searchRange,
     nearby: limit < list.length ? new Index(limit) : null,
     active: new Index(limit),
     x: Infinity,
@@ -100,12 +103,12 @@ function candidates(batch, eye) {
   if (batch.x === x && batch.z === z) return
   batch.x = x
   batch.z = z
-  const { centers, range, nearby } = batch
+  const { centers, searchRange, nearby } = batch
   let n = 0
   for (let k = 0; k < centers.length; k += 4) {
     const cx = centers[k],
       cz = centers[k + 2]
-    const r = range + centers[k + 3] + 0.001
+    const r = searchRange + centers[k + 3] + 0.001
     if (cx + r < x || cx - r >= x + cell || cz + r < z || cz - r >= z + cell)
       continue
     nearby[n++] = k / 4

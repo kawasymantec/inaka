@@ -142,24 +142,62 @@
       figure[data-scene='shop'] .knob {
         top: 52%;
       }
-      figure[data-scene='grass'] {
+      figure[data-scene='hydrangea'] .knob {
+        top: 74%;
+      }
+      figure[data-scene='hydrangea'] img {
+        transform-origin: 51% 64%;
+      }
+      figure.portrait {
         aspect-ratio: 588/1047;
         width: min(100%, max(202px, 36svh));
         margin-inline: auto;
       }
-      figure[data-scene='grass'] img {
+      figure.portrait img {
         transform-origin: 50% 68%;
       }
-      figure[data-scene='grass'] .tag {
+      figure.portrait .tag {
         top: 39%;
         background: #101c1ce8;
       }
-      figure[data-scene='grass'] .knob {
+      figure.portrait .knob {
         top: 50%;
+      }
+      figure[data-scene='garden'] img {
+        transform-origin: 81% 51%;
+      }
+      figure[data-scene='garden'] .tag,
+      figure[data-scene='creek'] .tag,
+      figure[data-scene='bend'] .tag {
+        top: auto;
+        bottom: 14%;
+      }
+      figure[data-scene='garden'] .knob {
+        top: 68%;
+      }
+      figure[data-scene='creek'] img,
+      figure[data-scene='bend'] img {
+        transform-origin: 50% 40%;
+      }
+      nav {
+        max-width: 100%;
+      }
+      @media (max-width: 744px) {
+        nav {
+          display: grid;
+          width: 100%;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 5px;
+        }
+        nav button {
+          padding-inline: 2px;
+          font-size: clamp(11px, 3.1vw, 14px);
+          min-height: 34px;
+        }
       }
       @media (max-width: 399px) {
         nav button {
-          padding-inline: 7px;
+          padding-inline: 2px;
         }
       }
       figure {
@@ -362,7 +400,7 @@
           margin-right: 15px;
         }
         nav button {
-          padding: 3px 10px;
+          padding: 3px 6px;
         }
       }
     </style>
@@ -392,6 +430,12 @@
             <h1 id="title">青田に映る光</h1>
           </div>
           <nav aria-label="比較する場所">
+            <button data-distance="garden" aria-pressed="false">草と花</button>
+            <button data-distance="hydrangea" aria-pressed="false">
+              花の接写
+            </button>
+            <button data-distance="creek" aria-pressed="false">小川</button>
+            <button data-distance="bend" aria-pressed="false">橋の欄干</button>
             <button data-distance="shop" aria-pressed="false">店の床</button>
             <button data-distance="grass" aria-pressed="false">足元の稲</button>
             <button data-distance="160" aria-pressed="false">約160 m</button>
@@ -453,6 +497,11 @@
           境界線を左右に動かして比べられます。左右は同じ時刻と視点のゲーム画面です。左は対象範囲だけ朝日の反射を消し、稲や水、空の映り込みを残しています。
         </p>
         <p class="note">
+          <a href="./stroll.mp4"
+            >足元の草、アジサイ、窯元通りの自転車と二段滝を映像で見る</a
+          >　約17秒・音声あり
+        </p>
+        <p class="note">
           <a href="./streams.mp4">草地と水田の足音、川の流れを映像で見る</a
           >　13秒・音声あり
         </p>
@@ -476,6 +525,54 @@
       const distances = document.querySelectorAll('[data-distance]')
       const buttons = document.querySelectorAll('[data-cut]')
       const notes = {
+        garden: {
+          title: '朝のアジサイと草むら',
+          time: '窯元通り　午前 7:21',
+          size: [390, 696],
+          left: '一定間隔で繰り返す草模様と、板の縁が見える花',
+          right: '草地の濃淡と、枝先に咲く立体のアジサイ',
+          where:
+            '<strong>赤いのぼりの根元と画面右の花</strong>　石畳の端に立つハルを同じ位置・同じ時刻・同じ角度から撮影しました。',
+          guide:
+            '草地には乾いた土や色の濃い株が混じります。花びら、葉、穂を立体で描き、そばを通ると茎の間から向こうの景色が見えます。',
+          link: '#garden',
+        },
+        hydrangea: {
+          title: '木の軒先とアジサイ',
+          time: '窯元通り　午後 0:44',
+          size: [1004, 638],
+          left: '花と茎をまとめた平面が重なっている花壇',
+          right: '青や紫の小花と葉が何層にも重なって咲くアジサイ',
+          where:
+            '<strong>同じ花壇を通り側から</strong>　地面から約84 cmの高さで、葉の間を通して奥の草地が見えます。',
+          guide:
+            '花房ごとに茎を分け、葉脈に沿って葉を曲げました。撮影モードで目線を下げ、横へ歩くと見え隠れする花が変わります。',
+          link: '#bloom',
+        },
+        creek: {
+          title: '西の沢の小橋',
+          time: '鍋島藩窯公園の西　午前 11時台',
+          size: [390, 697],
+          left: '川が地図にしかなく、橋の両側に土が続く',
+          right: '欄干の間から水面と川岸が見える小橋',
+          where:
+            '<strong>軽トラの左右</strong>　地図の水色の線に沿って、細い沢が橋の下を流れます。',
+          guide:
+            '幅2 m未満の小川も川底を掘って水を通しました。縦画面でゆっくり橋に入ると、岸と車輪の位置が分かるようにカメラが少し引きます。',
+          link: '#creek',
+        },
+        bend: {
+          title: '曲がる橋と欄干',
+          time: '川沿いの小径　午後 0:16',
+          size: [390, 697],
+          left: '欄干が路面と違う方向へ伸びている橋',
+          right: '橋の曲がりに沿って左右の欄干と路面が続く',
+          where:
+            '<strong>右の欄干と左の路肩</strong>　同じ橋の上に停車した軽トラからの視点です。',
+          guide:
+            '路面、側面の石積み、欄干と当たり判定が同じ折れ線に沿って曲がります。橋の西には木立の二段滝があります。',
+          link: '#bend',
+        },
         shop: {
           title: '窯元の板の間',
           time: '窯元通り　午前 11:22',
@@ -520,8 +617,23 @@
           ),
         )
         const scene = notes[distance]
+        if (
+          (scene || notes[$('view').dataset.scene]) &&
+          $('view').dataset.scene !== distance
+        ) {
+          $('view').classList.remove('zoom')
+          $('zoom').setAttribute('aria-pressed', 'false')
+        }
         const title = scene?.title || '青田に映る光'
         $('view').dataset.scene = distance
+        const portrait = scene && scene.size[0] < scene.size[1]
+        $('view').classList.toggle('portrait', !!portrait)
+        $('view').style.aspectRatio = scene ? scene.size.join(' / ') : ''
+        const play = document.querySelector('header a:last-child')
+        play.href = '../' + (scene?.link || '')
+        play.firstChild.textContent = scene?.link
+          ? 'この場所で遊ぶ '
+          : 'ゲームを開く '
         $('title').textContent = title
         document.title = title + ' ｜ 大川内山'
         document.querySelector('.time').textContent =

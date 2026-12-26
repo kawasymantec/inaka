@@ -589,13 +589,7 @@ function helmet(pivot) {
   ball(small, black, 0, 16, 23, 11, 12, 14)
   ball(small, 0x80705b, 0, 34, -24, 22, 1.7, 14)
   pack(small)
-  // Lower the existing tied hair to the nape beneath the helmet rim.
-  for (const part of pivot.children)
-    if (part.isMesh && !part.material.map) {
-      head.add(part)
-      part.position.set(0, 16, 23)
-      part.scale.set(11, 12, 14)
-    }
+  ball(head, black, 0, 16, 23, 11, 12, 14, true)
   mesh(
     head,
     new T.SphereGeometry(1, 24, 10, 0, tau, 0, 1.76),
@@ -638,7 +632,7 @@ function helmet(pivot) {
 
 // A seated rider exposes the undersides of the sleeves and the knees, which
 // normally overlap when standing. Refit only this actor's own joint meshes.
-function tailor({ trunk, head, arms, elbows, legs, knees }) {
+function tailor({ trunk, arms, elbows, legs, knees }) {
   function part(g) {
     return g.children.find((o) => o.isMesh && o.material.map)
   }
@@ -676,19 +670,6 @@ function tailor({ trunk, head, arms, elbows, legs, knees }) {
     cap.scale(w, h, d).translate(0, y, 0)
     m.geometry = mergeGeometries([m.geometry, cap])
   }
-  project(head, 63, (y, x, z, back, u) => {
-    if (back) return [x * 0.57, y < 55 ? 24 - x * 0.11 : 28]
-    const nose = y === 50 ? 4.87 * max(0, 1 - (x * x) / 52) ** 2 : 0
-    const lip = y === 42 ? 1.31 : y === 57 ? -2.3 : y === 63 ? -1.42 : 0
-    const profile = lip * max(0, 1 - (x * x) / (y === 63 ? 79 : 194))
-    return [
-      u * 0.927,
-      11 + (y - 11) * 1.098,
-      y,
-      1,
-      z + max(0, -z - 24) * 0.932 - nose + profile,
-    ]
-  })
   project(trunk, 208, (y, x, z, back, u) => {
     if (y <= 81) return [u * 0.8, y === 52 ? 68 : 79]
     if (y > 181) return [u * 0.842, 193, 190 + (y - 203) * 0.18, 1.085]
@@ -799,7 +780,7 @@ function limb(top, bottom, length, reach, pole) {
   }
 }
 function cyclist(g) {
-  const rider = person(0, 0, undefined, 'woman')
+  const rider = person(0, 0, undefined, 'woman', true)
   const { g: actor, pivot, trunk, head, legs, knees, arms, elbows } = rider
   g.add(actor)
   for (const child of [...actor.children])
