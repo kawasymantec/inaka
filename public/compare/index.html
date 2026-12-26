@@ -177,6 +177,17 @@
       figure[data-scene='stance'] .tag {
         top: 2%;
       }
+      figure[data-scene='uniform'] {
+        width: min(100%, 64svh);
+        margin-inline: auto;
+      }
+      figure[data-scene='uniform'].zoom img {
+        transform: scale(1.92);
+        transform-origin: 19% 32%;
+      }
+      figure[data-scene='uniform'] .tag {
+        top: 2%;
+      }
       figure[data-scene='right-hand'] img {
         transform-origin: 51% 28%;
       }
@@ -374,6 +385,11 @@
         main {
           width: 94%;
         }
+        @media (orientation: portrait) {
+          figure[data-scene='uniform'] {
+            width: min(100%, max(240px, 100svh - 370px));
+          }
+        }
         .brand {
           font-size: 18px;
         }
@@ -435,6 +451,9 @@
         main {
           margin-top: 7px;
         }
+        figure[data-scene='uniform'] {
+          width: min(100%, max(240px, 100svh - 300px));
+        }
         header {
           padding-bottom: 5px;
         }
@@ -488,6 +507,9 @@
         }
         section:has(.wide-portrait) {
           grid-template-columns: minmax(0, 1fr) min(51%, 109svh);
+        }
+        section:has([data-scene='uniform']) {
+          grid-template-columns: minmax(0, 1fr) min(51%, 94svh);
         }
         section:has(.portrait, .wide-portrait) .row {
           margin: 0;
@@ -654,6 +676,11 @@
           境界線を左右に動かして比べられます。左右は同じ時刻と視点のゲーム画面です。左は対象範囲だけ朝日の反射を消し、稲や水、空の映り込みを残しています。
         </p>
         <p class="note">
+          <a href="#uniform">夏制服の調整前後を見比べる</a>　／
+          <a href="../?view=side#haru17">真横から見る</a>　／
+          <a href="../?view=diagonal#haru17">斜め前から見る</a>
+        </p>
+        <p class="note">
           <a href="./haru.jpg">十七歳と七十七歳のハルを見比べる</a>
           　<a href="./haru.mp4">歩く姿と走る姿の動画（11秒・音声あり）</a> 　<a
             href="../?view=full#haru17"
@@ -716,6 +743,20 @@
           guide:
             '「修正前」と「修正後」で全身が切り替わります。「拡大」で肘と手首を見比べられます。',
           link: '?view=full#haru17',
+        },
+        uniform: {
+          title: 'ハルの夏制服',
+          time: '十七歳の夏　真横・斜め前',
+          size: [1680, 1680],
+          start: 0,
+          left: '調整前の夏制服を着たハルの立ち姿。左が真横、右が斜め前。',
+          right:
+            '前身頃にゆとりを加え、スカーフが上着に沿って下がるようにした夏制服。左が真横、右が斜め前。',
+          where:
+            '<strong>左は真横、右は斜め前45度</strong>　同じ姿勢で撮影しました。「修正前」「修正後」を押すと、二つの角度を同時に切り替えられます。',
+          guide:
+            '「拡大」で横から見た襟の線とスカーフの落ち方を見比べられます。',
+          link: '?view=side#haru17',
         },
         'right-hand': {
           title: '腰に添えた右手',
@@ -878,7 +919,7 @@
       }
       const intro = $('guide').textContent
       const original = ['control', 'sun'].map((id) => $(id).alt)
-      const valid = new Set(Array.from(distances, (b) => b.dataset.distance))
+      const valid = new Set(['160', '230', ...Object.keys(notes)])
       function show(percent) {
         const value = String(percent)
         $('cut').value = value
@@ -890,11 +931,9 @@
         )
       }
       function choose(distance) {
+        const tab = distance === 'uniform' ? 'stance' : distance
         distances.forEach((b) =>
-          b.setAttribute(
-            'aria-pressed',
-            String(distance === b.dataset.distance),
-          ),
+          b.setAttribute('aria-pressed', String(tab === b.dataset.distance)),
         )
         const scene = notes[distance]
         if (
@@ -910,7 +949,7 @@
         $('view').classList.toggle('portrait', !!portrait)
         $('view').classList.toggle(
           'wide-portrait',
-          distance === 'stance' || distance === 'right-hand',
+          tab === 'stance' || tab === 'right-hand',
         )
         $('view').style.aspectRatio = scene ? scene.size.join(' / ') : ''
         const play = document.querySelector('header a:last-child')
@@ -962,7 +1001,10 @@
           : scene
             ? '拡大'
             : '中央を拡大'
-        show(+buttons[1].dataset.cut)
+        // Show both new angles together until the visitor asks for a split.
+        show(scene?.start ?? +buttons[1].dataset.cut)
+        if (distance === 'uniform' && $('view').getBoundingClientRect().top < 0)
+          $('view').scrollIntoView({ block: 'center' })
       }
       $('cut').oninput = (e) => show(e.target.value)
       buttons.forEach((b) => (b.onclick = () => show(b.dataset.cut)))

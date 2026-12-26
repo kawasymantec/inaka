@@ -521,6 +521,36 @@ try {
       await page.locator('#zoom').getAttribute('aria-pressed'),
       'false',
     )
+    await page.locator('a[href="#uniform"]').click()
+    await page.locator('figure[data-scene="uniform"]').waitFor()
+    assert.equal(await page.locator('#cut').inputValue(), '0')
+    assert.equal(
+      await page.locator('header a').last().getAttribute('href'),
+      '../?view=side#haru17',
+    )
+    assert.equal(
+      await page.locator('a[href="../?view=diagonal#haru17"]').count(),
+      1,
+    )
+    const views = await page.locator('figure img').evaluateAll(async (images) =>
+      Promise.all(
+        images.map(async (image) => {
+          await image.decode()
+          return [image.naturalWidth, image.naturalHeight]
+        }),
+      ),
+    )
+    assert.deepEqual(views, [
+      [1680, 1680],
+      [1680, 1680],
+    ])
+    await page.getByRole('button', { name: '比較', exact: true }).click()
+    assert.equal(await page.locator('#cut').inputValue(), '50')
+    await page.locator('#zoom').click()
+    assert.equal(
+      await page.locator('#zoom').getAttribute('aria-pressed'),
+      'true',
+    )
     for (const [scene, label, w, h, initialCut = '50'] of [
       ['stance', '立ち姿', 1620, 1080],
       ['right-hand', '親指', 1044, 696, '29'],

@@ -279,6 +279,17 @@ function contactShadow(cloth, hand) {
 
 function uniform(trunk) {
   const { panel, tube, stitch } = tailor(trunk)
+  // Allow just under 7 mm across the front of the cotton. Use the same
+  // curve for the folded collar and scarf, fading out at the side seams.
+  function frontEase(x, y) {
+    return (
+      3 *
+      smoothstep(y, 68, 124) *
+      (1 - smoothstep(y, 128, 172)) *
+      (1 - smoothstep(abs(x), 12, 58))
+    )
+  }
+  const hemEase = (y) => 6.8 * (1 - smoothstep(y, 67, 110))
   // The white bib ends below the base of the throat and is sewn into
   // the two blue lapels. Lower the upper body at the front only.
   const scoop = (c) => smoothstep(c, -0.22, 0.59)
@@ -307,11 +318,13 @@ function uniform(trunk) {
       sin(y * 0.17 + 4 * cos(a) + 3 * sin(a)) * smoothstep(y, 60, 106)
     const fold = (1.92 + 0.36 * side) * tuck * loose + 1.7 * crease * side ** 3
     v[0] += sin(a) * fold
-    v[2] -= 6.8 * max(0, cos(a)) * (1 - smoothstep(y, 67, 110))
+    v[2] -= hemEase(y) * max(0, cos(a))
     v[2] -= cos(a) * fold
     v[1] += loose * (1.8 * sin(3 * a) - 0.9 * cos(5 * a + 0.3))
-    v[4] *= 1 - 0.18 * underarm + 0.046 * fold
     cutNeck(v, a)
+    const ease = cos(a) > 0 ? frontEase(v[0], v[1]) : 0
+    v[2] -= ease
+    v[4] *= 1 - 0.18 * underarm + (0.046 - 0.005 * ease) * fold
   })
   // Turn the top edge of the bib back into the bodice. It meets the
   // throat and disappears under the collar on both sides.
@@ -348,11 +361,11 @@ function uniform(trunk) {
       f = (a[0] - y) / (a[0] - b[0])
     const w = lerp(a[1], b[1], f),
       d = lerp(a[2], b[2], f)
-    return (
-      lerp(a[3], b[3], f) +
-      (back ? 1 : -1) *
-        (d * sqrt(max(0, 1 - (x / w) ** 2)) + 3 + abs(x) * 0.026)
-    )
+    const z = lerp(a[3], b[3], f)
+    const c = sqrt(max(0, 1 - (x / w) ** 2))
+    const surface = d * c + 3 + abs(x) * 0.026
+    if (back) return z + surface
+    return z - surface - frontEase(x, y) - hemEase(y) * c
   }
   // A sailor collar is a single folded piece from the square back to
   // the knot. The inner edge rounds the neck and turns down at the front.
@@ -462,18 +475,19 @@ function uniform(trunk) {
       return top
     })
 
+    // Let the loose ends settle against the shirt as the knot's folds
+    // relax. clothZ includes the flare of the hem underneath them.
     panel([0, 1, 2, 3, 4, 5, 6], 8, (i, u) => {
       const t = i / 6
       const x = side * (3 + 8 * t + (u - 0.5) * (10 + 5 * t) + sin(t * PI) * 2)
       const y = 119 - (49 + side * 1.3) * t + 7 * t * u
+      const ripple = 2.3 * sin(2 * PI * t + 0.53 * side)
+      const lift =
+        3.2 - 1.05 * t + 2.1 * sin(2 * PI * u) + ripple * (1 - t ** 4)
       return [
         x,
         y,
-        clothZ(x, y, false) -
-          3.2 -
-          3 * t -
-          2.5 * sin(2 * PI * u) -
-          3 * sin(2 * PI * t + 0.53 * side),
+        clothZ(x, y, false) - lift,
         0x243556,
         0.99 - 0.25 * sin(PI * u) - 0.17 * (1 - t),
       ]
@@ -491,6 +505,9 @@ function uniform(trunk) {
     ],
     0x243556,
     18,
+    (v) => {
+      v[2] -= frontEase(v[0], v[1])
+    },
   )
   return stitch('summer-sailor-blouse')
 }

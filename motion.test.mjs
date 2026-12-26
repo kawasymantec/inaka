@@ -246,6 +246,31 @@ function schoolRig() {
   return k
 }
 
+test('both loose ends of the scarf clear the front of the blouse', () => {
+  const shirt = schoolRig().trunk.getObjectByName('summer-sailor-blouse')
+  // Work in local coordinates. The navy scarf and white cotton share a mesh.
+  const blouse = new T.Mesh(shirt.geometry, shirt.material)
+  const { position, color } = blouse.geometry.attributes
+  const ray = new T.Raycaster()
+  ray.ray.direction.set(0, 0, 1)
+  const tips = new Set()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i)
+    if (y >= 112 || z >= 0 || color.getX(i) > 0.1) continue
+    ray.ray.origin.set(x, y, -100)
+    const cotton = ray
+      .intersectObject(blouse, false)
+      .find((hit) => color.getX(hit.face.a) > 0.4)
+    assert.ok(cotton && cotton.point.z < 0, 'cotton behind scarf')
+    const gap = cotton.point.z - z
+    assert.ok(gap > 0.5 && gap < 13, 'scarf clearance ' + gap)
+    if (y < 80) tips.add(Math.sign(x))
+  }
+  assert.deepEqual(tips, new Set([-1, 1]))
+})
+
 test('standing on her right leg, she rests an open right palm at the waist', () => {
   const k = schoolRig()
   const right = k.hands[1].children[0]

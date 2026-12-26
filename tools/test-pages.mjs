@@ -71,6 +71,8 @@ for (const name of [
   'compare/river-motion.mp4',
   'compare/windows.mp4',
   'compare/stance.jpg',
+  'compare/uniform.jpg',
+  'compare/uniform-control.jpg',
   'compare/right-hand.jpg',
   'compare/right-hand-control.jpg',
   'compare/stance-control.jpg',

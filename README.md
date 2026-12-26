@@ -35,6 +35,8 @@ WebGL 2 とハードウェアアクセラレーションを有効にしたブラ
 
 ### ハルの二つの夏
 
+[夏制服の調整前後を見比べる](https://kawasymantec.github.io/inaka/compare/#uniform)　／　[真横から見る](https://kawasymantec.github.io/inaka/?view=side#haru17)　／　[斜め前45度から見る](https://kawasymantec.github.io/inaka/?view=diagonal#haru17)
+
 [立ち姿を三方向から見比べる](https://kawasymantec.github.io/inaka/compare/#stance)　／　[親指の向き](https://kawasymantec.github.io/inaka/compare/#right-hand)　／　[手元を回して見る](https://kawasymantec.github.io/inaka/?view=hand#haru17)　／　[手首と指先の変化](https://kawasymantec.github.io/inaka/compare/#wrist)　／　[足首とローファーの変化](https://kawasymantec.github.io/inaka/compare/#ankles)
 
 [等身大プレビュー](https://kawasymantec.github.io/inaka/?view=full#haru17)は物語を進める前でも開けます。石畳の坂で「17歳」と「77歳」を切り替え、同じ角度から表情や歩き方を見比べられます。「本編へ」で元のハルに戻ります。プレビュー中は本編の時刻や所持金は変わりません。SFの結末を見た後は、本編のメニューからも「十七歳のハル」を開けます。

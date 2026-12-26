@@ -31,6 +31,10 @@ const probe = `
 const harness = `
   at:0,
   ready(){return loading.ready},
+  view(name){
+    history.replaceState(null,'','?view='+name+'#haru17')
+    schoolScene.open()
+  },
   original(){
     return [JSON.stringify(save),localStorage.getItem(saveKey),player.toArray(),
       car.position.toArray(),t,hero.g.visible,!!hero.young,weather.rain,weather.wet]
@@ -47,6 +51,7 @@ const harness = `
     const {head,g,young}=window.model
     const toScreen=p=>p.project(camera).toArray()
     const angle=Math.atan2(g.position.x-camera.position.x,g.position.z-camera.position.z)
+    const aim=camera.getWorldDirection(new T.Vector3())
     const hand=window.model.hands[1].children.find(o=>o.isMesh)
     hand.updateWorldMatrix(true,false)
     const {digits,thumb}=hand.geometry.userData.grip
@@ -57,6 +62,7 @@ const harness = `
       lens:window.lens(),
       face:toScreen(head.localToWorld(new T.Vector3(0,60,-38))),
       feet:toScreen(g.position.clone()),p:g.position.toArray(),direction:g.rotation.y,
+      bearing:g.rotation.y-Math.atan2(aim.x,aim.z),
       front:Math.cos(angle-g.rotation.y),aspect:camera.aspect,
       hidden:!hero.g.visible,gl:renderer.getContext().getError(),
     }
@@ -244,6 +250,21 @@ await playTest(
     await advance(0)
     await page.keyboard.press('Escape')
     await returned()
+    for (const [view, angle] of [
+      ['side', Math.PI / 2],
+      ['diagonal', Math.PI / 4],
+    ]) {
+      await page.evaluate((name) => game.view(name), view)
+      const pose = await advance(0, view)
+      assert.ok(onscreen(pose.feet) && Math.abs(pose.bearing - angle) < 1e-5)
+      await tap('手元')
+      await advance(0.93)
+      await tap('全身', '顔')
+      const back = await advance(1)
+      assert.ok(onscreen(back.feet) && Math.abs(back.bearing - angle) < 0.002)
+      await action('本編へ').tap()
+      await returned()
+    }
     console.log(
       'Haru at seventeen: touch, portrait, full length, turning, running and return passed',
     )

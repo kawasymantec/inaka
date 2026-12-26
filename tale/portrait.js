@@ -220,13 +220,20 @@ export function createPortrait({ hero, render, enter, leave }) {
     const view =
       location.hash === '#haru17' &&
       new URLSearchParams(location.search).get('view')
+    // Both full-length study views face Haru's right side, on the
+    // same side of the lane as the hand camera.
+    const offset = view === 'side' ? PI / 2 : view === 'diagonal' ? PI / 4 : 0
     handView = view === 'hand'
     handWeight = +handView
-    savedAngle = heading - 0.27
+    savedAngle = heading - (offset || 0.27)
     savedPitch = 0
-    wide = handView || view === 'full'
+    wide = handView || view === 'full' || offset > 0
     ratio = +wide
-    angle = goal = heading + (handView ? -1.38 : wide ? -0.27 : 0.36)
+    angle = goal = handView
+      ? heading - 1.38
+      : wide
+        ? savedAngle
+        : heading + 0.36
     document.body.classList.add('in-portrait')
     root = controls()
     turn = root.querySelector('[data-view=turn]')
