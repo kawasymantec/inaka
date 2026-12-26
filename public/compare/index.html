@@ -430,6 +430,7 @@
             <h1 id="title">青田に映る光</h1>
           </div>
           <nav aria-label="比較する場所">
+            <button data-distance="cliff" aria-pressed="false">岩肌</button>
             <button data-distance="summer" aria-pressed="false">日差し</button>
             <button data-distance="minato" aria-pressed="false">湊くん</button>
             <button data-distance="garden" aria-pressed="false">草と花</button>
@@ -531,6 +532,16 @@
       const distances = document.querySelectorAll('[data-distance]')
       const buttons = document.querySelectorAll('[data-cut]')
       const notes = {
+        cliff: {
+          title: '二段滝の向かいの岩壁',
+          time: '川沿いの橋　午後 2:24',
+          size: [390, 697],
+          left: '山頂の木々から道路まで草色だった急斜面',
+          right: '縦に割れた岩肌と、岩棚に根を張る低木',
+          where: '<strong>木立の二段滝の東、橋の上から</strong>　ハルの頭上に見える岩の割れ目と、斜面の裾に残る草地を見比べられます。',
+          guide: '急なところほど岩が露出し、山頂や土が残る緩やかなところには木が茂ります。',
+          link: '#cliff',
+        },
         summer: {
           title: '夏の窯元通り',
           time: '窯元通り　午前 10:20',

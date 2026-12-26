@@ -1748,7 +1748,7 @@ holdControl(
     yaw -= (e.clientX - drag.x) * 0.005 * zoom()
     pitch = clamp(
       pitch + (e.clientY - drag.y) * 0.004 * zoom(),
-      scenic ? -0.96 : -0.18,
+      scenic ? -0.96 : driving ? -0.18 : -0.38,
       scenic ? 1.32 : 0.84,
     )
     drag.x = e.clientX
@@ -1968,7 +1968,7 @@ function update(dt) {
   yaw += (key('ArrowLeft') - key('ArrowRight')) * dt * 2.2 * zoom()
   pitch = clamp(
     pitch + (key('ArrowDown') - key('ArrowUp')) * dt * zoom(),
-    scenic ? -0.96 : -0.18,
+    scenic ? -0.96 : driving ? -0.18 : -0.38,
     scenic ? 1.32 : 0.84,
   )
   lookTime -= dt
@@ -2414,6 +2414,7 @@ function render() {
 // Shared links open at the indicated viewpoint. Story, clock and wallet
 // are restored normally. The menu's starting point is always the village.
 const landing = {
+  '#cliff': { x: -158.01, z: 521.8, yaw: -1.81, pitch: -0.31 },
   '#summer': { x: 95.37, z: 197.46, yaw: pi - 0.287, pitch: 0.078 },
   '#falls': cascades,
   '#creek': creek,

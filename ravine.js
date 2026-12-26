@@ -1,6 +1,8 @@
 // The two rock ledges and the shallow beach occupy a short reach of the
 // tributary. Keep both sides within the high-resolution terrain at the pool.
 import { T, ground, photo } from './engine.js'
+import { cutEscarpment } from './escarpment.js'
+import { roadMargin, riverMargin } from './collision.js'
 import { adjustGround } from './terrain.js'
 import { registerStone, stoneTop } from './bankFooting.js'
 import {
@@ -20,6 +22,7 @@ const yaw = Math.atan2(falls.dx, falls.dz)
 const cut = (v, h) => exp((-v * v) / (h * h))
 
 export function gradeRavine() {
+  cutEscarpment({ ground, adjustGround, roadMargin, riverMargin })
   for (let x = -197; x < -161; x++)
     for (let z = 513; z < 550; z++) {
       const u = fallsAcross(x, z),

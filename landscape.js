@@ -1,3 +1,5 @@
+import { buildCragPlants, cragCrowns } from './cragPlants.js'
+import { scarpProgram, scarpColor, scarpNormals } from './escarpment.js'
 import { grassPeriod, variedSurfaceShader } from './groundPattern.js'
 import { turfTile } from './turfGround.js'
 import { bridgeFrames } from './bridgePath.js'
@@ -59,8 +61,7 @@ function forestShade() {
   const w = 700,
     h = 1000,
     data = new Uint8Array(w * h)
-  for (const tree of layout.trees) {
-    const [x, z, height] = treeSite(tree)
+  function shade(x, z, height) {
     const cx = (x + 800) * 0.5 - 0.5,
       cz = (z + 1400) * 0.5 - 0.5
     const r = Math.max(1.4, height * 0.247),
@@ -76,6 +77,8 @@ function forestShade() {
         if (t > 0) data[k] += (255 - data[k]) * 0.73 * t * t
       }
   }
+  for (const tree of layout.trees) shade(...treeSite(tree))
+  for (const [x, z, r] of cragCrowns) shade(x, z, r * 2.05)
   const t = new T.DataTexture(data, w, h, T.RedFormat)
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
@@ -83,15 +86,17 @@ function forestShade() {
   t.needsUpdate = true
   return t
 }
-const canopy = forestShade()
+let canopy
 const lanes = tracks(streetSections)
 const land = new T.MeshLambertMaterial()
 land.defaultAttributeValues = { laneProfile: [0, 0] }
 const surface = loadSurface(renderer.capabilities?.maxTextureSize)
+const outcrop = photo('escarpment').map
 const maps = ['m0', 'land0', 'land1', 'land2', 'land3'].map((n) => photo(n).map)
 land.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, surface)
   shader.uniforms.canopy = { value: canopy }
+  shader.uniforms.scarp = { value: outcrop }
   shader.uniforms.flagGrid = { value: flagstoneMap }
   maps.forEach((m, i) => (shader.uniforms['layer' + i] = { value: m }))
   shader.vertexShader =
@@ -106,6 +111,7 @@ land.onBeforeCompile = (shader) => {
   uniform sampler2D surf,stonePatch,distantStone,layer0,layer1,layer2,layer3,layer4,canopy,flagGrid;
   uniform bool splitSurface;
   ${variedSurfaceShader}
+  ${scarpProgram}
   ` +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
@@ -204,6 +210,7 @@ land.onBeforeCompile = (shader) => {
       float mask=mix(bank,smoothstep(.0,.43,bank),slope);
       base=mix(base,mix(bed,lichen,slope),mask);
     }
+    ${scarpColor}
     float shade=texture2D(canopy,(xz+vec2(800.,1400.))/vec2(1400.,2000.)).r;
     // Cool, patchy shade and traces of leaf litter under the oldest trees.
     vec3 under=mix(vec3(.31,.37,.38),vec3(.52,.49,.36),fine);
@@ -211,6 +218,10 @@ land.onBeforeCompile = (shader) => {
     diffuseColor.rgb*=base*wear;
   `,
     )
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <normal_fragment_begin>',
+    '#include <normal_fragment_begin>\n' + scarpNormals,
+  )
   blendHorizon(shader)
 }
 // Tie the stone courses to both OSM streets, including the bend from the
@@ -884,6 +895,8 @@ export function shoreline() {
   return riverbanks(maps[1], maps[4], time)
 }
 export function landscape(lots) {
+  buildCragPlants()
+  canopy = forestShade()
   fillPaddies(
     waterLayer,
     lots,

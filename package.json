@@ -20,6 +20,7 @@
     "test:rice": "node irrigation.test.mjs && node wheelTracks.test.mjs",
     "test:distance": "node walk.mjs distance",
     "test:render": "node walk.mjs probes",
+    "test:cliffs": "node --test escarpment.test.mjs && node tools/test-cliffs.mjs",
     "test:bridges": "node tools/test-bridges.mjs",
     "test:river": "node tools/test-river.mjs",
     "test:reflections": "node tools/test-reflections.mjs",
