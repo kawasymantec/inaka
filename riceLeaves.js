@@ -158,7 +158,11 @@ function foliage(time, dewShader) {
       #include <color_fragment>
       float midrib=1.-smoothstep(.02,.184,abs(curl.x));
       float shine=(.837+.184*curl.z+.139*curl.w);
-      diffuseColor.rgb*=shine*vec3(1.06-.29*curl.w,.971+.092*curl.w,.856+.19*curl.w);
+      // Occlusion from neighbouring stalks cools the lower leaves. Carry
+      // the same change of hue and value into the more distant strips.
+      float tip=smoothstep(.14,.94,curl.y);
+      diffuseColor.rgb*=shine*vec3(1.06-.29*curl.w,.971+.092*curl.w,.856+.19*curl.w)
+        *mix(vec3(.64,.56,.86),vec3(1.13,.875,1.01),tip);
       diffuseColor.rgb+=vec3(.051,.082,.018)*midrib*(1.-smoothstep(1.,2.62,length(vViewPosition)));
     `,
         )

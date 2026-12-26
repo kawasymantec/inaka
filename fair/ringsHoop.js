@@ -9,6 +9,8 @@ import {
   size,
   gain,
   clamp,
+  shear,
+  slide,
 } from './ringsLayout.js'
 
 const { sin, cos, min, max, sqrt, abs, ceil, floor } = Math
@@ -56,6 +58,8 @@ export function hoopRenderer(ware) {
     )
   }
   function paint(a, ring, commit = false) {
+    const depth = a === ware.rear ? ware.backDepth : ware.depth
+    const backHeight = ware.rear.canvas.height
     // When waiting for input, only the height of the player's hand changes.
     if (ring.rest && resting?.index === ring.index) return drawHeld(a, ring)
     resting = null
@@ -96,7 +100,8 @@ export function hoopRenderer(ware) {
       const y0 = max(top, floor(min(p.y, q.y) - r - 0.5)),
         y1 = min(top + h, ceil(max(p.y, q.y) + r + 0.5))
       const along = sqrt(len)
-      for (let y = y0; y < y1; y++)
+      for (let y = y0; y < y1; y++) {
+        const shift = Math.round((slide * gain + shear * y) * ware.shift)
         for (let x = x0; x < x1; x++) {
           const ux = x + 0.5 - p.x,
             uy = y + 0.5 - p.y
@@ -109,7 +114,15 @@ export function hoopRenderer(ware) {
           const d = p.depth + (q.depth - p.depth) * t - tube * f
           const l = x - left + (y - top) * edge,
             m = x + y * size
-          if (d >= depths[l] || d > ware.depth[m] + 0.0001) continue
+          if (d >= depths[l] || d > depth[m] + 0.0001) continue
+          if (
+            !commit &&
+            y < backHeight &&
+            x >= shift &&
+            x < size + shift &&
+            d > ware.backDepth[m - shift] + 0.0001
+          )
+            continue
           depths[l] = d
           const edgeShade = (sy * dx - sx * dy) * along
           const u = (i + t) / slices - turn
@@ -130,8 +143,9 @@ export function hoopRenderer(ware) {
           data[a0 + 2] =
             (linen ? (stripe ? 22 : 117) : palette[2]) * tint + shine * 0.63
           data[a0 + 3] = clamp((1 - dist) * 0.5 * r + 0.52, 0, 1) * 255
-          if (commit && dist < 0.99) ware.depth[m] = d
+          if (commit && dist < 0.99) depth[m] = d
         }
+      }
     }
     scratch.putImageData(image, 0, 0, 0, 0, w, h)
     if (ring.rest) {

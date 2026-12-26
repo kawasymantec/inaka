@@ -28,7 +28,7 @@
     "test:garden": "node tools/test-garden.mjs",
     "test:police": "node tools/test-police.mjs",
     "test:fair": "node tools/test-fair.mjs",
-    "test:rewards": "node --test fair/program.test.mjs"
+    "test:rewards": "node --test fair/*.test.mjs"
   },
   "type": "module",
   "dependencies": {

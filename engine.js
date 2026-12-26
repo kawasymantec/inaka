@@ -23,6 +23,16 @@ resize()
 addEventListener('resize', resize)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
+// Both the MSAA colour target and the direct mobile path end up in an
+// 8-bit buffer. Compress bright diffuse/specular light before either
+// clamps it, retaining the grain of sunlit plaster, porcelain and cloth.
+T.ShaderChunk.opaque_fragment =
+  `
+#if defined(LAMBERT) || defined(PHONG) || defined(STANDARD)
+  vec3 over = max(outgoingLight - vec3(.59), vec3(0.));
+  outgoingLight -= over * over / (.41 + over);
+#endif
+` + T.ShaderChunk.opaque_fragment
 // Fade the last few metres of the moving sunlight map. Low morning light
 // otherwise draws a straight moving edge across the cobbles and rooftops.
 T.ShaderChunk.shadowmap_pars_fragment =

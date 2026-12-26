@@ -2093,6 +2093,9 @@ function update(dt) {
         : ''
 }
 const day = new T.Color(0xfff3de),
+  highSun = new T.Color(0xfff4df),
+  highSky = new T.Color(0xc4e0ff),
+  reflectedStone = new T.Color(0xe6d6c3),
   dusk = new T.Color(0xff9160),
   morning = new T.Color(0xffba76),
   skyLight = new T.Color(0xdeeefe),
@@ -2158,16 +2161,27 @@ function lighting() {
   night = clamp((m - 994) / 140, 0, 1)
   const dawn = (solar.dawn.value = 1 - T.MathUtils.smoothstep(m, 350, 502))
   const warm = T.MathUtils.smoothstep(m, 916, 1134)
-  sun.intensity = (3.81 - night * 3.17 - dawn * 0.62) * (1 - 0.966 * rain)
+  // Build the direct-to-sky ratio with solar elevation. Thin clouds
+  // gradually soften the summer light before the shower takes over.
+  const clear = (1 - rain) ** 2
+  const high =
+    clear * T.MathUtils.smoothstep(Math.sin(sunPosition().height), 0.32, 0.88)
+  sun.intensity =
+    (3.81 - night * 3.17 - dawn * 0.62) * (1 - 0.966 * rain) + 3.24 * high
   sun.color
     .copy(day)
+    .lerp(highSun, high)
     .lerp(morning, dawn * 0.83)
     .lerp(dusk, warm)
   ambient.intensity =
-    (1.866 - night * 1.041 - dawn * 0.345) * (1 + 0.076 * rain)
-  ambient.color.copy(skyLight).lerp(skyShade, Math.max(night, 0.43 * dawn))
+    (1.866 - night * 1.041 - dawn * 0.345) * (1 + 0.076 * rain) - 0.53 * high
+  ambient.color
+    .copy(skyLight)
+    .lerp(highSky, high)
+    .lerp(skyShade, Math.max(night, 0.43 * dawn))
   ambient.groundColor
     .copy(warmGround)
+    .lerp(reflectedStone, high)
     .lerp(coolGround, Math.max(rain, 0.6 * dawn))
   scene.fog.color
     .copy(dayFog)
@@ -2400,6 +2414,7 @@ function render() {
 // Shared links open at the indicated viewpoint. Story, clock and wallet
 // are restored normally. The menu's starting point is always the village.
 const landing = {
+  '#summer': { x: 95.37, z: 197.46, yaw: pi - 0.287, pitch: 0.078 },
   '#falls': cascades,
   '#creek': creek,
   '#river': { x: 39.01, z: 261.23, yaw: 3.05, pitch: 0.347 },

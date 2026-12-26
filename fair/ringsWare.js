@@ -325,17 +325,21 @@ function profile(b) {
   return shape
 }
 
-// Rasterize the eight vessels just once. Their depth remains available when
-// a hoop flies behind the lip or comes to rest against a curved shoulder.
+// Rasterize the stationary and travelling rows separately, just once. Their
+// depths remain available for hoops flying behind the lips of the vessels.
 export function vessels(items) {
-  const a = surface(),
-    pixels = a.createImageData(size, size),
+  const front = surface(),
+    // The nearest edge of a dropped hoop on the travelling tray projects
+    // to y=396. Leave room for its shadow and skip the unused lower half.
+    rear = surface(size, 420 * gain),
+    pixels = front.createImageData(size, size),
     data = pixels.data
   const depth = new Float32Array(size * size)
   depth.fill(Infinity)
+  const backDepth = depth.slice(0, size * rear.canvas.height)
   const maps = new Map()
   const grain = rng(31)
-  let map
+  let map, zBuffer
   function triangle(p, q, r) {
     const det = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
     if (abs(det) < 1e-6) return
@@ -365,8 +369,8 @@ export function vessels(items) {
         if (u < 0 || v < 0 || w < 0) continue
         const at = y * size + x,
           d = p.d * w + q.d * u + r.d * v
-        if (depth[at] <= d) continue
-        depth[at] = d
+        if (zBuffer[at] <= d) continue
+        zBuffer[at] = d
         const tx = (p.u * w + q.u * u + r.u * v) | 0,
           ty = (p.v * w + q.v * u + r.v * v) | 0
         const i = 4 * ((ty >> mip) * (W >> mip) + ((tx & (W - 1)) >> mip)),
@@ -457,7 +461,7 @@ export function vessels(items) {
       hotB: glass * 1.05 + glint * 0.55 + 1.02 * sheen,
     }
   }
-  for (const b of items) {
+  function draw(b) {
     if (!maps.has(b.style)) maps.set(b.style, enamel(b.style))
     map = maps.get(b.style)
     b.curve = profile(b)
@@ -475,6 +479,12 @@ export function vessels(items) {
       previous = row
     }
   }
-  a.putImageData(pixels, 0, 0)
-  return { a, depth }
+  zBuffer = backDepth
+  for (const b of items) if (b.rear) draw(b)
+  rear.putImageData(pixels, 0, 0)
+  data.fill(0)
+  zBuffer = depth
+  for (const b of items) if (!b.rear) draw(b)
+  front.putImageData(pixels, 0, 0)
+  return { a: front, depth, rear, backDepth, shift: 0 }
 }

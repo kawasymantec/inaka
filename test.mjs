@@ -467,6 +467,8 @@ try {
       'false',
     )
     for (const [scene, label, w, h] of [
+      ['summer', '日差し', 704, 428],
+      ['minato', '湊くん', 1170, 390],
       ['garden', '草と花', 390, 696],
       ['hydrangea', '花の接写', 1004, 638],
       ['creek', '小川', 390, 697],

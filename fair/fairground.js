@@ -3,6 +3,8 @@ import {
   games,
   charges,
   countStamps,
+  countFirsts,
+  masterTickets,
   choosePin,
   enterRound,
   stampPrize,
@@ -36,7 +38,9 @@ const button = (id, label, style = '') =>
   `<button type="button" data-go="${id}" class="${style}">${label}</button>`
 const best = (value) =>
   value < 0 ? '未挑戦' : '最高 ' + value.toLocaleString('ja-JP') + '点'
-function badge(score) {
+function badge(score, item) {
+  if (score >= item.threshold[2])
+    return '<em class="fg-seal fg-gold" aria-label="一等">極</em>'
   return score >= 0 ? '<em class="fg-seal">済</em>' : ''
 }
 const money = (value) => (value >= 0 ? '＋' + yen(value) : '−' + yen(-value))
@@ -110,6 +114,7 @@ export function openFair({
     preview?.dispose()
     preview = null
     const n = countStamps(state)
+    const wins = countFirsts(state)
     page(
       'home',
       `
@@ -121,7 +126,7 @@ export function openFair({
             button(
               'booth-' + i,
               `
-          <div class="fg-art">${img(item.id)}${badge(num(i))}</div>
+          <div class="fg-art">${img(item.id)}${badge(num(i), item)}</div>
           <div class="fg-label"><strong>${item.name}</strong><span>${yen(item.fee)}</span></div>
           <div class="fg-desc">${item.id === 'shooting' && num(i) >= 0 ? '５発' : item.stock}<span>${num(i) >= 0 ? best(num(i)) : icon('arrow')}</span></div>
         `,
@@ -130,8 +135,8 @@ export function openFair({
           )
           .join('')}</div>
         <div class="fg-stamps">
-          <div class="fg-record"><div><b>屋台めぐり</b><span>${n} / 4</span></div>
-          <small>${n === 4 ? 'お祝い金を受け取りました' : '４店で遊ぶと初回 ' + yen(stampPrize)}</small></div>
+          <div class="fg-record"><div><b>${n === 4 ? '縁日名人' : '屋台めぐり'}</b><span>${n === 4 ? wins : n} / 4</span></div>
+          <small>${wins === 4 ? '全店一等を達成！' : n === 4 ? '全店一等で引換券＋' + masterTickets + '枚' : '４店で遊ぶと初回 ' + yen(stampPrize)}</small></div>
           ${button('prizes', img('pin' + (state.pin >= 0 ? state.pin : 0)) + '景品交換所' + icon('arrow'), 'fg-prizes')}
         </div>
         ${note ? `<p class="fg-note" role="status">${note}</p>` : ''}
@@ -149,7 +154,7 @@ export function openFair({
       `
       ${topBar()}
       <section class="fg-pavilion">
-        <div class="fg-poster">${img(item.id)}${badge(num(i))}</div>
+        <div class="fg-poster">${img(item.id)}${badge(num(i), item)}</div>
         <div class="fg-rules">
           <div class="fg-kicker">${item.stock}<i></i>${best(num(i))}</div>
           <h2>${item.name}</h2>
@@ -182,7 +187,8 @@ export function openFair({
     if (!result) return
     active = attempt = null
     const item = games[index]
-    const { tier, previous, amount, bonus, fee, practice, first } = result
+    const { tier, previous, amount, bonus, master, fee, practice, first } =
+      result
     if (!practice) persist()
     audio.fairSound(tier > 1 || bonus ? 'success' : 'paper', 0.7)
     const record = !practice && previous >= 0 && score > previous
@@ -200,12 +206,12 @@ export function openFair({
             ? '<p>練習おつかれさま。<br>本番は最後まで遊ぶと引換券がもらえます。</p>'
             : `
         <div class="fg-wins">
-          <div>引換券 ${ticket('＋' + tickets[tier])}</div>
+          <div>${master ? '縁日名人！ 特典込みの引換券' : '引換券'} ${ticket('＋' + (tickets[tier] + master))}</div>
           <div>賞金 <b>${yen(amount)}</b></div>
           ${bonus ? `<div>四店制覇のお祝い <b>＋${yen(bonus)}</b></div>` : ''}
           <div>参加料を引いた収支 <b>${money(amount + bonus - fee)}</b></div>
         </div>
-        <div class="fg-recordline">${first ? '新しい印を獲得　' : ''}屋台めぐり　${countStamps(state)} / 4</div>`
+        <div class="fg-recordline">${first ? '新しい印を獲得　' : ''}${countStamps(state) === 4 ? '全店一等　' + countFirsts(state) : '屋台めぐり　' + countStamps(state)} / 4</div>`
         }
         <div class="fg-actions">${button('home', '屋台一覧', 'fg-main')}${button('again', practice ? '本番の案内' : 'もう一度')}</div>
         ${button('prizes', '景品交換所へ' + icon('arrow'), 'fg-link')}
@@ -237,7 +243,7 @@ export function openFair({
       canvas.setAttribute('aria-label', item.name + '。' + item.guide)
       const ctx = canvas.getContext('2d', { alpha: false })
       if (!ctx) throw Error('2D canvas unavailable')
-      let message, score
+      let message, score, catches
       function status(change) {
         message = change
         if (view !== 'round') return
@@ -245,8 +251,20 @@ export function openFair({
         find('.fg-points').textContent =
           message.score.toLocaleString('ja-JP') + '点'
         find('.fg-hint').textContent = message.hint
+        if (catches && message.colors !== undefined) {
+          for (let i = 0; i < 4; i++)
+            catches.children[i].classList.toggle(
+              'caught',
+              !!(message.colors & (1 << i)),
+            )
+          const paper = catches.lastElementChild
+          paper.style.setProperty('--paper', message.paper + '%')
+          paper.classList.toggle('thin', message.paper <= 25)
+          paper.setAttribute('aria-valuenow', message.paper)
+        }
       }
       const game = module.create({
+        practice,
         ctx,
         sound: audio.fairSound,
         status,
@@ -283,6 +301,14 @@ export function openFair({
       </div>`,
       )
       find('.fg-board').append(canvas)
+      if (item.id === 'goldfish') {
+        find('.fg-game').classList.add('fg-tank')
+        catches = document.createElement('div')
+        catches.className = 'fg-catch'
+        catches.innerHTML =
+          '<i>赤</i><i>更</i><i>黒</i><i>金</i><span role="meter" aria-label="紙の強さ" aria-valuemin="0" aria-valuemax="100"></span>'
+        find('.fg-stock').after(catches)
+      }
       status(message)
       active = runBoard({
         canvas,

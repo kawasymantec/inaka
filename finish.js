@@ -163,10 +163,17 @@ const finish = new T.ShaderMaterial({
   fragmentShader: `
     varying vec2 screenUV;
     uniform sampler2D still,depth,occlusion,shadeField,lightField;
-    uniform vec2 nf,inv,sampleStep;
+    uniform vec2 nf,inv,sampleStep,stepUV;
     uniform float twilight,drift,showers,dawn;
     uniform mat4 worldFromView;
     uniform vec3 sunRay;
+    // A very small amount of light scatters in the lens where bright
+    // plaster, cloud or a glint borders a dark silhouette. Work in linear
+    // colour and scale by view height rather than device resolution.
+    vec3 bright(vec2 uv) {
+      vec3 c=texture2D(still,uv).rgb;
+      return c*smoothstep(.52,.96,dot(c,vec3(.2126,.7152,.0722)));
+    }
     float shade(vec2 uv,float z){
       if(z>55.)return 1.;
       vec2 center=floor(uv/sampleStep)+.5;
@@ -190,6 +197,13 @@ const finish = new T.ShaderMaterial({
       vec3 sceneColor=texture2D(still,uv).rgb;
       float access=shade(uv,z);
       vec3 color=sceneColor*access;
+      float high=(1.-showers)*(1.-twilight)*smoothstep(.38,.89,sunRay.y);
+      if (high>.012) {
+        vec2 d=stepUV*clamp(.0037/stepUV.y,1.6,6.);
+        vec2 a=d*vec2(.86,.36),b=d*vec2(-.36,.86);
+        vec3 glow=(bright(uv+a)+bright(uv-a)+bright(uv+b)+bright(uv-b))*.25;
+        color+=glow*vec3(.074,.066,.049)*high*(1.-color*.68);
+      }
       // A broken cumulus shadow crosses the slope at a little under a
       // metre per second. Sample in world space to keep it fixed to the
       // terrain when the player turns the camera.
@@ -225,9 +239,9 @@ const finish = new T.ShaderMaterial({
       float alignment=max(0.,dot(normalize(ray),sunRay));
       float farField=1.-smoothstep(195.,267.,z*length(ray));
       float mist=(1.-showers)*farField;
-      color+=vec3(1.,.724,.449)*(.039+twilight*.063+.079*dawn)*pow(alignment,17.)*
+      color+=vec3(1.,.769,.517)*(.039+twilight*.063+.079*dawn+high*.106)*pow(alignment,17.)*
         smoothstep(3.,73.,z)*mist;
-      float air=min(.077,max(0.,z-7.)*.000447)*mist;
+      float air=min(.077,max(0.,z-7.)*.000447)*mist*(1.+high*.66);
       vec3 veil=mix(vec3(.357,.507,.651),vec3(.723,.542,.358),dawn);
       veil=mix(veil,vec3(.286,.17,.21),twilight);
       float morning=dawn*(1.-smoothstep(95.,143.,world.y))*.038*smoothstep(11.,114.,z)*mist;

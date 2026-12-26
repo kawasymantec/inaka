@@ -11,6 +11,7 @@ import {
   glow,
   minZ,
   maxZ,
+  rearZ,
 } from './ringsLayout.js'
 
 const { sin, cos, pow, abs, min, max, PI } = Math
@@ -345,13 +346,87 @@ function base(a, b) {
   a.restore()
 }
 
+// Keep the rear felt mats and scoring cards on a single sliding tray. The
+// brass runner underneath stays fixed to the old cedar counter.
+export function tray(items) {
+  const a = surface(size, 500)
+  a.scale(gain, gain)
+  const back = project(0.466, 0, rearZ + 0.105)
+  const front = project(0.466, 0, rearZ - 0.172)
+  const x = 800 - front.x
+  const foot = front.y
+  a.save()
+  a.shadowColor = '#190806b0'
+  a.shadowOffsetY = 6
+  a.shadowBlur = 11
+  a.fillStyle = '#331409'
+  a.fillRect(x, foot - 12, 800 - 2 * x, 23)
+  a.restore()
+  a.fillStyle = stops(a.createLinearGradient(0, foot, 0, foot + 10), [
+    [0, '#401a0c'],
+    [0.2, '#863816'],
+    [0.8, '#55200c'],
+    [1, '#2e130c'],
+  ])
+  a.fillRect(x, foot - 2, 800 - 2 * x, 12)
+  a.beginPath()
+  a.moveTo(800 - back.x, back.y)
+  a.lineTo(back.x, back.y)
+  a.lineTo(front.x, foot)
+  a.lineTo(x, foot)
+  a.closePath()
+  a.fillStyle = stops(a.createLinearGradient(0, back.y, 0, foot), [
+    [0, '#724423'],
+    [0.07, '#925329'],
+    [0.79, '#bd7840'],
+    [1, '#955027'],
+  ])
+  a.fill()
+  a.strokeStyle = '#53230e'
+  a.lineWidth = 2
+  a.stroke()
+  const rand = rng(912)
+  a.save()
+  a.clip()
+  for (let i = 0; i < 490; i++) {
+    a.fillStyle = i % 2 ? '#431b0c20' : '#ffd69a18'
+    a.fillRect(
+      64 + rand() * 650,
+      back.y + rand() * (foot - back.y),
+      rand() * 310,
+      rand() * 1.65,
+    )
+  }
+  a.restore()
+  a.fillStyle = '#e9b86c'
+  a.fillRect(x, foot - 2, 800 - 2 * x, 1.75)
+  for (const end of [x + 12, front.x - 12]) {
+    a.fillStyle = '#b4874b'
+    a.fillRect(end - 11, foot - 3, 22, 12)
+    oval(a, end, foot + 3, 2.7, 2.7, '#55331b')
+    oval(a, end, foot + 2.4, 1.8, 1.8, '#f3dfab')
+  }
+  for (const b of items) if (b.rear) base(a, b)
+  for (const b of items) if (b.rear) label(a, b)
+  return a.canvas
+}
+
 export function booth(items) {
   const a = surface()
   a.scale(gain, gain)
   backdrop(a)
   counter(a)
-  for (const b of items) base(a, b)
-  for (const b of items) label(a, b)
+  for (const z of [rearZ + 0.08, rearZ - 0.09]) {
+    const p = project(0.567, 0, z)
+    a.fillStyle = '#2a1208'
+    a.fillRect(800 - p.x, p.y - 4, p.x * 2 - 800, 10)
+    a.fillStyle = '#bb874b'
+    a.fillRect(800 - p.x, p.y - 3, p.x * 2 - 800, 4)
+    a.fillStyle = '#efd28e'
+    a.fillRect(800 - p.x, p.y - 2, p.x * 2 - 800, 1)
+  }
+  for (const b of items) if (!b.rear) base(a, b)
+  for (const b of items) if (!b.rear) label(a, b)
   // The end of the shelf falls into the side curtains' shadow.
   a.fillStyle = stops(a.createLinearGradient(0, 0, 800, 0), [
     [0, '#1b0b085f'],

@@ -295,6 +295,10 @@ riceTufts.onBeforeCompile = (shader) => {
       diffuseColor.rgb*=1.-.28*bent;
     }
     diffuseColor.rgb*=stem.rgb*crop.x*vec3(.871+crop.y,.958,.914-.22*crop.y);
+    // A shaded, blue-green base beneath the young sunlit tips. Let the
+    // irregular height of neighbouring clumps break up the transition.
+    float reach=smoothstep(.136, .92, q.y+.074*sin(crop.z*32.+cell.w*18.));
+    diffuseColor.rgb*=mix(vec3(.64,.56,.86),vec3(1.13,.875,1.01),reach);
 `,
       )
       .replace(

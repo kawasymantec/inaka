@@ -10,15 +10,20 @@ import {
   oval,
   minZ,
   maxZ,
+  travel,
+  shear,
+  slide,
 } from './ringsLayout.js'
 import { vessels } from './ringsWare.js'
-import { booth } from './ringsBooth.js'
+import { booth, tray } from './ringsBooth.js'
 import { hoopRenderer, shade } from './ringsHoop.js'
 
 const { sin, cos, min, max, abs, hypot, exp } = Math
 const gravity = 9.81
-const instruction = '上へなぞって狙い、離して投げる'
+const instruction = '上へ引いて投げる　奥は動く先を狙おう'
 const throws = 5
+const bonus = 40
+const rate = tau / 3.1
 
 function point(r, u) {
   const t = r.duration * u
@@ -38,11 +43,27 @@ function path(hand, aim) {
     duration: 0.288 + 0.17 * hypot(aim.x - hand.x, aim.z - hand.z),
   }
 }
-function guide(a, hand, aim) {
+function guide(a, hand, aim, preview) {
   const trajectory = path(hand, aim)
-  const ink = aim.inside && !aim.target.hits ? '#ffe496' : '#fff6dc'
+  const ink = '#fff6dc'
   const stop = project(aim.x, lip + tube, aim.z)
   a.save()
+  if (preview && aim.target.rear) {
+    const b = aim.target
+    // Practice shows just the projected mouth at the moment of contact.
+    // No colour change or snap tells the player when to release.
+    const p = project(b.origin + preview(trajectory.duration), lip, b.z)
+    a.lineWidth = 3
+    a.strokeStyle = '#173432'
+    a.beginPath()
+    a.ellipse(p.x, p.y, b.mouth * p.scale, b.mouth * p.scale * 0.46, 0, 0, tau)
+    a.stroke()
+    a.fillStyle = '#6affd5cc'
+    a.fill()
+    a.strokeStyle = '#a6ffe8'
+    a.lineWidth = 1.4
+    a.stroke()
+  }
   // The dots follow the throw, while the open ellipse marks where the
   // centre will come down to rim height, not a point on the table.
   for (let u = 0.12; u < 0.935; u += 0.066) {
@@ -72,14 +93,53 @@ function guide(a, hand, aim) {
   a.restore()
 }
 
-export function create({ ctx, sound, status, finish }) {
+function above(a, b, clock, chain) {
+  const p = project(b.x, lip, b.z)
+  a.save()
+  a.translate(p.x, p.y - 23 + 3 * sin(5 * clock))
+  // A red and gilt sash singles out the 50 point bottle. Gold chevrons
+  // indicate the next row when a three-row run is still possible.
+  a.lineJoin = 'round'
+  for (let i = 0; i < (chain ? 2 : 1); i++) {
+    a.beginPath()
+    a.moveTo(-14, -10)
+    a.lineTo(0, 0)
+    a.lineTo(14, -10)
+    a.lineWidth = 6
+    a.strokeStyle = '#3b1e0b'
+    a.stroke()
+    a.lineWidth = 3.6
+    a.strokeStyle = i ? '#ffdfa0' : '#ffdb78'
+    a.stroke()
+    if (!i && b.points === 50) {
+      a.fillStyle = '#c52817'
+      a.fill()
+    }
+    a.translate(0, -10)
+  }
+  a.restore()
+}
+
+export function create({
+  ctx,
+  sound,
+  status,
+  finish,
+  practice = false,
+  random = Math.random,
+}) {
   const bottles = layout()
   const table = booth(bottles)
+  const platform = tray(bottles)
   const ware = vessels(bottles)
   ware.a.scale(gain, gain)
+  ware.rear.scale(gain, gain)
   const paint = hoopRenderer(ware)
+  const phase = tau * random()
+  const offset = (ahead = 0) => travel * sin(phase + (clock + ahead) * rate)
   let stock = throws,
     score = 0,
+    chain = 0,
     clock = 0,
     drag = null,
     shot = null
@@ -92,29 +152,36 @@ export function create({ ctx, sound, status, finish }) {
     status({ stock: '残り ' + stock + '投', score, hint })
   }
   say(instruction)
+  function slideTo(shift) {
+    ware.shift = shift
+    for (const b of bottles) if (b.rear) b.x = b.origin + shift
+  }
+  function nearest(x, z) {
+    let target,
+      distance = Infinity
+    for (const b of bottles) {
+      const d = hypot(x - b.x, z - b.z)
+      if (d < distance) {
+        distance = d
+        target = b
+      }
+    }
+    return { target, distance }
+  }
   function goal() {
     if (!drag || drag.pull < 43) return null
     const x = clamp(drag.across / 530, -0.464, 0.464)
     const z = clamp(((drag.pull - 115) * 0.62) / 210, -0.161, 0.751)
-    let near = Infinity,
-      target
-    for (const b of bottles) {
-      const d = hypot(x - b.x, z - b.z)
-      if (d < near) {
-        near = d
-        target = b
-      }
-    }
+    const { target, distance } = nearest(x, z)
     // Slow the last few centimetres over a bottle. Short drags on a
     // touch screen can still make fine adjustments with no random scatter.
-    const f = 0.49 * max(0, 1 - (near / 0.107) ** 2) ** 3
-    const clear = radius - tube - target.mouth
+    const assist = target.rear ? 0 : target.z === 0 ? 0.42 : 0.16
+    const f = assist * max(0, 1 - (distance / 0.107) ** 2) ** 3
     return {
       x: x + (target.x - x) * f,
       z: z + (target.z - z) * f,
       target,
-      inside: near * (1 - f) <= clear + 0.0035,
-      clear,
+      distance,
     }
   }
   function held(aim) {
@@ -134,7 +201,12 @@ export function create({ ctx, sound, status, finish }) {
   function down(x, y) {
     if (shot || ended || delay > 0 || drag) return
     drag = { x, y, pull: 0, across: 0 }
-    say('上へ引くほど遠くへ　左右で狙う')
+    say(nextHint())
+  }
+  function nextHint() {
+    if (chain === 2) return '奥に入れば三段抜き　さらに＋40点'
+    if (chain === 1) return '三段抜き　次は中段の20点'
+    return '上へ引くほど遠くへ　左右で狙う'
   }
   function move(x, y) {
     if (!drag) return
@@ -143,18 +215,19 @@ export function create({ ctx, sound, status, finish }) {
     drag.across = x - drag.x
     if (drag.pull >= 43 && before < 43) sound('pull', 0.44, 1.04)
     const aim = goal()
-    say(
-      !aim
-        ? '上へ引くほど遠くへ　左右で狙う'
-        : aim.inside && aim.target.hits
-          ? 'その徳利は獲得済み　別の徳利へ'
-          : '離して投げる　手元に戻すと取消',
-    )
+    if (!aim) return say(nextHint())
+    if (aim.target.rear) {
+      if (practice) return say('水色は輪が届く頃の徳利の口')
+      return say(chain === 2 ? nextHint() : '奥は約0.5秒先を狙おう')
+    }
+    if (aim.distance < 0.05 && aim.target.hits)
+      return say('その徳利は獲得済み　別の徳利へ')
+    say(chain ? nextHint() : '離して投げる　手元に戻すと取消')
   }
   function cancel() {
     if (!drag) return
     drag = null
-    say(instruction)
+    say(chain ? nextHint() : instruction)
   }
   function up(x, y) {
     if (!drag) return
@@ -172,25 +245,42 @@ export function create({ ctx, sound, status, finish }) {
   // A toss is deterministic up to first contact. After that the normal of
   // the rim and the contour of the bottle decide its bounce and roll.
   function land(r) {
-    const b = r.aim.target
+    // Choose the bottle on contact, never when the player let go.
+    // Evaluate the precise crossing time even on a slow display.
+    slideTo(offset(r.duration - r.age))
+    const { target: b, distance } = nearest(r.x, r.z)
+    r.aim.target = b
+    const clear = radius - tube - b.mouth
     r.age = 0
     r.phase = r.spin
-    if (r.aim.inside) {
+    if (distance <= clear) {
       r.state = 'neck'
       r.contact = true
-      r.rattle = hypot(r.x - b.x, r.z - b.z) > r.aim.clear - 0.005
+      r.dx = r.x - b.x
+      r.rattle = distance > clear - 0.005
       if (r.rattle) sound('bounce', 0.5, 1.24)
       return
     }
     r.state = 'loose'
+    // Measure the miss before the hoop bounces and the tray moves on.
+    const dx = r.x - b.x,
+      dz = r.z - b.z
+    if (abs(dz) > abs(dx))
+      r.feedback =
+        dz > 0
+          ? '奥に外れた　引く距離を短く'
+          : '手前に外れた　もう少し長く引こう'
+    else
+      r.feedback =
+        (dx > 0 ? '右に外れた' : '左に外れた') +
+        (b.rear ? '　奥は動く先を狙おう' : '　徳利の口を狙おう')
     r.vx = ((r.x - r.start.x) / r.duration) * 0.71
     r.vz = ((r.z - r.start.z) / r.duration) * 0.71
     r.vy = (lip + tube - r.start.y) / r.duration - gravity * r.duration * 0.5
     r.spinRate = 8
     r.wobble = 0.07
     r.bounces = 0
-    if (hypot(r.x - b.x, r.z - b.z) < radius + tube + b.mouth)
-      deflect(r, b, true)
+    if (distance < radius + tube + b.mouth) deflect(r, b, true)
   }
 
   function deflect(r, b, lipHit) {
@@ -284,7 +374,7 @@ export function create({ ctx, sound, status, finish }) {
     const u = clamp(t / (r.rattle ? 0.091 : 0.061), 0, 1)
     const knock = max(0, t - (r.rattle ? 0.091 : 0.061))
     const slide = 1 - u * u
-    r.x = b.x + (r.aim.x - b.x) * slide
+    r.x = b.x + r.dx * slide
     r.z = b.z + (r.aim.z - b.z) * slide
     r.y =
       shelf +
@@ -296,10 +386,33 @@ export function create({ ctx, sound, status, finish }) {
     if (!r.counted && u === 1) {
       r.counted = true
       if (!b.hits) {
-        score += b.points
+        const complete = chain === 2 && b.rear
+        const points = b.points + (complete ? bonus : 0)
+        score += points
+        chain =
+          b.z === 0 &&
+          stock >= 2 &&
+          bottles.some((v) => v.points === 20 && !v.hits)
+            ? 1
+            : b.points === 20 && chain === 1
+              ? 2
+              : 0
         sound('ceramic', 0.95, 0.93 + b.points * 0.005)
-        say('輪が掛かった！　＋' + b.points + '点')
+        if (complete) sound('success', 0.65, 1.19)
+        say(
+          complete
+            ? '三段抜き！　' + b.points + '点 ＋40点'
+            : '＋' +
+                points +
+                '点　' +
+                (chain === 1
+                  ? '次は中段へ'
+                  : chain === 2
+                    ? '次は奥で三段抜き！'
+                    : '輪が掛かった！'),
+        )
       } else {
+        chain = 0
         sound('bounce', 0.58, 0.84)
         say('同じ徳利は一度まで')
       }
@@ -311,18 +424,19 @@ export function create({ ctx, sound, status, finish }) {
   }
   function settle(r) {
     if (r.state === 'loose') {
+      chain = 0
       sound('miss', 0.38, 0.9)
-      say(
-        r.nearMiss
-          ? '惜しい！　徳利に当たって弾んだ'
-          : stock
-            ? '外れ　次の輪を狙おう'
-            : '最後の輪は外れ',
-      )
+      say(stock ? r.feedback : '最後の輪は外れ')
     }
-    shade(table, r)
+    const onTray =
+      r.state === 'neck'
+        ? r.aim.target.rear
+        : r.z > 0.45 && r.z < 0.73 && abs(r.x - ware.shift) < 0.466
+    if (onTray) r.x -= ware.shift
+    const layer = onTray ? ware.rear : ware.a
+    shade(onTray ? layer : table, r)
     r.contact = true
-    paint(ware.a, r, true)
+    paint(layer, r, true)
     shot = null
     delay = stock ? 0.045 : 0.72
     if (!stock && score) sound('success', 0.57, 1.1)
@@ -349,17 +463,34 @@ export function create({ ctx, sound, status, finish }) {
     else loose(r, dt)
   }
   function draw(dt) {
-    clock += dt
-    const steps = Math.ceil(dt * 150)
-    for (let i = 0; i < steps; i++) tick(dt / steps)
+    const steps = shot ? Math.ceil(dt * 150) : 1
+    for (let i = 0; i < steps; i++) {
+      clock += dt / steps
+      slideTo(offset())
+      tick(dt / steps)
+    }
     if (ended) return
     const aim = goal()
     const hand = !shot && !delay && stock ? held(aim) : null
     ctx.save()
     ctx.drawImage(table.canvas, 0, 0, 800, 800)
+    ctx.save()
+    ctx.transform(1, 0, shear * ware.shift, 1, slide * ware.shift, 0)
+    ctx.drawImage(platform, 0, 0, 800, 400)
+    ctx.restore()
     if (shot) shade(ctx, shot)
+    ctx.save()
+    ctx.transform(1, 0, shear * ware.shift, 1, slide * ware.shift, 0)
+    ctx.drawImage(ware.rear.canvas, 0, 0, 800, ware.rear.canvas.height / gain)
+    ctx.restore()
     ctx.drawImage(ware.a.canvas, 0, 0, 800, 800)
-    if (aim) guide(ctx, hand, aim)
+    if (hand)
+      for (const b of bottles) {
+        if (b.hits) continue
+        const next = chain === 2 ? b.rear : chain === 1 && b.points === 20
+        if (next || b.points === 50) above(ctx, b, clock, next)
+      }
+    if (aim) guide(ctx, hand, aim, practice ? offset : null)
     if (shot || hand) paint(ctx, shot || hand)
     ctx.restore()
   }

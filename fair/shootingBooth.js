@@ -15,9 +15,9 @@ import {
   plank,
   crest,
 } from './shootingPaint.js'
+import { shelves } from './shootingRules.js'
 
 const { sin, cos, abs, min, max } = Math
-export const shelves = [241, 431, 625]
 const steel = [
   '#130f0d',
   '#655c53',
@@ -429,13 +429,17 @@ export function booth() {
       for (const s of [-1, 1]) post(g, s === 1 ? 0 : 800, s)
       trim(g)
       shelves.forEach((y, i) => shelf(g, y, i))
-      // A steel traveller slides along the top rack.
-      box(g, 72, 237, 656, 11, fade(g, 0, 237, 0, 249, ...steel))
-      for (let j = 0; j < 86; j++)
-        line(g, '#0e0806a9', 1.3, 76 + j * 7.58, 244, 79 + j * 7.58, 248)
-      for (const x of [67, 733]) {
-        box(g, x - 8, 222, 16, 28, fade(g, x - 7, 0, x + 8, 0, ...steel))
-        screw(g, x, 230, 4, 0.4)
+      for (const y of shelves.slice(0, 2)) {
+        g.save()
+        g.translate(0, y - shelves[0])
+        box(g, 72, 237, 656, 11, fade(g, 0, 237, 0, 249, ...steel))
+        for (let j = 0; j < 86; j++)
+          line(g, '#0e0806a9', 1.3, 76 + j * 7.58, 244, 79 + j * 7.58, 248)
+        for (const x of [67, 733]) {
+          box(g, x - 8, 222, 16, 28, fade(g, x - 7, 0, x + 8, 0, ...steel))
+          screw(g, x, 230, 4, 0.4)
+        }
+        g.restore()
       }
       curtain(g, rand)
       box(
@@ -469,9 +473,9 @@ export function booth() {
     1.3,
   )
 }
-export function truck(g, x) {
+export function truck(g, x, y) {
   g.save()
-  g.translate(x, 235)
+  g.translate(x, y - 6)
   for (const u of [-31, 31]) {
     oval(g, u, 1, 8, 8, '#100904')
     oval(

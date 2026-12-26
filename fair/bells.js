@@ -1,7 +1,8 @@
 import { chime, drawBell } from './bellsStrings.js'
 import { porcelain } from './bellsPorcelain.js'
 import { evening } from './bellsVillage.js'
-import { random, oval, line, serif, sans, sheet } from './bellsInk.js'
+import { oval, line, serif, sans, sheet } from './bellsInk.js'
+import { challenge } from './bellsChallenge.js'
 
 let art
 function setup() {
@@ -12,85 +13,116 @@ function setup() {
   return { scene, bells: porcelain(reflected).map(chime) }
 }
 
-function exercise(rand, level, previous) {
-  // Keep consecutive notes distinct for the first three rounds. A longer
-  // phrase can repeat one note, with a full visual rest between the strikes.
-  const notes = []
-  for (let i = 0; i < level + 2; i++) {
-    const candidates = [0, 1, 2, 3].filter((n) => {
-      if (!i) return previous?.[0] !== n
-      if (notes[i - 1] === n) return level >= 3 && i >= 2 && notes[i - 2] !== n
-      if (i === 2 && level >= 1) return n !== notes[0]
-      return true
-    })
-    notes.push(candidates[(rand() * candidates.length) | 0])
+const replayX = 574
+const footerY = 650
+const ink = '#181621'
+const gold = '#ffda83'
+const pale = '#fffaed'
+function footer(g, game, practice) {
+  const { phase, round, cursor, points } = game
+  g.textBaseline = 'middle'
+  g.textAlign = 'center'
+  function label(text, x, y, size, color = pale, font = sans) {
+    g.fillStyle = color
+    g.font = 'bold ' + size + 'px ' + font
+    g.fillText(text, x, y)
   }
-  return notes
+  if (phase === 'idle') {
+    line(g, 'M39 661 H761', '#e1bc825c', 1.2)
+    label('タップして始める', 400, 704, 36, '#ffefc5', serif)
+    label('第３問・第５問は最後の音から', 400, 757, 28)
+    return
+  }
+  const watching = phase === 'example' || phase === 'prepare'
+  const answering = phase === 'answer'
+  const result = !watching && !answering
+  const notes = watching ? game.notes : game.answer
+  const color = round.reverse ? '#fca576' : gold
+  if (answering) {
+    // The halfway notch is the edge of the quick-answer window.
+    const fraction = game.left / round.seconds
+    g.fillStyle = '#332f3c'
+    g.fillRect(28, 654, 744, 10)
+    g.fillStyle = game.quick ? gold : fraction < 0.2 ? '#fd8062' : '#b6c9ca'
+    g.fillRect(28, 654, 744 * fraction, 10)
+    if (!game.repeated) line(g, 'M400 650 V669', '#fffbeb', 4)
+    label(game.order, 98, 704, 40, color, serif)
+    label((Math.ceil(game.left * 10) / 10).toFixed(1) + '秒', 98, 755, 32)
+  } else {
+    line(g, 'M28 659 H772', '#e7ca925c', 2)
+    label(game.order, 98, 704, 36, color, serif)
+    label(result ? '正しい順' : 'お手本', 98, 755, 29)
+  }
+
+  // When answering, the first slot is always the first tap. On a reverse
+  // round the reveal at the end also reads in the required input order.
+  const step = Math.min(89, 385 / notes.length)
+  for (let i = 0; i < notes.length; i++) {
+    const x = 375 + step * (i - (notes.length - 1) * 0.5),
+      y = 728
+    const lit =
+      watching && i === cursor - 1 && game.time - game.struck[notes[i]] < 0.68
+    const seen = result || lit || (i < cursor && (answering || practice))
+    const next = answering && i === cursor
+    const missed = result && i === cursor
+    const rim = missed
+      ? '#ff9068'
+      : lit || next
+        ? gold
+        : i < cursor
+          ? '#a6dfd0'
+          : '#c5b697'
+    oval(g, x, y, 33, 33, rim)
+    oval(g, x, y, 29, 29, seen ? rim : ink)
+    if (seen) label(notes[i] + 1, x, y + 2, 47, ink, 'Georgia,serif')
+    else if (next || i < cursor) oval(g, x, y, 6, 6, rim)
+  }
+  if (watching) {
+    label(round.count + '音', 678, 704, 33, gold)
+    label(round.reverse ? '最後から' : '最初から', 678, 755, 29)
+  } else if (result) {
+    label(
+      points ? '正解' : 'おさらい',
+      678,
+      704,
+      35,
+      points ? gold : '#ff9d7e',
+      serif,
+    )
+    label(points ? '＋' + points + '点' : '０点', 678, 755, 31)
+  } else {
+    g.beginPath()
+    g.roundRect(585, 682, 184, 95, 14)
+    g.fillStyle = game.replay ? '#fff0c9' : '#2e2c37'
+    g.fill()
+    const text = game.replay ? '#392116' : '#beb6b4'
+    label('聞き直す', 677, 711, 33, text)
+    label(
+      practice ? '何度でも' : game.replay ? '残り１回' : '使用済み',
+      677,
+      752,
+      25,
+      text,
+    )
+  }
 }
 
-function point(x, y) {
-  return x >= 0 && x <= 800 && y >= 0 && y <= 800
-    ? Math.min(3, Math.floor(x / 200))
-    : -1
-}
-const beat = 0.84
-export function create({ ctx: g, sound, status, finish }) {
+export function create(options) {
+  const { ctx: g, finish, practice } = options
   const { scene, bells } = (art ??= setup())
-  const rand = random(Math.floor(Math.random() * 4294967296))
-  let state = 'idle',
-    t = 0,
-    elapsed = 0,
-    level = 0,
-    score = 0
-  let song = [],
-    played = 0,
-    correct = false,
-    hover = -1,
-    wrong = -1
-  const struck = [-20, -20, -20, -20]
-  function say(hint) {
-    status({ stock: '第' + (level + 1) + '問／5', score, hint })
-  }
-  say('タップか数字キーで始める')
-  function phase(next) {
-    state = next
-    elapsed = 0
-  }
-  function newRound() {
-    phase('prepare')
-    played = 0
-    wrong = -1
-    song = exercise(rand, level, song)
-    say('お手本の光と音を覚えよう')
-  }
-  function ring(id) {
-    struck[id] = t
-    sound('bell' + (id + 1), 0.9, 1)
-  }
-  function cue() {
-    say('同じ順に鳴らす　' + (played + 1) + '／' + song.length + '音目')
-  }
-  function select(id) {
-    if (state === 'idle') {
-      newRound()
-      return
-    }
-    if (state !== 'answer' || id < 0) return
-    ring(id)
-    correct = id === song[played]
-    if (!correct) wrong = played
-    played++
-    if (correct && played < song.length) {
-      cue()
-      return
-    }
-    if (correct) score += 100
-    phase('result')
-    say(correct ? '正解　＋100点' : '惜しい！　順番を確認しよう')
+  const game = challenge(options)
+  let hover = -1
+  function point(x, y) {
+    return x >= 0 && x <= 800 && y >= 0 && y < footerY
+      ? Math.min(3, Math.floor(x / 200))
+      : -1
   }
   function down(x, y) {
-    const id = point(x, y)
-    if (id !== -1) select(id)
+    if (x < 0 || x > 800 || y < 0 || y > 800) return
+    if (game.phase === 'idle') return game.strike(0)
+    if (y >= footerY) {
+      if (x >= replayX) game.listenAgain()
+    } else game.strike(point(x, y))
   }
   function move(x, y) {
     hover = point(x, y)
@@ -99,100 +131,31 @@ export function create({ ctx: g, sound, status, finish }) {
     hover = -1
   }
   function key(code) {
+    if (code === 'KeyR') {
+      game.listenAgain()
+      return true
+    }
     const match = /^(?:Digit|Numpad)([1-4])$/.exec(code)
     if (!match) return false
-    select(Number(match[1]) - 1)
+    game.strike(Number(match[1]) - 1)
     return true
   }
-  function advance(dt) {
-    t += dt
-    elapsed += dt
-    if (state === 'prepare' && elapsed >= 0.69) phase('example')
-    if (state === 'example') {
-      if (played < song.length && elapsed >= played * beat) {
-        ring(song[played++])
-        say('お手本　' + played + '／' + song.length + '音目')
-      }
-      if (elapsed >= song.length * beat + 0.13) {
-        phase('answer')
-        played = 0
-        cue()
-      }
-    } else if (state === 'result') {
-      if (elapsed >= 0.35 && elapsed - dt < 0.35)
-        sound(correct ? 'success' : 'miss', 0.37, 1.19)
-      if (elapsed >= 1.91) {
-        if (level === 4) phase('done')
-        else {
-          level++
-          newRound()
-        }
-      }
-    }
-  }
-
-  function footer() {
-    g.textBaseline = 'middle'
-    g.textAlign = 'center'
-    line(g, 'M39 661 H761', '#e1bc825c', 1.2)
-    if (state === 'idle') {
-      g.font = 'bold 34px ' + serif
-      g.fillStyle = '#ffefc5'
-      g.fillText('タップして始める', 400, 708)
-      g.fillStyle = '#fff8ec'
-      g.font = '23px ' + sans
-      g.fillText('光った順に、風鈴を鳴らそう', 400, 756)
-      return
-    }
-    const showing = state === 'prepare' || state === 'example'
-    const result = state === 'result' || state === 'done'
-    const title = showing
-      ? 'お手本'
-      : !result
-        ? 'あなたの番'
-        : correct
-          ? '正解  ＋100'
-          : '正しい順番'
-    g.fillStyle = '#f3cd92'
-    g.font = 'bold 22px ' + sans
-    g.fillText('第 ' + (level + 1) + ' 問　／　5', 146, 700)
-    g.fillStyle = '#fffbef'
-    g.font = 'bold 35px ' + serif
-    g.fillText(title, 146, 748)
-    const step = Math.min(90, 452 / song.length)
-    const start = 507 - step * (song.length - 1) * 0.5
-    for (let i = 0; i < song.length; i++) {
-      const x = start + i * step,
-        y = 727
-      const visible = result || i < played
-      const now = showing
-        ? i === played - 1 && t - struck[song[i]] < 0.67
-        : i === played
-      const rim =
-        result && i === wrong
-          ? '#fd8154'
-          : now && !result
-            ? '#ffcd59'
-            : '#bdab8d'
-      oval(g, x, y, 31, 31, rim)
-      oval(g, x, y, 28, 28, visible ? rim : '#17151e')
-      g.fillStyle = visible ? '#241912' : rim
-      if (visible) {
-        g.font = 'bold 45px Georgia,serif'
-        g.fillText(song[i] + 1, x, y + 2)
-      } else if (now) oval(g, x, y, 5, 5, rim)
-    }
-  }
   function draw(dt) {
-    if (state === 'done') return
-    advance(dt)
+    if (game.phase === 'done') return
+    game.advance(dt)
     g.save()
     g.drawImage(scene, 0, 0, 800, 800)
     for (const b of bells)
-      drawBell(g, b, t, struck[b.id], state === 'answer' && hover === b.id)
-    footer()
+      drawBell(
+        g,
+        b,
+        game.time,
+        game.struck[b.id],
+        game.phase === 'answer' && hover === b.id,
+      )
+    footer(g, game, practice)
     g.restore()
-    if (state === 'done') finish(score)
+    if (game.phase === 'done') finish(game.score)
   }
   return { draw, down, move, up, cancel: up, key }
 }

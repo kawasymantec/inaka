@@ -27,41 +27,41 @@ export const menu = Object.fromEntries(counters.map((item) => [item.id, item]))
 export const games = [
   {
     ...menu.goldfish,
-    threshold: [200, 500, 900],
+    threshold: [250, 700, 1250],
     stock: 'ポイ３枚',
     guide:
-      '水面を押してポイを沈め、金魚の下でそっと離そう。急いで動かしたり、長く浸したりすると紙が破れます。',
-    points: '和金 100点　更紗 140点　黒出目金 180点　黄金 200点',
+      '泳ぐ先にポイを沈め、頭とお腹が輪に入ったら離そう。黒と金は真上から狙うと逃げます。紙の残りにも注意！',
+    points: '赤100　更紗140　黒180　金200　４色揃い＋300点',
     keys: '矢印で移動　スペースを長押しして離す',
     load: () => import('./goldfish.js'),
   },
   {
     ...menu.bells,
-    threshold: [200, 300, 500],
+    threshold: [220, 450, 700],
     stock: '全５問',
     guide:
-      '風鈴をひとつ鳴らしたら、お手本の光と音を覚えよう。２音から始まり、同じ順に鳴らせば正解です。',
-    points: '１問 100点　音を消しても光と数字が手がかり',
-    keys: '左から数字の１〜４で風鈴を鳴らす',
+      '風鈴を鳴らして始めよう。光と音を覚え、時間内に同じ順で鳴らします。第３問と第５問は逆順！',
+    points: '正解100点　早押し＋20点　連続＋20〜80点　聞き直し１回',
+    keys: '左から数字の１〜４で鳴らす　Ｒで聞き直す',
     load: () => import('./bells.js'),
   },
   {
     ...menu.rings,
-    threshold: [20, 50, 90],
+    threshold: [30, 90, 140],
     stock: '輪５本',
     guide:
-      '手前から上に引くと輪が遠くまで飛びます。左右に動かし、点線の輪を徳利の口に重ねて離そう。',
-    points: '手前 10点　中段 20点　奥 30点　赤い徳利 50点　各１回',
+      '手前から上に引き、点線の輪で狙います。奥は動く先へ。手前→中段→奥と３投続けて決めれば三段抜き！',
+    points: '手前10　中20　奥30　赤50点　各１回　三段抜き＋40点',
     keys: 'スペースを押しながら矢印で狙い、離す',
     load: () => import('./rings.js'),
   },
   {
     ...menu.shooting,
-    threshold: [500, 900, 1250],
+    threshold: [550, 1050, 1750],
     stock: 'コルク５発',
     guide:
-      '欲しい景品を押したまま、照準を合わせて離そう。上段は動くので、先回りして狙うのがコツ。',
-    points: '下段 100点　中段 200点　上段 300点　ど真ん中 ＋50点',
+      '長押しで力をため、動く景品の少し先を狙って離そう。金札に当てたら４秒以内に次の金札を撃って連続加点！',
+    points: '下100　中200　上300　中央＋50　金札＋100〜300点',
     keys: '矢印で照準　スペースで構えて離す',
     load: () => import('./shooting.js'),
   },
@@ -98,8 +98,11 @@ export function byCounter(p) {
 export const yen = (n) => '¥' + n.toLocaleString('ja-JP')
 export const charges = [2, 3, 4, 6, 8, 12]
 export const stampPrize = 1200
+export const masterTickets = 8
 export const tiers = ['参加賞', '三等', '二等', '一等']
 export const countStamps = (state) => state.best.filter((v) => v >= 0).length
+export const countFirsts = (state) =>
+  games.filter((item, i) => state.best[i] >= item.threshold[2]).length
 export const tickets = [1, 2, 3, 5]
 export function purse(game, tier) {
   return tier === 3 ? game.fee + 200 : tier === 2 ? game.fee : 0
@@ -146,9 +149,25 @@ export function enterRound(save, index, practice = false) {
       const bonus =
         first && countStamps(state) === games.length ? stampPrize : 0
       const amount = purse(game, tier)
+      const master =
+        previous < game.threshold[2] &&
+        tier === 3 &&
+        countFirsts(state) === games.length
+          ? masterTickets
+          : 0
       save.money += amount + bonus
-      state.tickets += tickets[tier]
-      return { score, tier, previous, first, bonus, fee, amount, practice }
+      state.tickets += tickets[tier] + master
+      return {
+        score,
+        tier,
+        previous,
+        first,
+        bonus,
+        master,
+        fee,
+        amount,
+        practice,
+      }
     },
   }
 }

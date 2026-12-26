@@ -16,6 +16,7 @@ export function runBoard({ canvas, game, play, finish, error }) {
     const r = canvas.getBoundingClientRect()
     aim.x = ((e.clientX - r.left) * 800) / r.width
     aim.y = ((e.clientY - r.top) * 800) / r.height
+    game.grip?.(aim, e, r)
     return [aim.x, aim.y]
   }
   function cancel() {
@@ -27,8 +28,22 @@ export function runBoard({ canvas, game, play, finish, error }) {
     if (id !== null || held) game.cancel()
     held = false
   }
-  on(canvas, 'pointerdown', (e) => {
+  // A raised touch tool can extend past the board. Include the adjacent
+  // strip at the start as well as during captured drags, never the buttons.
+  const surface = game.grip ? canvas.closest('.fg-game') || canvas : canvas
+  on(surface, 'pointerdown', (e) => {
     if (paused || pointer !== null || held || e.button !== 0) return
+    if (e.target !== canvas) {
+      if (e.pointerType !== 'touch' || e.target.closest('button')) return
+      const r = canvas.getBoundingClientRect()
+      if (
+        e.clientY < r.top ||
+        e.clientX < r.left ||
+        e.clientX > r.right + 56 ||
+        e.clientY > r.bottom + 56
+      )
+        return
+    }
     e.preventDefault()
     canvas.focus({ preventScroll: true })
     pointer = e.pointerId

@@ -10,9 +10,17 @@ import {
 import { shoal, swim, drawFish, species, variety } from './goldfishShoal.js'
 import { tank } from './goldfishWater.js'
 import { drawBowl, drawPoi, radius, bowl } from './goldfishPoi.js'
+import {
+  collect,
+  startle,
+  target,
+  speedLimit,
+  wait,
+  touchGrip,
+} from './goldfishRules.js'
 
-const { cos, sin, hypot, atan2, abs, min, max, exp } = Math
-const hint = '押して沈め、金魚の下で離す'
+const { cos, sin, hypot, atan2, min, exp } = Math
+const hint = '泳ぐ先で長押し　頭とお腹を輪の中へ'
 const net = () => ({
   x: 592,
   y: 609,
@@ -26,8 +34,15 @@ const net = () => ({
   intro: true,
 })
 
-export function create({ ctx: g, sound, status, finish }) {
-  const rand = sequence(69310),
+export function create({
+  ctx: g,
+  sound,
+  status,
+  finish,
+  practice,
+  random = Math.random,
+}) {
+  const rand = sequence(69310 + Math.floor(random() * 4294967296)),
     water = tank()
   const fish = shoal(rand),
     taken = [],
@@ -39,19 +54,46 @@ export function create({ ctx: g, sound, status, finish }) {
     elapsed = 0,
     time = 0,
     score = 0,
-    stock = 3
+    stock = 3,
+    colors = 0,
+    scared = false,
+    handle,
+    finger,
+    lastHint = '',
+    paper = 100
   let catchFish = null,
     origin,
     oldWear,
     splash = 1,
     lastReport
   function tell(text) {
-    const key = score + '-' + stock + '-' + text
+    lastHint = text
+    paper = Math.max(0, Math.ceil(100 * (1 - p.wear)))
+    const key = [score, stock, text, paper].join('-')
     if (lastReport === key) return
     lastReport = key
-    status({ stock: 'ポイ ' + stock + '枚', score, hint: text })
+    status({ stock: 'ポイ ' + stock + '枚', score, hint: text, colors, paper })
   }
-  tell(hint)
+  const touch = navigator.maxTouchPoints > 0
+  function instructions() {
+    if (!touch) return hint
+    const r = g.canvas.getBoundingClientRect()
+    const side = r.width
+      ? innerHeight - r.bottom < 46
+      : matchMedia('(orientation: landscape) and (max-height: 655px)').matches
+    return '指の' + (side ? '左' : '上') + 'にポイ　泳ぐ先で長押し'
+  }
+  tell(instructions())
+  function grip(point, e, rect) {
+    finger = handle = undefined
+    if (e.pointerType === 'touch') {
+      finger = { ...point, scale: 800 / rect.width }
+      handle = touchGrip(point, rect, innerHeight)
+    }
+  }
+  function angle() {
+    return handle ?? atan2(850 - p.y, 856 - p.x)
+  }
   function phase(next) {
     state = next
     elapsed = 0
@@ -111,43 +153,23 @@ export function create({ ctx: g, sound, status, finish }) {
     p.intro = false
     p.x = aim.x
     p.y = aim.y
-    p.angle = atan2(850 - p.y, 856 - p.x)
+    p.angle = angle()
     p.speed = 0
+    scared = startle(fish, p)
     p.wet = true
     oldWear = p.wear
     p.wear = min(1, p.wear + 0.072)
     phase('dip')
     ring(p.x, p.y, radius, 0.656)
     sound('splash', 0.41, 1.28)
-    tell('紙を水にくぐらせて')
+    tell(scared ? 'びっくり！　黒と金は少し先を狙おう' : '紙を水にくぐらせて')
   }
   function move(x, y) {
     if (state === 'done') return
     p.intro = false
     aimAt(x, y)
   }
-  // Test the head and abdomen, allowing the freely trailing tail to hang
-  // over the rim. This is also the exact predicate used by the live hint.
-  function candidate() {
-    if (elapsed < 0.132 || p.speed > 256) return null
-    let best = null,
-      closest = Infinity
-    for (const a of fish) {
-      const x = a.x - p.x,
-        y = a.y - p.y,
-        d = hypot(x, y)
-      if (d > radius - 15 * a.size || d > closest) continue
-      const head = hypot(x + 24 * a.size * cos(a.r), y + 24 * a.size * sin(a.r))
-      const stock = hypot(
-        x - 17 * a.size * cos(a.r),
-        y - 17 * a.size * sin(a.r),
-      )
-      if (max(head, stock) > radius - 1.8) continue
-      best = a
-      closest = d
-    }
-    return best
-  }
+  const candidate = () => target(fish, p, elapsed, radius)
   function tear() {
     p.tear = 0.001
     p.wear = 1
@@ -168,8 +190,8 @@ export function create({ ctx: g, sound, status, finish }) {
     const weight = a?.size || 0
     const off = a ? hypot(a.x - p.x, a.y - p.y) / radius : 0
     const effort = a ? 0.135 + 0.073 * weight * weight + 0.05 * off : 0.059
-    const tooSoon = elapsed < 0.132
-    const fast = p.speed > 256
+    const tooSoon = elapsed + 1e-7 < wait
+    const fast = p.speed > speedLimit
     p.wet = false
     p.wear += effort
     if (p.wear > (a ? 1.056 : 1)) {
@@ -187,7 +209,9 @@ export function create({ ctx: g, sound, status, finish }) {
           ? 'もう少し長く押して'
           : fast
             ? 'ゆっくり動かすと逃げにくい'
-            : '魚の真下で離してみよう',
+            : scared
+              ? '黒と金は少し先で待とう'
+              : '頭とお腹を輪の中に入れよう',
       )
       return
     }
@@ -196,10 +220,18 @@ export function create({ ctx: g, sound, status, finish }) {
     fish.splice(fish.indexOf(a), 1)
     catchFish = a
     origin = { x: p.x, y: p.y, r: p.angle, dx: a.x - p.x, dy: a.y - p.y }
-    const { name, points } = species[variety(a.kind)]
-    score += points
+    const type = variety(a.kind)
+    const { name, points } = species[type]
+    const result = collect(colors, type)
+    colors = result.colors
+    score += points + result.bonus
     phase('lift')
-    tell(name + 'をすくった　＋' + points + '点')
+    if (result.bonus) sound('coin', 0.75)
+    tell(
+      result.bonus
+        ? name + '！　４色揃い　＋' + (points + result.bonus) + '点'
+        : name + 'をすくった　＋' + points + '点',
+    )
     sound('splash', 0.55, 1.2)
     spray(p.x, p.y, radius * 0.92, 19)
     stir()
@@ -212,7 +244,7 @@ export function create({ ctx: g, sound, status, finish }) {
     p.speed = 0
     p.h = 0
     phase('ready')
-    tell(hint)
+    tell(instructions())
   }
   function advance(dt) {
     time += dt
@@ -232,11 +264,11 @@ export function create({ ctx: g, sound, status, finish }) {
           : min(1 - exp(-52 * dt), (578 * dt) / (d || 1))
       p.x += dx * move
       p.y += dy * move
-      const target = atan2(850 - p.y, 856 - p.x)
-      p.angle += (target - p.angle) * (1 - exp(-15 * dt))
+      const gripAngle = angle()
+      p.angle += (gripAngle - p.angle) * (1 - exp(-15 * dt))
       if (state === 'ready') {
         if (elapsed > 1.7)
-          tell(p.wear > 0.8 ? '紙が薄い　すくうならそっと' : hint)
+          tell(p.wear > 0.8 ? '紙が薄い　すくうならそっと' : instructions())
         return
       }
       const speed = (d * move) / dt
@@ -255,15 +287,17 @@ export function create({ ctx: g, sound, status, finish }) {
         tear()
         return
       }
-      if (elapsed >= 0.132)
+      if (elapsed >= wait)
         tell(
-          candidate()
+          practice && candidate()
             ? '今、そっと離して'
-            : p.speed > 232
+            : p.speed > speedLimit
               ? '急ぐと紙が傷みます'
               : p.wear > 0.81
                 ? '紙が薄い　そっと動かして'
-                : '魚の下へゆっくり動かして',
+                : scared && elapsed < 0.94
+                  ? '黒と金は進む先で待とう'
+                  : '輪に頭とお腹が入ったら離そう',
         )
     } else if (state === 'miss') {
       p.dip = 1 - smooth(elapsed / 0.281)
@@ -325,7 +359,7 @@ export function create({ ctx: g, sound, status, finish }) {
       p.angle = atan2(850 - aim.y, 856 - aim.x)
       if (t >= 1) {
         phase('ready')
-        tell(hint)
+        tell(instructions())
       }
     }
   }
@@ -355,6 +389,7 @@ export function create({ ctx: g, sound, status, finish }) {
     if (dt > 0) {
       swim(fish, dt, p, rand, water.disturb)
       advance(dt)
+      if (paper !== Math.max(0, Math.ceil(100 * (1 - p.wear)))) tell(lastHint)
     }
     water.background(g, dt)
     for (const a of fish) {
@@ -369,6 +404,49 @@ export function create({ ctx: g, sound, status, finish }) {
     effects(dt)
     drawBowl(g, taken, time, splash)
     if (state !== 'done') drawPoi(g, p, false, under && p.wet)
+    if (state === 'dip') {
+      // Keep the dry part of the red rim legible above the water highlights.
+      // The outer ring measures immersion time, not catch probability.
+      arc(g, '#1015249a', 6, p.x, p.y, radius + 3)
+      arc(
+        g,
+        practice && candidate() ? '#7dffd9' : '#fff3cb',
+        3.1,
+        p.x,
+        p.y,
+        radius + 3,
+        -tau / 4,
+        tau * (min(1, elapsed / wait) - 0.25),
+      )
+      if (
+        finger &&
+        hypot(finger.x - p.x, finger.y - p.y) < radius + 26 * finger.scale
+      ) {
+        // At the lip of the tank a thumb can still cover the fish. This
+        // small live view stays on the opposite side, clear of the fingers.
+        const mx = finger.x < 400 ? 670 : 130,
+          my = finger.y < 400 ? 670 : 130
+        const s = g.canvas.width / 800
+        g.save()
+        g.beginPath()
+        g.arc(mx, my, 102, 0, tau)
+        g.clip()
+        g.drawImage(
+          g.canvas,
+          (p.x - 68) * s,
+          (p.y - 68) * s,
+          136 * s,
+          136 * s,
+          mx - 102,
+          my - 102,
+          204,
+          204,
+        )
+        g.restore()
+        arc(g, '#152330e0', 11, mx, my, 103)
+        arc(g, '#ffefc3', 4, mx, my, 103)
+      }
+    }
     if (catchFish) {
       const a = catchFish,
         seat = smooth(elapsed / 0.28)
@@ -395,5 +473,5 @@ export function create({ ctx: g, sound, status, finish }) {
     g.restore()
     if (state === 'done') finish(score)
   }
-  return { draw, down, move, up, cancel }
+  return { grip, draw, down, move, up, cancel }
 }

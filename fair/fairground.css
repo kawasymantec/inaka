@@ -251,6 +251,14 @@
     0 3px 11px #20131488;
   rotate: -16deg;
 }
+.fg-gold {
+  color: #85341a;
+  background: linear-gradient(130deg, #fce3a0, #fffdcd 41%, #da9f39);
+  border-color: #a24b22;
+  box-shadow:
+    0 0 0 2px #ffe9ac,
+    0 3px 9px #26170070;
+}
 .fg-label,
 .fg-desc {
   margin-inline: 7%;
@@ -703,6 +711,57 @@
   font-size: 1.17em;
   color: #ffdc94;
 }
+.fg-catch {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding-bottom: 8px;
+  position: relative;
+}
+.fg-catch i {
+  width: clamp(21px, 3.2dvh, 28px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font: 700 clamp(12px, 1.85dvh, 16px)/1 var(--serif);
+  color: #ffefd3b8;
+  background: #0b1626c9;
+  border: 1px solid #ead7bb82;
+  border-radius: 50%;
+}
+.fg-catch .caught {
+  color: #fff9e4;
+  background: #cb4325;
+  border-color: #ffeab3;
+  box-shadow: 0 0 7px #ffdd9966;
+}
+.fg-catch .caught:nth-child(2) {
+  color: #bd3524;
+  background: #fff5da;
+}
+.fg-catch .caught:nth-child(3) {
+  background: #201b26;
+}
+.fg-catch .caught:nth-child(4) {
+  background: #fbd162;
+  color: #6c360d;
+}
+.fg-catch span {
+  position: absolute;
+  height: 4px;
+  bottom: 0;
+  width: 100%;
+  border-radius: 3px;
+  --fill: #90f1d8;
+  background: linear-gradient(
+    90deg,
+    var(--fill) var(--paper),
+    #ffffff3a var(--paper)
+  );
+}
+.fg-catch .thin {
+  --fill: #fd8967;
+}
 .fg-board {
   position: relative;
   border-radius: 7px;
@@ -1101,6 +1160,19 @@
     align-self: center;
     border-bottom: 1px solid var(--line);
     padding: 0 0 10px;
+  }
+  .fg-tank .fg-counts {
+    flex-wrap: wrap;
+    row-gap: 7px;
+  }
+  .fg-game.fg-tank {
+    /* Leave room for the handle when aiming at the rightmost fish. */
+    column-gap: 57px;
+  }
+  .fg-tank .fg-catch {
+    order: 1;
+    width: 100%;
+    gap: 8px;
   }
   .fg-gamebar {
     align-self: end;

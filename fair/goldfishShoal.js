@@ -410,18 +410,27 @@ const positions = [
   [722, 648, -2.103, 5, 0.894],
 ]
 export function shoal(rand) {
-  return positions.map(([x, y, r, kind, size], i) => ({
-    x,
-    y,
-    r,
-    kind,
+  // Retain two elusive goldfish and four black moors, but vary which
+  // stream of fish they join, the initial spacing and their swim headings.
+  const kinds = positions.map((p) => p[3])
+  for (let i = kinds.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    const saved = kinds[j]
+    kinds[j] = kinds[i]
+    kinds[i] = saved
+  }
+  return positions.map(([x, y, r, , size], i) => ({
+    x: x + (rand() - 0.5) * 26,
+    y: y + (rand() - 0.5) * 26,
+    r: r + (rand() - 0.5) * 1.72,
+    kind: kinds[i],
     size,
     age: i * 0.82,
     phase: rand() * tau,
     effort: 0.48,
     curve: 0,
-    cruise: 21 + rand() * 34,
-    speed: 17 + rand() * 27,
+    cruise: 29 + rand() * 37 + [0, 11, 16, 32][variety(kinds[i])],
+    speed: 24 + rand() * 31 + [0, 6, 13, 27][variety(kinds[i])],
     seed: rand() * 17,
     wait: 0.72 + rand() * 4,
     dash: 0,

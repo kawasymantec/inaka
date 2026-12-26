@@ -13,6 +13,11 @@ const harness = `
   },
 `
 function transform(code, id) {
+  if (id.endsWith('/fair/fairground.js'))
+    return code.replace(
+      'const game = module.create({',
+      'const game = module.create({random:()=>0,',
+    )
   if (id.endsWith('/fair/round.js'))
     return (
       `
@@ -116,6 +121,13 @@ await playTest(
     })
     await check('home', '.fg-stamps')
     await page.evaluate(() => (stallLog.length = 0))
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, x, y) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints:
+          type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y }],
+      })
     const xy = await start(0)
     assert.equal((await wallet()).money, 2700)
     assert.ok(
@@ -133,10 +145,15 @@ await playTest(
 
     // Dip under a gold fish. Dragging quickly across the tank then consumes
     // each of the three nets. A pause midway through a dip must not consume one.
-    await mouse.move(...xy(462, 228))
-    await mouse.down()
-    await frames(4)
-    await mouse.up()
+    const lift = 61 + (34 * 800) / (await board.boundingBox()).width
+    await touch('touchStart', ...xy(315, 191 + lift))
+    await frames(9)
+    await check('touch-poi', '.fg-game')
+    await touch('touchEnd')
+    assert.equal(await page.locator('.fg-catch i.caught').textContent(), '金')
+    assert.ok(
+      Number(await get('.fg-catch span').getAttribute('aria-valuenow')) < 80,
+    )
     await frames(22)
     assert.equal(await get('.fg-points').textContent(), '200点')
     await mouse.down()
@@ -153,7 +170,7 @@ await playTest(
       await frames(47)
       await mouse.up()
     }
-    await result(200, 2700, 2)
+    await result(200, 2700, 1)
     const splashes = await sounds()
     assert.ok(splashes.includes('splash') && splashes.includes('coin'))
     assert.equal(splashes.filter((s) => s === 'break').length, 3)
@@ -162,11 +179,13 @@ await playTest(
     await page.setViewportSize(wide)
     const bell = await start(1)
     await keyboard.press('1')
-    for (let n = 2; n <= 6; n++) {
+    for (const [i, n] of [2, 3, 3, 5, 5].entries()) {
       await sounds()
       await frames(20 + n * 17)
+      if (i === 2) await check('reverse-bells', '.fg-game')
       const phrase = (await sounds()).filter((s) => s.startsWith('bell'))
       assert.equal(phrase.length, n)
+      if (i === 2 || i === 4) phrase.reverse()
       for (const cue of phrase) {
         const key = cue.slice(-1)
         if (n % 2) await page.touchscreen.tap(...bell(+key * 200 - 100, 330))
@@ -174,61 +193,97 @@ await playTest(
       }
       await frames(40)
     }
-    await result(500, 2900, 7)
+    await result(800, 2900, 6)
     await page.setViewportSize(phone)
-    const ring = await start(2)
-    const cdp = await page.context().newCDPSession(page)
-    const touch = (type, x, y) =>
-      cdp.send('Input.dispatchTouchEvent', {
-        type,
-        touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
-      })
+    const rehearsal = await start(2, true)
     async function drag(at, to) {
       await touch('touchStart', ...at)
       await touch('touchMove', ...to)
       await touch('touchEnd')
     }
-    // The red bottle pays only once. Finish on the near centre bottle
-    // using the same aim indicator from the keyboard.
-    for (const [dx, dy] of [
-      [0, 325],
-      [0, 325],
-      [-88, 212],
-      [88, 212],
-    ]) {
-      await drag(ring(400, 690), ring(400 + dx, 690 - dy))
-      await frames(28)
-    }
+    // Practise using the keyboard, then try the same bottle by touch.
     await keyboard.down('Space')
     await keyboard.down('ArrowUp')
     await frames(11)
     await keyboard.up('ArrowUp')
     await keyboard.up('Space')
-    await frames(42)
-    await result(100, 3100, 12)
+    await frames(28)
+    assert.equal(await get('.fg-points').textContent(), '10点')
+    await drag(rehearsal(400, 690), rehearsal(400, 575))
+    await frames(28)
+    assert.equal(await get('.fg-points').textContent(), '10点')
+    await keyboard.press('Escape')
+    await press('quit')
 
+    // Throw in order from front to back to collect the 40-point bonus.
+    const ring = await start(2)
+    for (const [dx, dy] of [
+      [0, 115],
+      [-88, 212],
+      [17, 325],
+      [-195, 325],
+      [181, 325],
+    ]) {
+      await touch('touchStart', ...ring(400, 690))
+      await touch('touchMove', ...ring(400 + dx, 690 - dy))
+      if (dx === 17) await check('aim-ring', '.fg-game')
+      await touch('touchEnd')
+      await frames(dx === 181 ? 42 : 28)
+      if (dx === 17)
+        assert.equal(await get('.fg-points').textContent(), '120点')
+    }
+    await result(180, 3100, 11)
+    assert.ok((await sounds()).includes('ceramic'))
+    await sounds()
     const target = await start(3)
     await mouse.move(...target(400, 372))
     await mouse.down()
     await mouse.move(...target(-15, 372))
     await mouse.up()
     assert.match(await get('.fg-stock').textContent(), /5発/)
-    for (const x of [123, 260, 400, 542, 542]) {
-      await page.touchscreen.tap(...target(x, 372))
+    for (const [x, y, charge] of [
+      [103, 359, 8],
+      [229, 178, 14],
+      [242, 353, 8],
+      [482, 163, 14],
+      [147, 567, 0],
+    ]) {
+      await touch('touchStart', ...target(x, y))
+      await frames(charge)
+      if (x === 229) await check('lead-shot', '.fg-game')
+      await touch('touchEnd')
       await frames(10)
     }
     await frames(18)
     assert.match(await get('.fg-wins').textContent(), /四店制覇/)
-    await result(1000, 4300, 15)
+    await result(2350, 4500, 16)
     const won = await wallet()
-    assert.deepEqual(won.best, [200, 500, 100, 1000])
+    assert.deepEqual(won.best, [200, 800, 180, 2350])
     const foley = await sounds()
     assert.equal(foley.filter((s) => s === 'shot').length, 5)
-    assert.ok(
-      foley.includes('ceramic') &&
-        foley.includes('can') &&
-        foley.includes('miss'),
-    )
+    assert.equal(foley.filter((v) => v === 'can').length, 5)
+    assert.ok(foley.filter((v) => v === 'coin').length >= 5)
+    assert.equal(await page.locator('.fg-gold').count(), 3)
+    // A dipped hoop stays clear of the thumb in a short, wide viewport.
+    await page.setViewportSize(wide)
+    const side = await start(0, true)
+    const gap = 61 + (34 * 800) / (await board.boundingBox()).width
+    await touch('touchStart', ...side(315 + gap, 191))
+    await frames(9)
+    assert.match(await get('.fg-hint').textContent(), /離して/)
+    await check('touch-poi', '.fg-game')
+    await touch('touchEnd')
+    await frames(22)
+    assert.equal(await get('.fg-points').textContent(), '200点')
+    await touch('touchStart', ...side(695, 720))
+    await touch('touchMove', ...side(732 + gap, 732))
+    await frames(8)
+    await check('corner-poi', '.fg-game')
+    await touch('touchCancel')
+    await keyboard.press('Escape')
+    await press('quit')
+    await page.setViewportSize(phone)
+    assert.deepEqual(await wallet(), won)
 
     // Practise, abandon, and repeat. No extra stamp payout or lost best.
     for (const practice of [true, false]) {
@@ -240,12 +295,12 @@ await playTest(
       await frames(18)
       if (practice) assert.deepEqual(await wallet(), won)
       else assert.doesNotMatch(await get('.fg-wins').textContent(), /四店制覇/)
-      await result(150, practice ? 4300 : 3900, practice ? 15 : 16)
+      await result(150, practice ? 4500 : 4100, practice ? 16 : 17)
     }
     await start(1)
     await press('pause')
     await press('quit')
-    assert.deepEqual(await wallet(), { ...won, money: 3700, tickets: 16 })
+    assert.deepEqual(await wallet(), { ...won, money: 3900, tickets: 17 })
 
     await press('prizes')
     const preview = get('.fg-try:not([aria-busy]) canvas')
@@ -281,18 +336,18 @@ await playTest(
       portraits.add(await portrait())
     }
     assert.equal(portraits.size, 6, 'each pin should change the ornament')
-    assert.equal((await wallet()).tickets, 16, 'trying a pin on is free')
+    assert.equal((await wallet()).tickets, 17, 'trying a pin on is free')
     for (const size of [small, { width: 568, height: 320 }, wide, phone]) {
       await page.setViewportSize(size)
       await check('prizes', '.fg-exchange')
     }
     await press('equip')
-    assert.equal((await wallet()).tickets, 4)
+    assert.equal((await wallet()).tickets, 5)
     assert.equal((await wallet()).equipped, 5)
     await press('equip')
     assert.equal((await wallet()).equipped, -1)
     await press('equip')
-    assert.equal((await wallet()).tickets, 4)
+    assert.equal((await wallet()).tickets, 5)
     await press('pin-4')
     assert.equal(await button('equip').count(), 0)
     await press('pin-2')
@@ -300,7 +355,7 @@ await playTest(
     const final = await wallet()
     assert.equal(final.equipped, 2)
     assert.equal(final.pin, 2)
-    assert.equal(final.tickets, 0)
+    assert.equal(final.tickets, 1)
     await press('close')
     assert.equal(await page.evaluate(() => game.state.mode), '')
     await page.reload({ waitUntil: 'networkidle' })

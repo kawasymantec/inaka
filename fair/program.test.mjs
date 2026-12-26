@@ -129,3 +129,22 @@ test('each accessory costs tickets only the first time', () => {
     assert.ok(choosePin(state, -1))
   }
 })
+test('four different first prizes earn the master tickets exactly once across sessions', () => {
+  const save = { money: 8000, fair: readFair() }
+  for (let i = 0; i < games.length; i++) {
+    const below = enterRound(save, i).finish(games[i].threshold[2] - 1)
+    assert.equal(below.tier, 2)
+    assert.equal(below.master, 0)
+  }
+  let tickets = 12
+  for (const [turn, booth] of [2, 0, 3, 2, 1, 0, 1, 2, 3].entries()) {
+    const attempt = enterRound(save, booth)
+    const result = attempt.finish(games[booth].threshold[2])
+    assert.equal(result.master, turn === 4 ? 8 : 0)
+    tickets += 5 + (turn === 4 ? 8 : 0)
+    assert.equal(save.fair.tickets, tickets)
+    assert.equal(result.bonus, 0)
+    assert.equal(attempt.finish(9999), null)
+    save.fair = readFair(JSON.parse(JSON.stringify(save.fair)))
+  }
+})

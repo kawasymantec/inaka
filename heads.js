@@ -13,6 +13,43 @@ function ease(a, b, x) {
   return d * d * (3 - 2 * d)
 }
 
+// The landmark fit has sub-millimetre ripples that catch the sun across the
+// nose and chin. Filter the depth grid, keeping all texture detail intact.
+// Mirror at the bridge so the two halves meet with a horizontal tangent.
+function smoothRelief(samples) {
+  const kernel = [1, 4, 6, 4, 1]
+  const horizontal = samples.map((_, k) => {
+    const x = k % 21
+    let sum = 0
+    for (let i = -2; i <= 2; i++)
+      sum += kernel[i + 2] * samples[k - x + min(20, abs(x + i))]
+    return sum / 16
+  })
+  return horizontal.map((_, k) => {
+    const y = Math.floor(k / 21)
+    let sum = 0
+    for (let i = -2; i <= 2; i++)
+      sum += kernel[i + 2] * horizontal[min(50, max(0, y + i)) * 21 + (k % 21)]
+    return sum / 16
+  })
+}
+
+// The profile stations get closer together at the jaw. Interpolate at their
+// measured heights to remove steps between cheek and ear without shifting
+// the hairline or the chin.
+function smoothCheeks(width) {
+  return width.map((w, i) => {
+    const t = levels[i]
+    if (t <= 0.26 || t >= 0.94) return w
+    const chord = (r) => {
+      const f = (t - levels[i - r]) / (levels[i + r] - levels[i - r])
+      return width[i - r] * (1 - f) + width[i + r] * f
+    }
+    const offset = (chord(1) - w) * 0.5 + (chord(2) - w) * 0.125
+    return w + offset * ease(0.26, 0.53, t) * (1 - ease(0.87, 0.94, t))
+  })
+}
+
 function depth(table, x, t) {
   const a = min(19.999, x / 0.016),
     b = min(49.999, max(0, (t - 0.3) / 0.014))
@@ -50,15 +87,12 @@ function curve(values, i, t) {
   )
 }
 
-// Geometry is shared by everybody with this appearance. Preserve the exact
-// measured silhouette on each axis. Between the contours a grid of offsets
-// fitted to 478 landmarks defines the eyelids, nose, cheekbones and jaw.
-function build(id, near) {
+// Both levels of detail use the same 478-landmark facial surface.
+function build(id, near, table, width) {
   const [, cx, top, bottom, pTop, pBottom, ear, back, w, h] = portraits[id]
   const fh = bottom - top,
     ph = pBottom - pTop
-  const [width, front, rear] = heads[id]
-  const [, table] = relief[id]
+  const [, front, rear] = heads[id]
   const N = near ? 96 : 24
   const nape = [
     [321, 22, 553],
@@ -462,7 +496,14 @@ export function mountHead(head, id, rider = false) {
   const pose = new T.Vector2()
   poses.set(head, { pose, offset: serial++ * 1.137 })
   const mat = makeSkin(id, pose)
-  if (!cache.has(id)) cache.set(id, [build(id, true), build(id, false)])
+  if (!cache.has(id)) {
+    const table = smoothRelief(relief[id][1])
+    const width = smoothCheeks(heads[id][0])
+    cache.set(id, [
+      build(id, true, table, width),
+      build(id, false, table, width),
+    ])
+  }
   cache.get(id).forEach((geo, i) => {
     const o = new T.Mesh(geo, mat)
     o.castShadow = o.receiveShadow = true

@@ -7,13 +7,15 @@ export const size = 1000
 export const gain = size / 800
 export const minZ = -0.316
 export const maxZ = 0.9
+export const rearZ = 0.62
+export const travel = 0.09
 
 export function layout() {
   // x, z, points, glaze, mouth radius
   return [
-    [-0.363, 0.62, 30, 'pine', 0.023],
-    [0, 0.62, 50, 'gold', 0.03],
-    [0.363, 0.62, 30, 'peony', 0.023],
+    [-0.363, rearZ, 30, 'pine', 0.023],
+    [0, rearZ, 50, 'gold', 0.03],
+    [0.363, rearZ, 30, 'peony', 0.023],
     [-0.166, 0.287, 20, 'leaf', 0.021],
     [0.166, 0.287, 20, 'wave', 0.021],
     [-0.298, 0, 10, 'peony', 0.019],
@@ -22,6 +24,8 @@ export function layout() {
   ].map(([x, z, points, style, mouth], index) => ({
     x,
     z,
+    origin: x,
+    rear: z === rearZ,
     points,
     style,
     mouth,
@@ -48,6 +52,14 @@ export function project(x, y, z) {
     scale,
   }
 }
+
+// A horizontal slide projects to a slightly larger displacement at the
+// mouths than the feet. Use the same transform for the painted layer and
+// the depth test on each row of the moving hoop.
+const top = project(0, lip, rearZ),
+  foot = project(0, 0, rearZ)
+export const shear = (top.scale - foot.scale) / (top.y - foot.y)
+export const slide = top.scale - shear * top.y
 export function floorAt(y) {
   const slope = (y - 384) / focal
   const d = height / (sn + cs * slope)
