@@ -78,8 +78,15 @@ try {
   }
   assert.deepEqual(errors, [])
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 145000 })
-  if (prod && (await page.isVisible('[data-opening=skip]')))
-    await page.locator('[data-opening=skip]').click()
+  if (prod) {
+    // A slow frame can finish the timed film while Playwright waits for
+    // the button to settle. Check and skip in one task. The touch test
+    // in tools/test-prologue.mjs exercises the actual tap target.
+    await page.evaluate(() =>
+      document.querySelector('[data-opening=skip]')?.click(),
+    )
+    await page.locator('#prologue').waitFor({ state: 'detached' })
+  }
   await screenshot('start')
   if (prod) console.log('Loaded the game from the distribution')
   if (!prod) {
