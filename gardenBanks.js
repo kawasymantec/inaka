@@ -2,7 +2,12 @@
 // between adjacent water levels. Keep the distant earthen banks intact.
 import { T, ground, scene } from './engine.js'
 import { gardenAtlas, gardenModel } from './gardenModels.js'
-import { groundZoom } from './gardenFlowers.js'
+import {
+  closePlants,
+  footReach,
+  groundZoom,
+  plantFocus,
+} from './gardenFlowers.js'
 
 export function bankFans(time, dewShader) {
   const mobile = globalThis.matchMedia?.('(pointer: coarse)').matches
@@ -15,15 +20,17 @@ export function bankFans(time, dewShader) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.time = time
     shader.uniforms.groundZoom = groundZoom
+    shader.uniforms.plantFocus = plantFocus
     shader.vertexShader =
+      closePlants +
       'uniform float time,groundZoom; varying vec3 bank;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
         vec2 site=instanceMatrix[3].xz;
-        float d=distance(cameraPosition.xz,site)/groundZoom;
-        float growth=1.-smoothstep(4.3,5.96,d);
+        float d=distance(cameraPosition.xz,site);
+        float growth=max(atFeet(site,d),1.-smoothstep(4.3,5.96,d/groundZoom));
         float gust=sin(dot(site,vec2(.538,.284))-time*1.86+.79*sin(site.y*.71-time*.694));
         float maturity=sin(dot(site,vec2(9.83,14.57)));
         bank=vec3(site,gust*.103);
@@ -112,7 +119,7 @@ export function bankFans(time, dewShader) {
   function begin(x, z) {
     X = x
     Z = z
-    range = 5.96 * groundZoom.value + 1.1
+    range = Math.max(footReach, 5.96 * groundZoom.value) + 1.25
     fans.count = 0
     for (let i = cell(x - range); i <= cell(x + range); i++)
       for (let j = cell(z - range); j <= cell(z + range); j++) {

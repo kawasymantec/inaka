@@ -22,6 +22,41 @@ const harness = `
       cam.lookAt(a,ground(a,b)+h,b)
     }
   },
+  // The CPU can have a mesh in the batch that the vertex shader still
+  // hides. Render each representation of one roadside tuft in isolation,
+  // cropping around its root without moving the real third-person eye.
+  blades(x,z) {
+    this.refresh()
+    const patch=new T.Scene(), view=camera.clone()
+    const target=new T.WebGLRenderTarget(144,144)
+    const rgba=new Uint8Array(144*144*4), m=new T.Matrix4()
+    const root=new T.Vector3(x,ground(x,z)+.074,z)
+    view.aspect=1;view.fov=8;view.lookAt(root);view.updateProjectionMatrix()
+    patch.add(new T.AmbientLight(0xffffff,3))
+    const counts={mesh:0,sheet:0}
+    const previous=renderer.getRenderTarget()
+    renderer.setRenderTarget(target)
+    scene.traverse(o=>{
+      if(!o.isInstancedMesh)return
+      const type=o.name==='Garden Sedge'?'mesh':
+        o.material.userData.garden===2?'sheet':null
+      if(!type)return
+      for(let i=0;i<o.count;i++){
+        o.getMatrixAt(i,m)
+        m.premultiply(o.matrixWorld)
+        if(hypot(m.elements[12]-x,m.elements[14]-z)>.01)continue
+        const plant=new T.InstancedMesh(o.geometry,o.material,1)
+        plant.setMatrixAt(0,m)
+        patch.add(plant)
+        renderer.render(patch,view)
+        renderer.readRenderTargetPixels(target,0,0,144,144,rgba)
+        for(let j=1;j<rgba.length;j+=4) if(rgba[j]) counts[type]++
+        patch.remove(plant);plant.dispose()
+      }
+    })
+    renderer.setRenderTarget(previous);target.dispose()
+    return {...counts,eye:root.distanceTo(view.position),feet:hypot(player.x-x,player.z-z)}
+  },
   // Do not move the camera. A cached cell must include the far flower bed
   // after a lens change even if the normal view had already culled it.
   across(fov) {
@@ -117,6 +152,21 @@ await playTest(
     const flag = () => page.evaluate(() => game.plot(83.3657, 65.9796))
     await flag()
     const first = await stats('garden', true)
+    const tuft = () => page.evaluate(() => game.blades(81.924, 66.737))
+    const near = await tuft()
+    await page.evaluate(() => game.plot(82.744, 66.737, Math.PI / 2, 0.84))
+    const down = await tuft()
+    await page.evaluate(() => game.plot(92.9, 66.737, Math.PI / 2, 0.61))
+    const far = await tuft()
+    console.log('Roadside grass pixels', { near, down, far })
+    for (const p of [near, down]) {
+      assert.ok(p.eye > 5 && p.feet < 1.7)
+      assert.ok(p.mesh > 10)
+      assert.equal(p.sheet, 0)
+    }
+    assert.equal(far.mesh, 0)
+    assert.ok(far.sheet > 10)
+    await flag()
     await page.setViewportSize({ width: 980, height: 612 })
     for (const [label, look] of [
       ['rear', [83.47, 64.17, 0.82, 81.72, 64.95, 0.52]],
@@ -148,7 +198,7 @@ await playTest(
     }
     await shot('telephoto')
     console.log(
-      'PASS: stable roots, clear floors, stone streets and paddies, zoom across street',
+      'PASS: no nearby grass sheets, stable roots, clear floors, stone streets and paddies, zoom across street',
     )
   },
 )

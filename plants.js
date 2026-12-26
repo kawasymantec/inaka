@@ -2,7 +2,7 @@ import { variedSurfaceShader } from './groundPattern.js'
 import { paddyRows, paddyLevel, rowSpacing, rowInset } from './irrigation.js'
 import { nearRice } from './riceLeaves.js'
 import { bankFans } from './gardenBanks.js'
-import { groundZoom } from './gardenFlowers.js'
+import { closePlants, groundZoom, plantFocus } from './gardenFlowers.js'
 import { tracks, bindTracks, trackShader } from './wheelTracks.js'
 import { plantRoom } from './planting.js'
 import { T, texture, scene, ground, photo, camera } from './engine.js'
@@ -422,6 +422,7 @@ function bankMaterial() {
     shader.uniforms.time = time
     shader.uniforms.turf = { value: photo('land3').map }
     shader.uniforms.groundZoom = groundZoom
+    shader.uniforms.plantFocus = plantFocus
     shader.vertexShader =
       'uniform float time;varying vec3 bank;\n' +
       shader.vertexShader.replace(
@@ -437,6 +438,7 @@ function bankMaterial() {
       )
     shader.fragmentShader =
       variedSurfaceShader +
+      closePlants +
       'uniform sampler2D turf;uniform float groundZoom;varying vec3 bank;\n' +
       shader.fragmentShader
         .replace(
@@ -450,7 +452,8 @@ function bankMaterial() {
       float edge=smoothstep(.157,.377,vMapUv.y+sod.g*.31);
       diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.681,.736,.59),sod,edge);
     }else{
-      diffuseColor.a*=smoothstep(3.76,5.31,distance(bank.xy,cameraPosition.xz)/groundZoom);
+      float dBank=distance(bank.xy,cameraPosition.xz);
+      diffuseColor.a*=smoothstep(3.76,5.31,dBank/groundZoom)*(1.-atFeet(bank.xy,dBank));
     }`,
         )
         .replace(

@@ -821,7 +821,7 @@ export const glow = new T.SpriteMaterial({
   depthWrite: false,
 })
 import { detailBatch, showDetails } from './detailBatches.js'
-import { gardenPlots, focusGarden } from './gardenFlowers.js'
+import { gardenPlots, focusGarden, plantFocus } from './gardenFlowers.js'
 const details = []
 function optimize() {
   const gardens = gardenPlots(shrub)
@@ -933,6 +933,7 @@ let angleOfView = 0,
 let lastX = -10000,
   lastZ = -10000
 export function cull(x, z) {
+  plantFocus.value.set(x, z)
   // Close detail only appears in the main view, so we can remove unseen
   // dishes, roof caps and fittings from each draw, not just hide their tile.
   const eye = camera.position

@@ -13,13 +13,26 @@ const magnification = { value: 1 }
 // A shallower extension for small foreground blades and the wet paddy rims.
 // Keep their instance count bounded on a phone in a dense part of the field.
 export const groundZoom = { value: 1 }
+// When looking down over Haru's shoulder a small plant beside her shoe
+// can be more than five metres from the eye. Keep the full shape around
+// her as well as around the camera. Limit the second region on long shots.
+export const plantFocus = { value: new T.Vector2() }
+export const footRadius = 3.65
+export const footReach = 8.62
+export const closePlants = `
+  uniform vec2 plantFocus;
+  float atFeet(vec2 root,float eyeDistance){
+    float cover=1.-smoothstep(2.36,${footRadius},distance(root,plantFocus));
+    return cover*(1.-smoothstep(7.64,${footReach},eyeDistance));
+  }
+`
 const bedsByRange = []
 export function focusGarden(fov) {
   const zoom = Math.tan((49 * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360)
   magnification.value = Math.min(maxZoom, Math.max(1, zoom))
   groundZoom.value = Math.min(1.62, magnification.value)
   for (const [batch, span] of bedsByRange)
-    batch.range = span * magnification.value + 0.95
+    batch.range = Math.max(footReach, span * magnification.value) + 0.95
 }
 
 function gardenShader(mat, near, mobile, merged = false) {
@@ -29,12 +42,14 @@ function gardenShader(mat, near, mobile, merged = false) {
   mat.onBeforeCompile = (shader, renderer) => {
     if (merged) prepare.call(mat, shader, renderer)
     shader.uniforms.gardenEye = { value: camera.position }
+    shader.uniforms.plantFocus = plantFocus
     shader.uniforms.gardenTime = solar.drift
     shader.uniforms.gardenRain = solar.showers
     shader.uniforms.gardenScale = { value: mobile ? 0.76 : 1 }
     shader.uniforms.gardenZoom = magnification
     shader.vertexShader =
       `
+      ${closePlants}
       ${merged ? 'attribute vec4 gardenRoot;' : ''}
       uniform vec3 gardenEye;
       uniform float gardenTime,gardenRain,gardenScale,gardenZoom;
@@ -74,14 +89,16 @@ function gardenShader(mat, near, mobile, merged = false) {
         float air=sin(phase+.54*sin(phase*1.617)+dot(position.xz,vec2(1.,3.)));
         float freeTip=1.-smoothstep(.34,.49,length(position.xz));
         transformed.xz+=vec2(1.,.57)*lean*position.y*position.y*air*freeTip;
-        gardenFade=1.-smoothstep(range-1.,range+.5,distance(anchor,gardenEye));
+        float dEye=distance(anchor,gardenEye);
+        gardenFade=max(atFeet(anchor.xz,dEye),1.-smoothstep(range-1.,range+.5,dEye));
       `
           : `
         // Negative widths mark the shrine saplings. Their detailed trunks
         // and high forks use nearTrees' own 17–25 m horizontal range.
+        float dEye=distance(anchor,gardenEye);
         gardenFade=distance(gardenEye,cameraPosition)>.01?1.:
           span<0.?smoothstep(13.,23.,distance(gardenEye.xz,anchor.xz)):
-          smoothstep(range-1.82,range,distance(anchor,gardenEye));
+          smoothstep(range-1.82,range,dEye)*(1.-atFeet(anchor.xz,dEye));
       `
       }
     `,

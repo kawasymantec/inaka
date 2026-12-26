@@ -7,7 +7,13 @@ import { paddyLevel } from './irrigation.js'
 import { pavementAt } from './surfaceMasks.js'
 import { trackAt } from './farmLanes.js'
 import { turfSample } from './turfGround.js'
-import { groundZoom } from './gardenFlowers.js'
+import {
+  closePlants,
+  footRadius,
+  footReach,
+  groundZoom,
+  plantFocus,
+} from './gardenFlowers.js'
 import { economical } from './quality.js'
 import { weather } from './shower.js'
 
@@ -20,6 +26,7 @@ const lawn = new Map()
 const clip = new T.Frustum(),
   matrix = new T.Matrix4()
 const eye = new T.Vector3(1e5, 0, 0),
+  feetCenter = new T.Vector2(),
   quaternion = new T.Quaternion()
 const timer = { value: 0 },
   moisture = { value: 0 },
@@ -250,9 +257,11 @@ function leaves(clover) {
       truck,
       cycle,
       reach,
+      plantFocus,
     })
     shader.vertexShader =
       `
+    ${closePlants}
     uniform float meadowTime,moisture,reach;
     uniform vec3 leftFoot,rightFoot;
     uniform vec4 truck,cycle;
@@ -274,7 +283,7 @@ function leaves(clover) {
         vec2 xz=root.xz;
         float dist=distance(cameraPosition.xz,xz);
         float end=abs(species.w)*reach;
-        float lod=1.-smoothstep(end*.55,end,dist);
+        float lod=max(atFeet(xz,dist),1.-smoothstep(end*.55,end,dist));
         // Press only under a planted shoe. Leaves can stand between
         // the feet, and flex back when Haru lifts her heel.
         vec2 dl=xz-leftFoot.xy,dr=xz-rightFoot.xy;
@@ -324,13 +333,14 @@ function leaves(clover) {
 function refresh() {
   const pos = camera.position
   eye.copy(pos)
+  feetCenter.copy(plantFocus.value)
   quaternion.copy(camera.quaternion)
   fov = camera.fov
   aspect = camera.aspect
   clip.setFromProjectionMatrix(
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
   )
-  const range = 10.21 * reach.value + 0.377
+  const range = max(footReach, 10.21 * reach.value) + 0.377
   const i = floor(pos.x / size),
     j = floor(pos.z / size)
   const extent = Math.ceil(range / size) + 1
@@ -360,7 +370,15 @@ function refresh() {
           dz = pos.z - roots[m + 2],
           range = roots[m + 7]
         const rad = abs(range) * reach.value + 0.375
-        if (dx * dx + dz * dz >= rad * rad) continue
+        const d2 = dx * dx + dz * dz
+        if (
+          d2 >= rad * rad &&
+          (d2 >= (footReach + 0.375) ** 2 ||
+            (feetCenter.x - roots[m]) ** 2 +
+              (feetCenter.y - roots[m + 2]) ** 2 >=
+              (footRadius + 0.375) ** 2)
+        )
+          continue
         const { data, g } = range < 0 ? trefoil : grass
         if (g.instanceCount >= data.count) continue
         const k = g.instanceCount++ * 8
@@ -408,6 +426,7 @@ export function meadow(t, feet, body, bike) {
       : reach.value + min(dt * 0.39, max(-dt * 0.39, target - reach.value))
   if (
     eye.distanceToSquared(camera.position) > 0.065 ||
+    feetCenter.distanceToSquared(plantFocus.value) > 0.065 ||
     abs(quaternion.dot(camera.quaternion)) < 0.99983 ||
     fov !== camera.fov ||
     aspect !== camera.aspect ||
