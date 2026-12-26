@@ -1,0 +1,385 @@
+body.wk-active :is(#hud, #toast) {
+  visibility: hidden;
+}
+#porcelain {
+  --pc-paper: #fff8e7;
+  --pc-ink: #233447;
+  --pc-gutter: clamp(16px, 4.2vmin, 52px);
+  position: fixed;
+  z-index: 25;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr repeat(3, auto);
+  padding: max(var(--pc-gutter), env(safe-area-inset-top))
+    max(var(--pc-gutter), env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(var(--pc-gutter), env(safe-area-inset-left));
+  touch-action: none;
+  outline: none;
+  background:
+    linear-gradient(
+      180deg,
+      #0f0d0ade,
+      transparent 30%,
+      transparent 66%,
+      #130e0ae8
+    ),
+    radial-gradient(ellipse at center, transparent 48%, #22160655);
+  color: var(--pc-paper);
+  text-shadow: 0 1px 6px #190e05b5;
+}
+#porcelain .pc-label {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.4vmin, 26px);
+}
+#porcelain .pc-stamp {
+  border: 3px double #f6d3acdb;
+  color: #fff3db;
+  background: #a13222dc;
+  border-radius: 5% 9%;
+  font: 700 clamp(16px, 2.9vmin, 26px)/1.07 var(--serif);
+  text-shadow: none;
+  padding: 4px;
+  transform: rotate(-3deg);
+}
+#porcelain h2 {
+  margin: 2px 0 0;
+  font: 650 clamp(22px, 4.2vmin, 42px)/1.25 var(--serif);
+  letter-spacing: 0.1em;
+}
+#porcelain .pc-kiln {
+  font-size: clamp(12px, 1.9vmin, 16px);
+  letter-spacing: 0.18em;
+}
+#porcelain .pc-stage {
+  cursor: grab;
+  touch-action: none;
+}
+#porcelain .pc-stage:active {
+  cursor: grabbing;
+}
+#porcelain button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: clamp(13px, 1.85vmin, 16px);
+  min-height: 46px;
+  padding: 0 clamp(11px, 2.2vw, 31px);
+  outline-offset: 3px;
+  touch-action: none;
+}
+#porcelain button:focus-visible {
+  outline: 2px solid #ffe2a1;
+}
+#porcelain button svg {
+  stroke-width: 1.7;
+  width: 1.37em;
+  height: 1.37em;
+}
+#porcelain [data-view='close'] {
+  margin-left: auto;
+  border-radius: 6px;
+  border: 1px solid #fff3dd90;
+  background: #130d0a55;
+  padding: 0 15px;
+  font-weight: 600;
+}
+#porcelain .pc-info,
+#porcelain-tip {
+  font-size: clamp(13px, 1.85vmin, 16px);
+  text-align: center;
+  font-weight: 500;
+}
+#porcelain .pc-info {
+  letter-spacing: 0.06em;
+  text-shadow:
+    0 1px 4px #130e03,
+    0 2px 16px #170803;
+  margin-bottom: 15px;
+}
+#porcelain .pc-tools {
+  display: flex;
+  justify-self: center;
+  background: var(--pc-paper);
+  color: var(--pc-ink);
+  box-shadow: 0 2px 16px #1f100a64;
+  border-radius: 6px;
+}
+#porcelain .pc-tools button {
+  position: relative;
+  min-height: clamp(48px, 7vmin, 60px);
+}
+#porcelain .pc-tools button + button::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 40%;
+  border-left: 1px solid #a38c655e;
+}
+#porcelain .pc-tools button:is(:hover, [aria-pressed='true']) {
+  color: #a43622;
+}
+#porcelain-tip {
+  margin-top: 12px;
+  color: #fff8e4dc;
+  font-size: clamp(12px, 1.7vmin, 15px);
+}
+#porcelain-tip span + span {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  #porcelain-tip span:first-child {
+    display: none;
+  }
+  #porcelain-tip span + span {
+    display: inline;
+  }
+}
+@media (max-width: 359px) {
+  #porcelain button {
+    gap: 3px;
+    padding: 0 8px;
+  }
+  #porcelain [data-view='close'] {
+    padding: 0 10px;
+  }
+  #porcelain .pc-info {
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #porcelain {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto 1fr auto;
+    padding-block: max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-bottom));
+    background: linear-gradient(
+      105deg,
+      #1c110a96,
+      transparent 38%,
+      transparent 73%,
+      #160c055d
+    );
+  }
+  #porcelain .pc-label {
+    grid-area: 1 / 1 / 2 / 3;
+    align-self: start;
+  }
+  #porcelain .pc-label > * {
+    pointer-events: auto;
+  }
+  #porcelain .pc-stage {
+    grid-area: 1 / 1 / 4 / 2;
+    margin-left: 78px;
+  }
+  #porcelain .pc-label,
+  #porcelain .pc-info {
+    z-index: 1;
+    pointer-events: none;
+  }
+  #porcelain .pc-info {
+    grid-area: 3 / 1;
+    justify-self: start;
+    margin-bottom: 0;
+  }
+  #porcelain .pc-tools {
+    grid-area: 2 / 2 / 4 / 3;
+    flex-direction: column;
+    align-self: center;
+  }
+  #porcelain .pc-tools button {
+    min-height: 44px;
+  }
+  #porcelain .pc-tools button + button::before {
+    border-left: 0;
+    border-top: 1px solid #a38c655e;
+    width: 50%;
+    left: 25%;
+    height: 0;
+    top: 0;
+  }
+  #porcelain-tip {
+    display: none;
+  }
+}
+
+#porcelain.pc-heritage h2 {
+  letter-spacing: 0.035em;
+  font-size: clamp(17px, 4.42vw, 36px);
+}
+#porcelain.pc-heritage .pc-kiln {
+  letter-spacing: 0.04em;
+  font-size: clamp(11px, 1.86vmin, 15px);
+}
+#porcelain.pc-heritage .pc-info {
+  margin: 0 auto 13px;
+  align-self: center;
+  pointer-events: auto;
+}
+#porcelain .pc-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1vw, 16px);
+}
+#porcelain .pc-plate b {
+  font-size: clamp(12px, 1.81vmin, 16px);
+  font-weight: 500;
+}
+#porcelain .pc-plate small {
+  margin-top: 3px;
+  color: #fff3cd;
+  display: block;
+  font-size: clamp(11px, 1.73vmin, 14px);
+}
+#porcelain .pc-plate button,
+#porcelain [data-facts] {
+  border: 1px solid #e9deb586;
+  border-radius: 30px;
+  color: inherit;
+  box-shadow: 0 2px 17px #160a0448;
+  background: #2117096b;
+}
+#porcelain .pc-plate button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0 0 5px;
+  font: 32px/1 var(--serif);
+}
+#porcelain [data-facts] {
+  padding: 5px 18px;
+  margin: auto;
+  min-height: 40px;
+  letter-spacing: 0.07em;
+}
+#porcelain .pc-facts:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: min(89vw, 440px);
+  transform: translate(-50%, -50%);
+  max-height: 91dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: #f4efde;
+  box-shadow:
+    0 0 0 200vmax #10080091,
+    0 15px 65px #0f070560;
+  padding: clamp(16px, 4.6vmin, 32px);
+  border-top: 5px solid #163453;
+  border-radius: 6px;
+  color: #1c3451;
+  font-size: clamp(14px, 2vmin, 16px);
+  line-height: 1.76;
+  text-shadow: none;
+}
+#porcelain .pc-facts b {
+  font: 700 1.4em/1.33 var(--serif);
+}
+#porcelain .pc-facts a {
+  display: block;
+  color: #904122;
+  margin: 12px 0;
+  padding-block: 6px;
+}
+#porcelain .pc-facts small {
+  display: block;
+  font-size: 0.82em;
+}
+#porcelain [data-dismiss] {
+  width: 100%;
+  border-radius: 4px;
+  background: #1e3855;
+  color: #fff8e9;
+  margin: 14px 0 0;
+}
+@media (max-width: 410px) {
+  #porcelain.pc-heritage .pc-label {
+    gap: 7px;
+  }
+  #porcelain.pc-heritage [data-view='close'] {
+    padding-inline: 10px;
+  }
+  #porcelain.pc-heritage .pc-stamp {
+    font-size: 14px;
+  }
+  #porcelain.pc-heritage .pc-info {
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 360px) {
+  #porcelain.pc-heritage [data-view='close'] span {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #porcelain.pc-heritage {
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto 1fr auto;
+  }
+  #porcelain.pc-heritage .pc-stage {
+    grid-area: 1/2/4/3;
+    margin: 0;
+    min-width: 0;
+  }
+  #porcelain.pc-heritage .pc-label {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-area: 1/1;
+    max-width: clamp(147px, 23vw, 222px);
+    gap: 8px;
+    justify-self: start;
+  }
+  #porcelain.pc-heritage .pc-kiln {
+    letter-spacing: 0;
+    font-size: 11px;
+  }
+  #porcelain.pc-heritage .pc-stamp {
+    display: none;
+  }
+  #porcelain.pc-heritage .pc-tools {
+    grid-area: 1/3/4/4;
+  }
+  #porcelain.pc-heritage [data-view='close'] {
+    grid-row: 1;
+    justify-self: start;
+    margin: 0;
+    min-height: 40px;
+  }
+  #porcelain.pc-heritage h2 {
+    font-size: clamp(15px, 2.42vw, 23px);
+  }
+  #porcelain.pc-heritage .pc-info {
+    grid-area: 2/1;
+    letter-spacing: 0;
+    margin: 0;
+  }
+  #porcelain.pc-heritage .pc-plate {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    place-items: center;
+    max-width: clamp(147px, 23vw, 212px);
+  }
+  #porcelain.pc-heritage .pc-plate div {
+    grid-column: 1/-1;
+    grid-row: 1;
+    line-height: 1.35;
+  }
+  #porcelain.pc-heritage .pc-plate b {
+    font-size: 11px;
+  }
+  #porcelain.pc-heritage #porcelain-tip {
+    z-index: 1;
+    display: block;
+    grid-area: 3/1;
+    margin-top: 0;
+  }
+  #porcelain.pc-heritage #porcelain-tip button {
+    font-size: 12px;
+  }
+}

@@ -30,6 +30,13 @@
     "test:garden": "node tools/test-garden.mjs",
     "test:police": "node tools/test-police.mjs",
     "test:fair": "node tools/test-fair.mjs",
+    "test:haru": "node --test motion.test.mjs && node tools/test-portrait.mjs",
+    "test:paint": "node tools/test-tale-paint.mjs",
+    "test:plates": "node tools/test-plates.mjs",
+    "test:town": "node --test haruHome/*.test.mjs farming/*.test.mjs gardening/*.test.mjs hunt/*.test.mjs && node tools/test-talk.mjs && node tools/test-home.mjs && node tools/test-fields.mjs && node tools/test-hunt.mjs",
+    "test:prologue": "node --test prologue/*.test.mjs && node tools/test-prologue.mjs",
+    "test:story": "node --test tale/*.test.mjs && node tools/test-story.mjs && node tools/test-time-slip.mjs",
+    "test:shops": "node --test shops/*.test.mjs && node tools/test-shops.mjs",
     "test:rewards": "node --test fair/*.test.mjs"
   },
   "type": "module",

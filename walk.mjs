@@ -122,6 +122,20 @@ window.walk={
     return {galleries:galleries.length,barns:barns.length,plants,points,rows,bad}
   },
   view,
+  // Keep Haru at Kiyo's kiln, with the same actors, collisions and time.
+  // Re-read only the chapter record from the old step-five save format.
+  // test.mjs reloads the entire page at this point to test cold startup.
+  resumeLegacy(){
+    const raw=JSON.parse(localStorage.getItem(saveKey))
+    if(mode || raw.step!==5 || raw.tale.legacy)throw Error('Expected a new chapter after visiting Kiyo')
+    delete raw.tale
+    localStorage.setItem(saveKey,JSON.stringify(raw))
+    const old=readProgress(steps.length,side.map(item=>item.title))
+    Object.assign(save.tale,old.tale)
+    hud()
+    interact()
+    return {legacy:save.tale.legacy,goal:$('goal').textContent,money:save.money}
+  },
   jobView(){return {save,spot:work.spot(),target:work.target(),busy:work.busy,range:work.range()}},
   advance(seconds){
     while(seconds>1e-8&&!mode){const d=Math.min(seconds,1/60);update(d);seconds-=d}
@@ -568,6 +582,7 @@ async function errands() {
   assert.equal(save.money, 3850)
 }
 async function story() {
+  let beforeFestival
   for (let i = 0; i < 6; i++) {
     const g = p.goal
     await follow(g.x, g.z, 'story' + (i + 1))
@@ -579,6 +594,14 @@ async function story() {
     }
     await press('e')
     assert.equal(p.step, i + 1)
+    if (i === 4) {
+      assert.equal(p.mode, 'story-book')
+      await press('Escape')
+      beforeFestival = await page.evaluate(() => walk.resumeLegacy())
+      assert.equal(beforeFestival.legacy, true)
+      assert.match(beforeFestival.goal, /千夏/)
+      await state()
+    }
     if (i === 3) {
       await step(0.828)
       assert.ok(p.eating)
@@ -593,6 +616,15 @@ async function story() {
   await step(2.21)
   await snap('ending')
   assert.equal(p.step, 6)
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const { step, money, tale } = JSON.parse(
+        localStorage.getItem('inaka-summer-v1'),
+      )
+      return [step, money, tale.hung, tale.legacy, tale.endings]
+    }),
+    [6, beforeFestival.money + 1500, true, false, []],
+  )
   const party = await page.evaluate(() => walk.party())
   for (const point of party) {
     assert.ok(
@@ -953,11 +985,14 @@ async function workshop() {
   await toward(91, 73)
   await toward(91.5, 75.39)
   await toward(85.45, 79.01)
-  assert.equal(p.action, '器の絵付け体験')
+  assert.equal(p.action, '絵付けの澄江と話す')
   await step(0.4)
   await snap('workshop-entry')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await press('e')
+  assert.equal(p.mode, 'dialogue')
+  await page.getByRole('button', { name: '絵付け', exact: true }).click()
+  await state()
   assert.equal(p.mode, 'workshop')
   assert.ok(!(await page.isVisible('#task')))
   const picture = async (name) => {
@@ -997,6 +1032,7 @@ async function workshop() {
   assert.ok(!p.mode && p.inside)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('#action').click()
+  await page.getByRole('button', { name: '絵付け', exact: true }).click()
   assert.match(await page.locator('#workshop-art').innerText(), /花瓶/)
   await page.getByRole('button', { name: '湯呑' }).click()
   await page.getByRole('button', { name: '瑠璃釉' }).click()
@@ -1605,7 +1641,7 @@ async function landmarks() {
   const goal = async (name) =>
     assert.equal(await page.locator('#goal').textContent(), name + 'に向かう')
   const checkButtons = async () => {
-    assert.equal(await page.locator('.sight-link').count(), 10)
+    assert.equal(await page.locator('.sight-link').count(), 12)
     assert.ok(
       await page.locator('#panel').evaluate((panel) => {
         const rects = Array.from(panel.querySelectorAll('button'), (el) =>

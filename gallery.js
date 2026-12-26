@@ -436,7 +436,6 @@ export function gallery(
     depth,
     parent.position.y + 0.194,
   )
-  galleries.push({ id, ...floor, opening })
   glassFront(
     ...[
       frontX + Math.sin(r) * 0.013,
@@ -484,14 +483,26 @@ export function gallery(
   }
   const rear = Math.min(w - 0.55, 7.95)
   const exhibition = finishRoom(g, w, depth, rear, id, modern, recess)
+  // Keep the same object returned by shopAt. The seller and the visitor
+  // use the actual counter centres, including the shallower galleries.
+  const table =
+    depth > 3.75 ? { u: Math.min(2.2, w * 0.5 - 1.2), v: -depth * 0.48 } : null
+  Object.assign(floor, {
+    id,
+    opening,
+    kind: exhibition?.kind ?? 'mixed',
+    side: exhibition?.side ?? 1,
+    table,
+  })
+  galleries.push(floor)
   box(g, planks, 0, 0.414, -depth + 0.28, rear, 0.58, 0.57)
   if (!exhibition) shelf(g, 0, -depth + 0.32, rear, 0.69, 3, id % 8, false)
   for (let i = -1; i <= 1; i++)
     lamp(g, i * Math.min(w * 0.32, 2.3), -depth * 0.45)
-  if (depth > 3.75) {
+  if (table) {
     for (let s of [-1, 1]) {
-      const u = s * Math.min(2.2, w * 0.5 - 1.2),
-        v = -depth * 0.48
+      const u = s * table.u,
+        v = table.v
       obstacle(u, v, 1.62, 0.88, 0.86)
       displayTable(g, u, v, id + s, exhibition)
       box(g, planks, u, 0.824, v, 1.62, 0.103, 0.88)

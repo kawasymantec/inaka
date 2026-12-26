@@ -130,6 +130,8 @@ function relaxedSkin(source) {
       source.onBeforeCompile(shader, renderer)
       if (shader.uniforms.pose) shader.uniforms.pose.value = rest
     }
+    mat.customProgramCacheKey = () =>
+      'fitting-' + source.customProgramCacheKey()
     neutral.set(source, mat)
   }
   return neutral.get(source)
@@ -142,8 +144,10 @@ function bust(hero) {
   head.position.set(0, 0, 0)
   head.rotation.set(-0.026, 0, 0)
   head.visible = true
-  head.getObjectByName('portrait')?.traverse((o) => {
-    if (o.isMesh) o.material = relaxedSkin(o.material)
+  head.traverseVisible((o) => {
+    if (o.name === 'portrait' && o.isLOD)
+      for (const { object } of o.levels)
+        object.material = relaxedSkin(object.material)
   })
   // Copy only the coat and shoulder caps. This excludes held props, the
   // moving apron, and the dynamically deformed elbow and hand geometry.

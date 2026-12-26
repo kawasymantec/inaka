@@ -83,6 +83,7 @@ const shadowing = new T.WebGLRenderTarget(1, 1, {
 const inverseFocal = new T.Vector2()
 const pixel = new T.Vector2()
 const lens = {
+  focus: { value: 0 },
   still: { value: frame.texture },
   depth: { value: frame.depthTexture },
   inv: { value: inverseFocal },
@@ -164,7 +165,7 @@ const finish = new T.ShaderMaterial({
     varying vec2 screenUV;
     uniform sampler2D still,depth,occlusion,shadeField,lightField;
     uniform vec2 nf,inv,sampleStep,stepUV;
-    uniform float twilight,drift,showers,dawn;
+    uniform float twilight,drift,showers,dawn,focus;
     uniform mat4 worldFromView;
     uniform vec3 sunRay;
     // A very small amount of light scatters in the lens where bright
@@ -195,6 +196,22 @@ const finish = new T.ShaderMaterial({
       vec3 ray=mat3(worldFromView)*vec3((2.*uv-1.)*inv,-1.);
       vec3 world=worldFromView[3].xyz+ray*z;
       vec3 sceneColor=texture2D(still,uv).rgb;
+      // Only the portrait camera has a wide aperture. Reject foreground
+      // taps at silhouettes to keep the backlight clear of the ponytail.
+      if(focus>0. && z>focus+.36) {
+        float lens=min(6.1,.0065/stepUV.y)*smoothstep(.36,5.4,z-focus)/focus;
+        float wt=1.;
+        vec2 ray2=vec2(1.,0.);
+        for(int i=0;i<14;i++){
+          ray2=mat2(-.73737,.67549,-.67549,-.73737)*ray2;
+          vec2 o=uv+stepUV*ray2*lens*sqrt((float(i)+.5)/14.);
+          float sd=nf.x*nf.y/mix(nf.y,nf.x,texture2D(depth,o).r);
+          float contribution=smoothstep(.28,.67,sd-focus);
+          sceneColor+=texture2D(still,o).rgb*contribution;
+          wt+=contribution;
+        }
+        sceneColor/=wt;
+      }
       float access=shade(uv,z);
       vec3 color=sceneColor*access;
       float high=(1.-showers)*(1.-twilight)*smoothstep(.38,.89,sunRay.y);
@@ -263,7 +280,8 @@ const finish = new T.ShaderMaterial({
 const quad = new T.Mesh(new T.PlaneGeometry(2, 2), finish)
 quad.frustumCulled = false
 const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-export function develop() {
+export function develop(focus = 0) {
+  lens.focus.value = focus
   renderer.getDrawingBufferSize(size)
   if (economical(renderer)) {
     // Resizing disposes the full-resolution multisample and depth targets.

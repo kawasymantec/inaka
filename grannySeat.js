@@ -11,8 +11,6 @@ const down = vec(0, -1, 0),
   origin = quat()
 
 function limb(top, joint, end, scale, pole) {
-  const a = -joint.position.y * scale,
-    b = -end.position.y * scale
   const ray = vec(),
     bend = vec(),
     lower = vec()
@@ -21,6 +19,9 @@ function limb(top, joint, end, scale, pole) {
     q3 = quat(),
     inv = quat()
   return (start, target, base, tip, arm = false) => {
+    // The same rider can return to this bicycle after the time slip.
+    const a = -joint.position.y * scale,
+      b = -end.position.y * scale
     ray.subVectors(target, start)
     const d = max(0.001, ray.length())
     ray.divideScalar(d)
@@ -239,8 +240,8 @@ export function grannySeat(hero, g, parts) {
     for (const restore of gloves) restore(false)
     pivot.quaternion.identity()
     for (const h of hands) h.quaternion.identity()
-    hero.motion.reset()
-    hero.motion.update(0.016, 0)
+    hero.motion.reset(false)
+    hero.motion.update(0.016, 0, null, false)
   }
   function pose(state, mount, side, landing) {
     const { phase, clock, drive, standing, stop, brake, steer, back, roll } =
@@ -295,7 +296,7 @@ export function grannySeat(hero, g, parts) {
     // saddle, sets the height of the pelvis.
     if (stop > 0) hip.y += (elevation(hip.x, hip.z) + 0.01) * stop * (1 - high)
     stance.set(lx * planted, p.y - g.position.y, lz * planted)
-    breeches.visible = true
+    breeches.visible = !hero.young
     breeches.position.copy(hip).applyQuaternion(frame)
     breeches.quaternion.copy(frame)
     pivot.position.copy(hip)
@@ -303,7 +304,7 @@ export function grannySeat(hero, g, parts) {
     pivot.position.applyQuaternion(frame).sub(stance)
     const breathing = 0.009 * sin(1.79 * clock)
     const bow =
-      -0.142 -
+      (hero.young ? -0.091 : -0.142) -
       0.174 * seated -
       0.034 * drive -
       0.101 * standing -
@@ -444,7 +445,8 @@ export function grannySeat(hero, g, parts) {
       arm[i](root, target, trunk.quaternion, q, true)
       gloves[i](reach > 0.776)
     }
-    drape(clock, drive, high)
+    if (hero.young) hero.school.drape(smoothstep(mount, 0.18, 0.72))
+    else drape(clock, drive, high)
   }
   return { pose, release }
 }

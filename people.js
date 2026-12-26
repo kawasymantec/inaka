@@ -14,7 +14,11 @@ import {
 import { mountHead, express } from './heads.js'
 import { createMotion } from './motion.js'
 import { sleeves } from './sleeves.js'
+import { walkingShoe } from './walkingShoes.js'
 import { summer, tunic, slacks } from './cast.js'
+import { wardrobe } from './outfits.js'
+import { accessorize } from './accessories.js'
+export { kindForLook } from './outfits.js'
 export { truck } from './truck.js'
 const haru = photo('haru'),
   locals = photo('people')
@@ -83,7 +87,7 @@ function grandmother(p) {
     const bend = y > 270 ? c * s * s * 14 : 0
     return [(x * 740) / 1312, ((back ? rear : front) * 676) / 1199, bend]
   }
-  build(
+  const jacket = build(
     trunk,
     313,
     [
@@ -209,27 +213,80 @@ function grandmother(p) {
     )
     feet.push(shoe(knee, 140, 1, k))
   }
-  return { arms, legs, knees, elbows, head, trunk, hands, feet, apron, knot }
+  return {
+    arms,
+    legs,
+    knees,
+    elbows,
+    head,
+    trunk,
+    hands,
+    feet,
+    apron,
+    knot,
+    jacket,
+  }
 }
-function shoe(parent, y, f, k) {
+function shoe(parent, y, f, k, style) {
   let g = group(parent, 0, -y, 0)
   g.scale.setScalar(f)
   g.rotation.y = -k * 0.07
-  const offset = f === 1 ? 11 : 0
-  ball(g, 0x242222, 0, 6 - offset, -15, 23, 15, 47, true)
-  ball(g, 0x33302c, 0, 16 - offset, -1, 21, 22, 33, true)
-  ball(g, 0x171718, 0, -2 - offset, -14, 24, 6, 49, true)
-  if (f === 1) {
-    ball(g, 0x313032, 0, -8, -45, 19, 9, 21, true)
-    for (let i = 0; i < 3; i++)
-      line(
-        g,
-        0x554f46,
-        [-12, 9 - i * 3, -24 - i * 5],
-        [12, 9 - i * 3, -24 - i * 5],
-        1.66,
-        5,
-      )
+  if (f === 1) return walkingShoe(g, k)
+  const boot = style === 'boots',
+    trainer = style === 'trainers'
+  ball(
+    g,
+    trainer ? 0xaca89e : boot ? 0x30382f : 0x242222,
+    0,
+    6,
+    -15,
+    23,
+    15,
+    47,
+    true,
+  )
+  ball(
+    g,
+    trainer ? 0x7e8388 : boot ? 0x333a32 : 0x33302c,
+    0,
+    16,
+    -1,
+    21,
+    22,
+    33,
+    true,
+  )
+  ball(g, trainer ? 0xdfd9c9 : 0x171718, 0, -2, -14, 24, 6, 49, true)
+  if (trainer) {
+    for (let i = 0; i < 3; i++) {
+      const a = 18 + i * 4,
+        b = -38 + i * 6
+      line(g, 0xe3dfcf, [-12, a, b], [12, a, b + 2], 1.45, 5)
+    }
+  }
+  if (boot) {
+    const rows = [
+      [20, 8],
+      [25, 19],
+      [28, 32],
+      [33, 56],
+      [34, 83],
+      [35, 86],
+      [35, 89],
+      [30, 89],
+      [28, 82],
+    ]
+    mesh(
+      g,
+      new T.LatheGeometry(
+        rows.map(([r, y]) => new T.Vector2(r, y)),
+        14,
+      ),
+      0x2e372c,
+      0,
+      0,
+      0,
+    )
   }
   bake(g)
   return g
@@ -252,7 +309,7 @@ function riderPiece(part, pivot, rows) {
   )
 }
 
-function villager(p, index, dye, rider = false) {
+function villager(p, index, dye, rider, clothes) {
   const [shoulder, w] = [
     [67, 42],
     [66, 45],
@@ -263,21 +320,30 @@ function villager(p, index, dye, rider = false) {
     [74, 39],
     [74, 38],
   ][index]
-  const tint =
-    index === 3 && dye
+  const tint = clothes
+    ? new T.Color(clothes.tint)
+    : index === 3 && dye
       ? new T.Color(dye).lerp(locals.color, 0.115)
       : locals.color
   let trunk = group(p, 0, 187, 0),
     head = group(trunk, 0, 145, -4)
-  mountHead(head, index, rider)
+  // The cyclist ties the portrait's bun lower to fit under her helmet.
+  const measures = mountHead(head, clothes?.face ?? index)
+  if (clothes) accessorize(head, clothes, measures)
   if (index === 4) head.scale.setScalar(1.104)
   const sheet = index >= 4 ? summer : locals
   if (rider)
     riderPiece(trunk, 208, [
-      [52, 11, 12, -5],
-      [shoulder, 13, 15, -4],
-      [shoulder + 7, w * 0.82, 21],
-      [shoulder + 17, w, 24],
+      [51, 7.1, 8.3, -5.8],
+      [60, 10.1, 11.5, -5.8],
+      [66, 10.9, 12.4, -5.3],
+      [71, 11.3, 13, -4.5],
+      [75, 12.3, 14, -3.8],
+      [78, 14.7, 15.1, -3.1],
+      [shoulder, 19.5, 17.2, -2.2],
+      [shoulder + 4, 29.5, 20.5, -1.3],
+      [shoulder + 8, 35.7, 22.4, -0.7],
+      [shoulder + 17, w, 24.5],
       [120, w, 28],
       [145, w * 0.94, 26],
       [165, w * 0.92, 24],
@@ -285,7 +351,7 @@ function villager(p, index, dye, rider = false) {
       [203, w, 28],
       [221, w, 26],
     ])
-  else tunic(trunk, index, sheet, tint, w)
+  else tunic(trunk, index, sheet, tint, w, clothes)
   let arms = [],
     legs = [],
     elbows = [],
@@ -293,7 +359,8 @@ function villager(p, index, dye, rider = false) {
     hands = [],
     signal
   for (let k of [-1, 1]) {
-    let a = group(trunk, k * (w - 1), 208 - shoulder - 25, 0),
+    const seam = clothes && index === 2 ? 70 : shoulder
+    let a = group(trunk, k * (w - 1), 208 - seam - 25, 0),
       el = group(a, 0, -57, 0)
     let l = group(p, k * 21, 189, 0),
       kn = group(l, 0, -87, 0)
@@ -305,11 +372,21 @@ function villager(p, index, dye, rider = false) {
       const sleeve = sleeves(a, el, k, index, sheet, tint)
       if (sleeve.hand) hands.push(sleeve.hand)
       if (sleeve.signal) signal = sleeve.signal
-      slacks(l, kn, k, index, sheet)
+      slacks(
+        l,
+        kn,
+        k,
+        clothes?.trousers ?? index,
+        sheet,
+        clothes?.shoes === 'boots',
+      )
     } else {
       riderPiece(a, shoulder + 25, [
-        [shoulder + 9, 5, 8],
-        [shoulder + 18, 13, 16],
+        [shoulder + 7, 0, 0],
+        [shoulder + 9, 7.1, 8.1],
+        [shoulder + 12, 10.4, 12.3],
+        [shoulder + 16, 12.6, 14.8],
+        [shoulder + 20, 13.6, 15.9],
         [108, 14, 16],
         [130, 13, 14],
         [134, 9, 10],
@@ -338,17 +415,26 @@ function villager(p, index, dye, rider = false) {
         [378, 11, 13],
       ])
     }
-    shoe(kn, 94, 0.55, k)
+    shoe(kn, 94, 0.55, k, clothes?.shoes)
   }
   return { trunk, head, legs, arms, knees, elbows, hands, signal }
 }
 let serial = 0
-export function person(x, z, c, kind = 'elder', rider = false) {
-  let g = place(x, z),
-    pivot = group(g),
+export function person(
+  x,
+  z,
+  c,
+  kind = 'elder',
+  rider = false,
+  look,
+  g = place(x, z),
+) {
+  const clothes = wardrobe(look, kind, rider)
+  let pivot = group(g),
     old = kind === 'haru',
     index =
-      kind === 'elder'
+      clothes?.shirt ??
+      (kind === 'elder'
         ? 6
         : kind === 'potter'
           ? 5
@@ -362,23 +448,34 @@ export function person(x, z, c, kind = 'elder', rider = false) {
                   ? 2
                   : serial++ % 2
                     ? 0
-                    : 3
-  let figure = old ? grandmother(pivot) : villager(pivot, index, c, rider)
+                    : 3)
+  let figure = old
+    ? grandmother(pivot)
+    : villager(pivot, index, c, rider, clothes)
   let { arms, legs, head, knees, elbows, trunk } = figure
   const shade = shadow(g, 1.17, 0.87)
   pivot.scale.setScalar(
     old
       ? 1.55 / 674
-      : (kind === 'elder'
-          ? 1.552
-          : kind === 'potter'
-            ? 1.687
-            : kind === 'vendor'
-              ? 1.644
-              : 1.73) / 395,
+      : (clothes?.height ??
+          (kind === 'elder'
+            ? 1.552
+            : kind === 'potter'
+              ? 1.687
+              : kind === 'vendor'
+                ? 1.644
+                : 1.73)) / 395,
   )
+  if (clothes) {
+    const breadth = clothes.frame
+    const depth = 1 + 0.76 * (breadth - 1)
+    pivot.scale.x *= breadth
+    pivot.scale.z *= depth
+    // Vary shoulder and waist build without stretching the face.
+    head.scale.set(1 / breadth, 1, 1 / depth)
+  }
   if (kind === 'haru') {
-    const actor = { g, pivot, ...figure, kind: 'elder', shade }
+    const actor = { g, pivot, ...figure, kind: 'elder', shade, young: false }
     actor.motion = createMotion(actor)
     return actor
   }

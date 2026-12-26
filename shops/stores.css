@@ -1,0 +1,334 @@
+#panel.porcelain-book {
+  --ink: #183151;
+  --clay: #8d402e;
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 600px);
+  height: min(92dvh, 850px);
+  padding: clamp(14px, 3vw, 30px);
+  border-radius: 6px;
+  background: linear-gradient(105deg, #fcf7eb, #ebe5d6);
+  color: var(--ink);
+  border-top: 6px solid var(--ink);
+}
+#panel.porcelain-book h2 {
+  font-weight: 700;
+  font-size: clamp(22px, 2.5vw, 30px);
+  color: inherit;
+  margin: 0;
+}
+.porcelain-summary,
+.porcelain-filter,
+.porcelain-entry,
+.pot-offer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.porcelain-summary,
+.porcelain-filter {
+  justify-content: space-between;
+  font-size: clamp(11px, calc(1.2vw + 7px), 14px);
+}
+.porcelain-summary {
+  color: var(--clay);
+  padding: 8px 0;
+  border-bottom: 1px solid #bfb49d;
+}
+.porcelain-summary b {
+  font-size: 20px;
+}
+.porcelain-summary b small {
+  font-size: 14px;
+}
+.porcelain-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  min-height: 0;
+  margin-bottom: 10px;
+  padding-right: 6px;
+  scrollbar-color: #b4ad98 transparent;
+  scrollbar-width: thin;
+}
+#panel.porcelain-book button {
+  background: #fffaf1;
+  border: 1px solid #16345955;
+  color: inherit;
+  margin: 0;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+#panel.porcelain-book button:focus-visible {
+  outline: 2px solid var(--clay);
+}
+#panel.porcelain-book button:is(.primary, [aria-pressed='true'], [data-view]) {
+  background: var(--ink);
+  color: #fff9ed;
+}
+#panel.porcelain-book .porcelain-filter {
+  margin: 6px 0;
+}
+#panel.porcelain-book .porcelain-filter button {
+  padding: 8px;
+  font-size: 13px;
+}
+#panel.porcelain-book button:disabled {
+  opacity: 0.5;
+}
+.porcelain-entry {
+  min-height: 65px;
+  padding-block: 6px;
+  border-bottom: 1px solid #bfb49d88;
+}
+.porcelain-mark {
+  display: grid;
+  justify-items: center;
+  color: #4f6478;
+  font: 700 13px var(--serif);
+}
+.porcelain-mark svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.65;
+}
+.porcelain-entry.chosen .porcelain-mark {
+  color: var(--clay);
+}
+.porcelain-entry > div:nth-child(2) {
+  margin-right: auto;
+}
+.porcelain-entry strong,
+.porcelain-entry small {
+  display: block;
+}
+.porcelain-entry strong {
+  font: 700 18px/1.54 var(--serif);
+}
+.porcelain-entry div + div small {
+  color: #4c5b61;
+  font-size: 12px;
+}
+.in-talk #panel.dialogue.shop-chat {
+  width: min(92vw, 650px);
+  padding: clamp(10px, 2dvh, 20px) clamp(13px, 2.7vw, 28px);
+}
+.in-talk #panel.dialogue.shop-chat h2 {
+  letter-spacing: 0.04em;
+}
+.in-talk #panel.dialogue.shop-chat h2 small {
+  color: #f5f2dd;
+  font: 500 14px/1.6 var(--serif);
+  padding-left: 0.6em;
+}
+.in-talk #panel.dialogue.shop-chat p {
+  margin-bottom: 6px;
+}
+.pot-offer {
+  border-block: 1px solid #ebead12b;
+  padding: 7px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #f4e0ac;
+  margin-bottom: 6px;
+}
+.pot-offer small {
+  margin-left: auto;
+  color: #e3e9ed;
+  font-size: 12px;
+}
+.pot-offer svg {
+  height: 24px;
+  width: 25px;
+}
+.in-talk #panel.dialogue.shop-chat button {
+  padding: 9px 13px;
+  margin: 3px 6px 0 0;
+  min-height: 40px;
+}
+.in-talk #panel.dialogue.shop-chat button:last-child {
+  margin-right: 0;
+}
+@media (max-width: 415px) {
+  .porcelain-entry {
+    gap: 6px;
+  }
+  .porcelain-entry strong {
+    font-size: 16px;
+  }
+  .porcelain-entry div + div small {
+    font-size: 11.5px;
+  }
+  #panel.porcelain-book .porcelain-entry button {
+    padding: 10px 7px;
+    font-size: 13px;
+  }
+  .in-talk #panel.dialogue.shop-chat button {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .pot-offer {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .pot-offer small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 350px) {
+  .in-talk #panel.dialogue.shop-chat button {
+    padding-inline: 7px;
+    margin-right: 4px;
+  }
+  .in-talk #panel.dialogue.shop-chat h2 {
+    font-size: 17px;
+  }
+  .in-talk #panel.dialogue.shop-chat h2 small {
+    font-size: 12px;
+  }
+  .pot-offer svg {
+    display: none;
+  }
+  .porcelain-mark {
+    display: none;
+  }
+  .porcelain-summary {
+    display: grid;
+    gap: 0;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .in-talk #overlay:has(.shop-chat.chat-left) {
+    place-content: center start;
+  }
+  .in-talk #panel.dialogue.shop-chat {
+    width: 45vw;
+    max-height: 86dvh;
+    margin: 0 max(10px, env(safe-area-inset-right)) 0
+      max(10px, env(safe-area-inset-left));
+  }
+  .in-talk #panel.dialogue.shop-chat h2 {
+    font-size: 17px;
+  }
+  .in-talk #panel.dialogue.shop-chat h2 small {
+    font-size: 12px;
+  }
+  .in-talk #panel.dialogue.shop-chat button {
+    padding: 6px 8px;
+    min-height: 36px;
+    margin-right: 4px;
+  }
+  .pot-offer {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .pot-offer small {
+    font-size: 11px;
+  }
+  .pot-offer svg {
+    display: none;
+  }
+  #panel.porcelain-book {
+    padding: 9px 16px;
+  }
+  #panel.porcelain-book h2 {
+    font-size: 19px;
+    position: absolute;
+  }
+  #panel.porcelain-book .porcelain-summary {
+    padding: 0 0 5px 8.8rem;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .porcelain-summary b {
+    font-size: 17px;
+  }
+  #panel.porcelain-book .porcelain-filter {
+    margin: 3px 0;
+  }
+  #panel.porcelain-book .porcelain-filter button {
+    padding: 6px;
+  }
+  #panel.porcelain-book .primary {
+    padding: 7px;
+  }
+}
+.in-talk #panel.dialogue.shop-chat h2 small.pot-fiction {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 1px 4px;
+  border: 1px solid #e7d2ab66;
+  color: #dcc9ac;
+  font: 500 11px/1.3 sans-serif;
+}
+#panel.pottery-note {
+  padding: clamp(19px, 5vw, 34px);
+  color: #1e3553;
+  background: #f7f1dd;
+  border-top: 6px solid #173456;
+  border-radius: 6px;
+}
+#panel.pottery-note h2 {
+  color: #88412d;
+  font-size: 16px;
+}
+#panel.pottery-note h3 {
+  font: 700 24px/1.4 var(--serif);
+  margin: 8px 0;
+}
+#panel.pottery-note a {
+  display: block;
+  font-size: 14px;
+  color: #155387;
+  padding-block: 10px;
+  line-height: 1.65;
+}
+#panel.pottery-note small {
+  display: block;
+  line-height: 1.75;
+  margin: 12px 0 18px;
+  font-weight: 500;
+}
+#panel.pottery-note button.primary {
+  color: #fffaee;
+  background: #1e3553;
+  margin: 0;
+}
+@media (max-width: 408px), (max-height: 510px) and (orientation: landscape) {
+  .in-talk #panel.dialogue.shop-chat button {
+    padding-inline: 7px;
+    margin-right: 4px;
+  }
+  .in-talk #panel.dialogue.shop-chat h2 small {
+    padding-left: 0.26em;
+  }
+}
+@media (max-width: 360px),
+  (max-height: 510px) and (max-width: 651px) and (orientation: landscape) {
+  .in-talk #panel.dialogue.shop-chat button {
+    font-size: 12px;
+    padding-inline: 5px;
+    margin-right: 3px;
+  }
+  .in-talk #panel.dialogue.shop-chat h2 {
+    font-size: 15px;
+    letter-spacing: 0;
+  }
+  .in-talk #panel.dialogue.shop-chat h2 small {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}
+#panel.pottery-note button:not(.primary) {
+  color: #173853;
+  border: 1px solid #1c385788;
+  background: #fffaeb;
+  margin: 6px 0 0 6px;
+}
+#panel.porcelain-book #view-plates {
+  font-family: var(--serif);
+  border-color: #85362255;
+  color: #883423;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}

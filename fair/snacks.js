@@ -550,5 +550,12 @@ export function snacks(hero) {
       for (const m of mats) m.opacity = opacity
     }
   }
-  return { hold, update, clear }
+  return {
+    hold,
+    update,
+    clear,
+    get active() {
+      return !!food
+    },
+  }
 }

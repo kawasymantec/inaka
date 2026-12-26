@@ -1,6 +1,7 @@
 import { photo } from './engine.js'
 import { tailor } from './tailoring.js'
 import { uniform } from './uniform.js'
+import { outerwear } from './outerwear.js'
 export const summer = photo('summer')
 
 // Midline, exposed neck, top of the shoulder seam, hem and clear area of
@@ -20,7 +21,7 @@ const shirts = [
 // its own trouser panel. These widths stay clear of the shirt and shoes.
 // prettier-ignore
 const trousers=[
-  [[443,42,30],[489,44,32],[583,52,32],[678,61,31],[758,70,26]],
+  [[443,42,30],[489,44,32],[583,57,24],[678,63,25],[758,71,23]],
   [[397,41,30],[474,45,34],[583,54,30],[690,60,29],[762,68,24]],
   [[418,41,30],[480,43,32],[585,49,30],[694,57,29],[758,63,23]],
   [[424,38,29],[492,42,32],[598,52,30],[676,58,27],[752,66,25]],
@@ -30,7 +31,7 @@ const trousers=[
   [[527,43,26],[570,45,24],[633,48,22],[694,49,21],[741,50,20]],
 ]
 
-export function tunic(trunk, index, sheet, tint, w) {
+export function tunic(trunk, index, sheet, tint, w, clothes) {
   const [x, skin, top, hem, width, back] = shirts[index]
   const cloth = tailor(sheet),
     cop = index === 1
@@ -115,7 +116,12 @@ export function tunic(trunk, index, sheet, tint, w) {
           (skin - top) * Math.max(0, 1 - i / 5) * c * c
         const reach = Math.min(width, r * 1.87)
         const u = s * 0.706 + (0.588 * Math.asin(s)) / Math.PI
-        return [x - u * reach, v, ao, tee && i > 1 ? tint : null]
+        return [
+          x - u * reach,
+          v,
+          ao,
+          (tee && i > 1) || (clothes && i > 3) ? tint : null,
+        ]
       }
       const [u0, u1, v0, v1] = back
       const t = 0.5 + 0.316 * s + (0.368 * Math.asin(s)) / Math.PI
@@ -136,7 +142,9 @@ export function tunic(trunk, index, sheet, tint, w) {
 
   // Shape the seat and the fly between the moving thighs. The final rows
   // recede into the legs rather than ending on a straight transverse edge.
-  const [v] = trousers[index][0]
+  const pants = clothes?.trousers ?? index
+  const [v] = trousers[pants][0]
+  const center = shirts[pants][0]
   cloth.section(
     [
       [177, 36.3, 20, 0, 0, 0.55],
@@ -155,19 +163,20 @@ export function tunic(trunk, index, sheet, tint, w) {
       if (cop) p[2] *= 1 - Math.min(0.24, Math.max(0, (d - 184) * 0.014))
       if (cop && rear)
         return [x + 46 + p[0] * 0.62, 424 + (d - 193) * 1.25, light]
-      const u = index === 7 ? x + 40 + s * 18 : x - p[0] * 1.82
+      const u = pants === 7 ? center + 40 + s * 18 : center - p[0] * 1.82
       const rise = cop
         ? Math.max(-2, (d - 195) * 2)
-        : Math.max(0, d - 195) * (index === 7 ? 0.38 : 1.39)
+        : Math.max(0, d - 195) * (pants === 7 ? 0.38 : 1.39)
       return [u, v + rise, light]
     },
     10,
   )
   if (cop) uniform(trunk, cloth)
+  if (clothes) outerwear(cloth, rows, clothes)
   cloth.finish(trunk, 0, 208, 0)
 }
 
-export function slacks(leg, knee, side, index, sheet) {
+export function slacks(leg, knee, side, index, sheet, boots = false) {
   const center = shirts[index][0],
     column = trousers[index]
   const cut = index === 4,
@@ -195,6 +204,12 @@ export function slacks(leg, knee, side, index, sheet) {
         p[0] += side * Math.max(-2, Math.min(1.04, (d - 227) * 0.056))
         const fold = 0.38 * Math.sin(16 * s + d * 0.074)
         p[2] += fold * c * Math.min(1, r / 17)
+        if (boots && d > 327) {
+          // The trouser leg tucks inside the tapered rubber shaft.
+          const tuck = Math.max(0.56, 1 - (d - 327) * 0.012)
+          p[0] *= tuck
+          p[2] *= tuck
+        }
         if (d < 233) p[2] -= h * 0.34 * c * s * s * Math.min(1, (233 - d) / 17)
         const blend = index === 7 ? 1 : Math.min(1, Math.max(0, (d - 198) / 32))
         const pos = (side * 21 + p[0]) * 1.82
@@ -202,6 +217,10 @@ export function slacks(leg, knee, side, index, sheet) {
         const light = shade * (1 - 0.08 * Math.max(0, -s * side))
         let horizontal = center - pos + (pos - uLeg) * blend,
           vertical = v + (vv - v) * f
+        // The stance of the work trousers leans left below mid-thigh.
+        // Keep both the inner and outer seams inside their own leg.
+        if (index === 0)
+          horizontal -= Math.max(0, Math.min(10, (vertical - 489) * 0.1))
         if (index === 1 && d < 233) {
           vertical = 397 + Math.max(-2, (d - 195) * 2)
           if (rear) {

@@ -1,0 +1,61 @@
+#hud:has(#haunt:not([hidden])) #task {
+  visibility: hidden;
+}
+#haunt {
+  pointer-events: none;
+  position: absolute;
+  top: calc(var(--pad) * 0.8 + clamp(86px, 7vw, 115px));
+  left: var(--pad);
+  width: fit-content;
+  max-width: min(24em, 84vw);
+  background: linear-gradient(
+    107deg,
+    #09121aef 4%,
+    #0b2029df 75%,
+    #07101700 100%
+  );
+  color: #eef7ef;
+  padding: 9px 28px 10px 15px;
+  border-left: 2px solid #cfdfd6;
+  font-size: 15px;
+  text-shadow: 0 1px 3px #01050a;
+}
+#haunt b {
+  display: block;
+  font: 700 18px/1.5 var(--serif);
+  color: #c1f4ee;
+  letter-spacing: 0.135em;
+}
+#haunt span {
+  display: block;
+  margin-top: 3px;
+  font-weight: 500;
+}
+@media (max-width: 860px), (pointer: coarse) {
+  #haunt {
+    top: 83px;
+    font-size: 13px;
+    max-width: min(24em, 87vw);
+  }
+  #haunt b {
+    font-size: 15px;
+  }
+}
+@media (max-width: 580px) {
+  #haunt {
+    top: 68px;
+    padding: 5px 15px 7px 9px;
+    max-width: 79vw;
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #haunt {
+    top: 63px;
+    max-width: 33vw;
+    font-size: 12px;
+    padding: 5px 13px 6px 9px;
+  }
+  #haunt b {
+    font-size: 13px;
+  }
+}

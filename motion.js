@@ -2,6 +2,7 @@
 // Foot contacts and root motion live in metres, in the same space as the road.
 import { T, ball, group, cyl, bake, shadow } from './engine.js'
 import { footLevel as footing, fordDepth } from './wading.js'
+import { runningHands } from './runningHands.js'
 const { min, max, hypot, sin, cos, abs, PI, atan2, acos, exp, sqrt } = Math
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x))
 const lerp = (a, b, t) => a + (b - a) * t
@@ -14,6 +15,7 @@ function smooth(i, j, x) {
 const windowed = (a, b, c, d, x) => smooth(a, b, x) * (1 - smooth(c, d, x))
 const sides = [-1, 1]
 const Y = new T.Vector3(0, 1, 0)
+const Z = new T.Vector3(0, 0, 1)
 const footAngle = new T.Euler(),
   orientation = new T.Quaternion()
 const walkStep = 0.506,
@@ -25,6 +27,15 @@ const jumpStart = 0.188,
   airTime = 0.402,
   jumpEnd = jumpStart + airTime
 const releaseAt = 0.309
+
+// In the school blouse, rest the right palm against the side seam.
+// The elbow turns back as well as out. Keep the wrist and sleeve in
+// their parent joint frames so the hand follows each breath.
+const atWaist = [
+  new T.Euler(-1.0671, 0.6237, -0.1405, 'YZX'),
+  new T.Euler(1.9098, 0.148, 0),
+  new T.Euler(0.2289, -0.0444, 0.4315, 'YXZ'),
+].map((e) => new T.Quaternion().setFromEuler(e))
 export function createMotion(actor) {
   const {
     g,
@@ -41,9 +52,10 @@ export function createMotion(actor) {
     knot,
     shade,
   } = actor
-  const scale = pivot.scale.y,
-    L = 150 * scale,
-    M = 140 * scale
+  const scale = pivot.scale.y
+  let L = -knees[0].position.y * scale,
+    M = -feet[0].position.y * scale
+  const originalReach = L + M
   const p = g.position
   // These objects follow the palms, including shoulder and forearm rotation.
   // Small contact shadows stay under the planted shoe, even if the hip
@@ -56,6 +68,7 @@ export function createMotion(actor) {
     return pad
   })
   const palm = group(hands[1], -9, -30, -6)
+  const fingers = runningHands(hands)
   const rock = ball(palm, 0x5a5952, -5, -2, -11, 22, 19, 24)
   const flask = group(trunk)
   cyl(flask, 0xb87329, 0, 9, 0, 14, 62)
@@ -77,11 +90,18 @@ export function createMotion(actor) {
   }))
   const attr = apron.geometry.attributes.position,
     source = attr.array.slice()
+  let fitNow = false
   let next = 0,
     prevPeriod = 0,
     wait = 0,
     stride = 0,
     run = 0,
+    stepPhase = 0,
+    poise = 0,
+    restPhase = 0,
+    settled = 0,
+    springRun = 0,
+    briskWalk = 0,
     hipAngle = 0,
     lat = 0,
     weight = 0,
@@ -120,21 +140,36 @@ export function createMotion(actor) {
     mountSide = 1,
     reachDoor = 0
   const events = { step: false, stone: false, landing: false, takeoff: false }
-  function place(f, forward = 0) {
+  // Right shoe under the supporting hip, left shoe a little ahead and
+  // turned out. Use these same marks when she comes back to rest.
+  const stanceX = (f) => (f.side > 0 ? 0.065 : 0.105)
+  const stanceLead = (f) => (f.side > 0 ? 0 : 0.061)
+  const stanceYaw = (f) => (f.side > 0 ? -0.047 : 0.203)
+  function place(f, forward = 0, standing = false) {
     const h = g.rotation.y
-    f.x = p.x + f.side * 0.095 * cos(h) - sin(h) * forward
-    f.z = p.z - f.side * 0.095 * sin(h) - cos(h) * forward
-    f.yaw = h - f.side * 0.066
-    f.flight = f.up = f.tilt = 0
+    const radius = standing ? stanceX(f) : actor.young ? 0.055 : 0.095
+    f.x = p.x + f.side * radius * cos(h) - sin(h) * forward
+    f.z = p.z - f.side * radius * sin(h) - cos(h) * forward
+    f.yaw = h + (standing ? stanceYaw(f) : -f.side * 0.066)
+    f.flight = f.up = f.tilt = f.atStrike = 0
     f.age = 1
   }
-  function reset() {
+  function reset(standing = true) {
     heading = g.rotation.y
-    for (const f of contacts) place(f, 0.012 * f.side)
+    fitNow = actor.young && standing && !withBoard
+    for (const f of contacts)
+      place(f, fitNow ? stanceLead(f) : 0.012 * f.side, fitNow)
     lastX = p.x
     lastZ = p.z
     lastHeight = footing(p.x, p.z)
     stepSound = false
+    head.userData.runDelta =
+      head.userData.runRebound =
+      head.userData.runBounce =
+        0
+    poise = actor.young ? 1 : 0
+    restPhase = settled = fitNow ? 1 : 0
+    stepPhase = springRun = briskWalk = 0
     prevPeriod =
       wait =
       stride =
@@ -153,7 +188,9 @@ export function createMotion(actor) {
         0
     jump = cast = actionTime = 10
     wading = lifting = mount = reachDoor = actionWeight = impact = shove = 0
-    height = 0.703
+    L = -knees[0].position.y * scale
+    M = -feet[0].position.y * scale
+    height = 0.703 + (L + M - originalReach)
     hipAngle = 0
     gesture = ''
     next = 0
@@ -178,7 +215,7 @@ export function createMotion(actor) {
     const factor =
       (1 - smooth(0.47, 2.41, abs(delta)) * 0.914) *
       (1 - 0.47 * windowed(0, 0.074, 0.31, 0.51, cast))
-    const acc = input > 0.04 ? 17 : 22
+    const acc = input <= 0.04 ? 22 : actor.young ? 20 : 17
     vx = damp(vx, x * factor, acc, dt)
     vz = damp(vz, z * factor, acc, dt)
     if (input < 0.04 && hypot(vx, vz) < 0.017) vx = vz = 0
@@ -219,16 +256,33 @@ export function createMotion(actor) {
     f.span = span
     f.adjust = adjust
     f.fromTilt = f.tilt
-    f.clearance = adjust ? 0.035 : 0.053 + run * 0.106 + wading * 0.086
+    f.goalX = f.goalZ = null
+    f.clearance = adjust
+      ? 0.035
+      : 0.053 +
+        run * (actor.young ? 0.074 : 0.106) +
+        0.042 * springRun +
+        wading * 0.086
   }
-  function feetPlan(dt, h, dx, dz, moving, speed, air, landing) {
+  function feetPlan(dt, h, dx, dz, moving, speed, air, landing, closing) {
     const pace = smooth(1.38, 2.65, speed)
+    const dash = actor.young ? smooth(runningSpeed, teaSpeed, speed) : 0
+    // At seventeen she pushes off earlier, spending longer in the air
+    // without asking the planted leg to reach farther behind the body.
     const period = clamp(
-      lerp(walkStep, runStep, pace) / max(0.18, speed),
-      0.232,
+      (actor.young
+        ? lerp(0.56, 0.855, pace) + 0.115 * dash
+        : lerp(walkStep, runStep, pace)) / max(0.18, speed),
+      actor.young ? 0.25 : 0.232,
       0.468,
     )
-    const duration = period * lerp(0.81, 1.093, pace)
+    const duration =
+      period *
+      (actor.young
+        ? lerp(0.892, 1.3, pace) +
+          0.083 * dash +
+          (0.139 - 0.055 * dash) * springRun
+        : lerp(0.81, 1.093, pace))
     // Retiming the unfinished arc prevents a long lunge at the first dash.
     if (prevPeriod && period < prevPeriod && speed > 1.04) {
       const ratio = period / prevPeriod
@@ -241,38 +295,80 @@ export function createMotion(actor) {
         }
     }
     prevPeriod = period
-    const radius = lerp(0.094, 0.067, run)
+    const radius = actor.young
+      ? lerp(0.061, 0.047, run)
+      : lerp(0.094, 0.067, run)
     const stepping = (moving && speed > 0.26) || abs(turn) > 0.41
-    let worst = 0.128,
+    let worst = closing ? 0.017 : 0.128,
       adjust = -1
     wait -= dt
     for (let i = 0; i < 2; i++) {
       const f = contacts[i]
-      const x = p.x + cos(h) * f.side * radius,
-        z = p.z - sin(h) * f.side * radius
-      const error = hypot(x - f.x, z - f.z) + abs(angle(f.yaw - h)) * 0.069
+      const front = closing ? stanceLead(f) : 0
+      const reach = closing ? stanceX(f) : radius
+      const x = p.x + cos(h) * f.side * reach - sin(h) * front,
+        z = p.z - sin(h) * f.side * reach - cos(h) * front
+      const error =
+        hypot(x - f.x, z - f.z) +
+        abs(angle(f.yaw - h + (closing ? -stanceYaw(f) : 0))) * 0.069
       if (error > worst && !f.flight) {
         worst = error
         adjust = i
       }
     }
+    // Push from the loaded right foot. A brief pause midway through a
+    // stride keeps the existing cadence until both feet have settled.
+    if (settled > 0.37 && contacts.every((f) => !f.flight && f.age > 0.125))
+      next = 0
     // If a speed change outpaced the cadence, lift the rear heel before
     // stretching the knee. A single long planted step can otherwise drag.
+    if (
+      actor.young &&
+      stepping &&
+      adjust >= 0 &&
+      adjust !== next &&
+      worst > 0.365
+    )
+      next = adjust
     const trailing = contacts[next]
     const behind = sin(h) * (trailing.x - p.x) + cos(h) * (trailing.z - p.z)
-    if (stepping && !trailing.flight && behind > 0.316 && speed > 1.28)
+    const aboutFace = actor.young && abs(turn) > 1.08
+    const pivoting =
+      aboutFace &&
+      (speed < 1.45 ||
+        abs(
+          cos(h) * (trailing.x - p.x) -
+            sin(h) * (trailing.z - p.z) -
+            trailing.side * radius,
+        ) > 0.174)
+    if (
+      stepping &&
+      !trailing.flight &&
+      (actor.young
+        ? (behind > 0.346 && speed > 0.37) ||
+          (pivoting && adjust === next && worst > 0.211)
+        : behind > 0.316 && speed > 1.28)
+    )
       wait = min(wait, 0)
     const canStep = jump > jumpEnd + 0.126 && mount < 0.12
     if (stepping && wait <= 0 && canStep) {
       const starting = contacts.every((f) => !f.flight && f.age > 0.24)
       const i = next
-      const turning = speed < 0.45 && abs(turn) > 0.48
+      const turning = pivoting || (speed < 0.45 && abs(turn) > 0.48)
       const periodNow = turning ? 0.216 : starting ? min(period, 0.293) : period
       if (!contacts[i].flight) {
         launch(
           contacts[i],
-          turning ? 0.164 : starting ? min(duration, 0.236) : duration,
-          turning ? 0.074 : starting ? 0.174 : (2 * period - duration) * 0.485,
+          turning
+            ? 0.164
+            : starting
+              ? min(duration, actor.young ? 0.314 : 0.236)
+              : duration,
+          turning
+            ? 0.074
+            : starting
+              ? 0.174
+              : (2 * period - duration) * (0.485 - 0.048 * springRun),
           turning,
         )
         wait = periodNow + clamp(wait, -dt * 0.76, 0)
@@ -285,8 +381,10 @@ export function createMotion(actor) {
       !contacts.some((f) => f.flight) &&
       wait < 0.13
     ) {
-      launch(contacts[adjust], 0.225, 0, true)
-      wait = 0.252
+      const short = closing ? 1 - smooth(0.03, 0.165, worst) : 0
+      launch(contacts[adjust], 0.225 - 0.093 * short, 0, true)
+      contacts[adjust].clearance -= 0.025 * short
+      wait = 0.252 - 0.093 * short
       next = 1 - adjust
     }
     let support = 0
@@ -298,28 +396,60 @@ export function createMotion(actor) {
         f.time += dt
         const u = clamp(f.time / f.flight)
         const remain = f.flight * (1 - u)
-        const n = remain + min(0.29 / max(speed, 0.1), f.span)
+        const n =
+          remain + min((actor.young ? 0.297 : 0.29) / max(speed, 0.1), f.span)
         const a = h + clamp(turn * remain, -0.48, 0.48)
-        const weight = smooth(0, 1, u)
-        const lead = stepping ? 0.011 : 0
-        const x = p.x + cos(a) * f.side * radius + sin(a) * lead + dx * n
-        const z = p.z - sin(a) * f.side * radius + cos(a) * lead + dz * n
+        // Pull the advancing heel back under her as it descends. Leaving
+        // it too far in front would straighten the knee in mid-air and
+        // drag the hip down before the shoe even reaches the ground.
+        const weight =
+          smooth(0, 1, u) -
+          (f.adjust
+            ? 0
+            : (0.049 * springRun + 0.026 * briskWalk) *
+              windowed(0.47, 0.79, 0.79, 1, u))
+        const lead = stepping ? 0.011 : closing ? -stanceLead(f) : 0
+        const reach = closing ? stanceX(f) : radius
+        let x = p.x + cos(a) * f.side * reach + sin(a) * lead + dx * n
+        let z = p.z - sin(a) * f.side * reach + cos(a) * lead + dz * n
+        if (actor.young) {
+          // Commit to the footfall as the heel descends. A sudden stop
+          // or reversal must not tug a nearly planted shoe backwards.
+          const follow =
+            4 +
+            21 * smooth(0.38, 2, abs(turn)) +
+            53 * (1 - smooth(0.44, 0.96, u))
+          x = f.goalX = damp(f.goalX ?? x, x, follow, dt)
+          z = f.goalZ = damp(f.goalZ ?? z, z, follow, dt)
+        }
         // Hold the toe during push-off, clear the ground and roll onto the
         // other heel. Never change a planted foot to follow the hip.
         f.x = lerp(f.startX, x, weight)
         f.z = lerp(f.startZ, z, weight)
         const along = sin(h) * (f.x - p.x) + cos(h) * (f.z - p.z)
-        const correction = along - clamp(along, -0.296, 0.358)
+        const correction =
+          along -
+          (actor.young
+            ? clamp(along, -0.303, 0.377)
+            : clamp(along, -0.296, 0.358))
         f.x -= sin(h) * correction
         f.z -= cos(h) * correction
-        f.yaw = f.startYaw + angle(a - f.side * 0.065 - f.startYaw) * weight
-        f.up = f.clearance * sin(u * PI) ** 1.54 * (1.15 - 0.33 * u)
+        f.yaw =
+          f.startYaw +
+          angle(a + (closing ? stanceYaw(f) : -f.side * 0.065) - f.startYaw) *
+            weight
+        f.up =
+          f.clearance *
+          sin(u * PI) ** (1.54 - (f.adjust ? 0 : 0.39 * springRun)) *
+          (1.15 - 0.33 * u)
         f.tilt =
           lerp(f.fromTilt, 0, smooth(0, 0.42, u)) +
           (f.adjust
             ? 0
-            : -(0.285 + run * 0.63) * windowed(0, 0.23, 0.32, 0.75, u) +
-              (0.114 + 0.024 * run) * smooth(0.53, 0.934, u))
+            : -(0.285 + run * 0.63 - 0.093 * springRun) *
+                windowed(0, 0.23, 0.32, 0.75, u) +
+              (0.114 + 0.024 * run + 0.076 * briskWalk) *
+                smooth(0.53, 0.934, u))
         if (u >= 1) {
           f.age = 0
           f.flight = 0
@@ -330,9 +460,12 @@ export function createMotion(actor) {
       } else {
         f.up = 0
         f.tilt = (f.atStrike || 0) * (1 - smooth(0, 0.105, f.age))
-        if (stepping && speed > 0.36) {
+        if (actor.young || (stepping && speed > 0.36)) {
           const rear = sin(h) * (f.x - p.x) + cos(h) * (f.z - p.z)
-          f.tilt -= (0.43 + 0.27 * run) * smooth(0.149, 0.386, rear)
+          f.tilt -= actor.young
+            ? (0.465 + 0.16 * run) *
+              smooth(0.126 - 0.071 * springRun, 0.369 - 0.093 * springRun, rear)
+            : (0.43 + 0.27 * run) * smooth(0.149, 0.386, rear)
         }
         support += f.side * (1 - smooth(0, 0.56, f.age) * 0.33)
       }
@@ -352,7 +485,13 @@ export function createMotion(actor) {
     f.roll = clamp(atan2(right - left, 0.096), -0.48, 0.48)
     const C = cos(f.tilt),
       S = sin(f.tilt)
-    const rise = (13 * C - 14 * S + hypot(6 * C, 49 * S)) * scale
+    // The school loafers have a flat heel, a long sole and a turned-up
+    // toe. Use those three supports when rolling the ankle over the road.
+    const rise = actor.young
+      ? (max(19 * C + 29.9 * S, 17.86 * C - 53.93 * S, 15.4 * C - 65.9 * S) *
+          scale) /
+        (cos(f.pitch - f.tilt) * cos(f.roll))
+      : (13 * C - 14 * S + hypot(6 * C, 49 * S)) * scale
     const floor = clamp(footing(f.x, f.z) - groundY, -0.23, 0.23)
     f.y = floor + rise + f.up + 0.004
     const print = prints[f.side > 0 ? 1 : 0]
@@ -384,7 +523,14 @@ export function createMotion(actor) {
     }
     return (
       f.y +
-      sqrt(max(0.21, (L + M - 0.0018) ** 2 - f.depth ** 2 - f.lateral ** 2))
+      sqrt(
+        max(
+          0.21,
+          (L + M - 0.0018 + 0.001 * settled) ** 2 -
+            f.depth ** 2 -
+            f.lateral ** 2,
+        ),
+      )
     )
   }
   function legIK(i, f, h) {
@@ -605,7 +751,10 @@ export function createMotion(actor) {
       guideHand(target, pet)
     }
   }
-  function update(dt, stumble, focus) {
+  function update(dt, stumble, focus, free = true) {
+    // The SF transition changes both joint offsets while the shoes stay planted.
+    L = -knees[0].position.y * scale
+    M = -feet[0].position.y * scale
     if (!(hypot(p.x - lastX, p.z - lastZ) < 1)) reset()
     clock += dt
     stepSound = false
@@ -721,15 +870,81 @@ export function createMotion(actor) {
     flask.visible =
       gesture === 'tea' && actionWeight > 0.29 && actionTime < 2.09
     const rest =
+      (actor.young ? 0 : 1) *
       windowed(4, 6, 9, 10.7, still % 17) *
       (1 - actionWeight) *
       (1 - smooth(0.04, 0.65, mount))
     const breathing = sin(clock * 1.79 + 0.25 * sin(clock * 0.91))
-    feetPlan(dt, h, dx, dz, moving, speed, air, events.landing)
+    // Ease into the dedicated poses when she reaches for a handhold,
+    // takes a drink, tends a row, bows or comes off balance.
+    const freeArms =
+      1 -
+      clamp(
+        max(
+          actionWeight,
+          mount,
+          carrying,
+          wading,
+          impact * 2,
+          prepare,
+          swing,
+          balance,
+          wind,
+          flick,
+          reach,
+        ),
+      )
+    const school = actor.young ? freeArms : 0
+    const restArms = actor.young ? 0 : freeArms * (1 - drive)
+    // Tie the bounce to actual displacement. Her other poses have their
+    // own balance and the playable jump must still leave the ground once.
+    const freeStep =
+      school *
+      (1 - smooth(0.61, 3.1, abs(turn))) *
+      smooth(0.43, 1.11, v) *
+      smooth(jumpEnd + 0.16, jumpEnd + 0.42, jump)
+    briskWalk = freeStep * (1 - run)
+    head.userData.runBounce = springRun = freeStep * run
+    // Lift through the upper back after she settles onto both feet.
+    // Let the shoulders fall into the stride before the first footfall.
+    poise = actor.young
+      ? damp(poise, (1 - drive) * (1 - smooth(0.4, 2.6, abs(turn))), 10, dt)
+      : 0
+    const upright = school * poise * 0.048
+    const open =
+      upright +
+      school * (0.021 + 0.01 * drive - 0.004 * run) +
+      0.022 * briskWalk +
+      0.02 * springRun
+    const canRest =
+      free &&
+      school > 0.97 &&
+      !withBoard &&
+      !reachDoor &&
+      !mount &&
+      jump > jumpEnd + 0.43 &&
+      cast > 0.79 &&
+      actionTime > 2.71 &&
+      abs(turn) < 0.3
+    const idle = canRest && v < 0.09 && speed < 0.09
+    const closing = canRest && still > 0.068 && speed < 0.25
+    feetPlan(dt, h, dx, dz, moving, speed, air, events.landing, closing)
+    // A deliberate stop has a small settling step. Release the wrist as
+    // the left foot lifts, more quickly when another gesture needs it.
+    const planted = idle && contacts.every((f) => !f.flight && f.age > 0.08)
+    if (!actor.young || (fitNow && !free)) restPhase = 0
+    else if (planted) {
+      if (still > 0.18) restPhase = min(1, restPhase + dt * 1.84)
+    } else {
+      const release = canRest ? 3.8 + 1.4 * run : 7.4
+      restPhase = max(0, restPhase - dt * release)
+    }
+    settled = smooth(0, 1, restPhase)
+
     const spread =
       sin(h) * (contacts[0].x - contacts[1].x) +
       cos(h) * (contacts[0].z - contacts[1].z)
-    stride = damp(stride, clamp(spread * 1.61, -1, 1), 16, dt)
+    stride = damp(stride, clamp(spread * 1.61, -1, 1), 16 + school * 5, dt)
     hipAngle = damp(
       hipAngle,
       clamp(spread * 0.238, -0.168, 0.168) - 0.057 * wind + 0.085 * reach,
@@ -740,7 +955,10 @@ export function createMotion(actor) {
     lat = damp(
       lat,
       0.021 * weight +
-        0.012 * sin(clock * 0.89) * (1 - drive) -
+        (0.012 - school * 0.003 - 0.006 * settled) *
+          sin(clock * 0.89) *
+          (1 - drive) +
+        0.041 * settled -
         0.012 * rest +
         0.028 * impact * sideHit +
         0.022 * wind -
@@ -748,6 +966,8 @@ export function createMotion(actor) {
       10,
       dt,
     )
+    fitNow = fitNow && planted && settled === 1
+    if (fitNow) lat = 0.041 + 0.003 * sin(clock * 0.89)
     const sink =
       crouch +
       0.034 * posting +
@@ -760,26 +980,61 @@ export function createMotion(actor) {
     const sit = mount * 0.14
     pivot.position.x = lat
     pivot.position.z =
-      0.011 + sink * 0.47 - 0.033 * reach + 0.048 * wind + 0.082 * mount
+      0.011 -
+      0.053 * settled +
+      sink * 0.47 -
+      0.033 * reach +
+      0.048 * wind +
+      0.082 * mount
     const x = p.x + cos(h) * lat + sin(h) * pivot.position.z,
       z = p.z - sin(h) * lat + cos(h) * pivot.position.z
     const boundA = ankle(contacts[0], pelvic, x, z, groundY, air)
     const boundB = ankle(contacts[1], pelvic, x, z, groundY, air)
     const bound = min(boundA, boundB)
-    const neutral = 0.702 - 0.022 * drive - 0.019 * run + 0.004 * breathing
-    const target = min(bound, neutral - sink - sit + 0.011 * air)
-    // Smooth weight transfer without allowing either sole to sink into the slope.
-    height = min(bound, damp(height, target, target < height ? 32 : 18, dt))
+    const neutral =
+      (actor.young ? 0.715 : 0.702) +
+      (L + M - originalReach) -
+      0.022 * drive -
+      0.019 * run +
+      0.004 * breathing
+    // Step time starts at toe-off. The next heel lands after the two
+    // swing arcs overlap. Her low point is halfway through support and
+    // the crest is halfway through flight, even with a tea boost.
+    // A turn or a sudden change of pace can bring the next step forward.
+    // Catch up gradually, so the spine and ponytail don't snap to a new phase.
+    const phase = 1 - clamp(wait / prevPeriod)
+    if (freeStep > 0.14) {
+      stepPhase += dt / prevPeriod
+      const correction = phase - stepPhase
+      stepPhase += clamp(correction - Math.round(correction), -dt, dt)
+      stepPhase -= Math.floor(stepPhase)
+    } else stepPhase = phase
+    const flightShare = 0.439 + 0.028 * smooth(runningSpeed, teaSpeed, v)
+    const rebound = cos(2 * PI * (stepPhase - flightShare * 0.5))
+    head.userData.runRebound = springRun ? rebound : 0
+    head.userData.runDelta = freeStep ? dt : 0
+    const lift = springRun * (-0.006 + 0.042 * rebound)
+    // Walk tall over the planted shoe. The heel takes her weight with
+    // a soft knee, then the thigh and shin line up under her hip.
+    const heelLoad = 0.5 + 0.5 * cos(2 * PI * (stepPhase - 0.842))
+    const stand = briskWalk * (0.0205 - 0.046 * heelLoad ** 2)
+    const target = min(bound, neutral + stand + lift - sink - sit + 0.011 * air)
+    // Keep the foot fixed, including on inclines, without locking the knee.
+    const response =
+      (target < height ? 32 : 18) + briskWalk * 28 + springRun * 65
+    height = fitNow ? target : min(bound, damp(height, target, response, dt))
+    fitNow = false
     pivot.position.y = height - legs[0].position.y * scale
     pivot.rotation.y = hipAngle
     for (let i = 0; i < 2; i++) legIK(i, contacts[i], pelvic)
     const bend =
       -0.23 * posting -
       0.51 * sweep +
-      0.009 * breathing +
+      (0.009 - school * 0.003) * breathing +
+      open +
       0.014 * rest -
-      0.137 -
-      lean * 0.79 -
+      (actor.young ? 0.029 : 0.137) -
+      lean * (actor.young ? 1.03 : 0.79) -
       0.19 * impact -
       0.229 * greeting -
       0.415 * bow -
@@ -801,10 +1056,11 @@ export function createMotion(actor) {
     trunk.rotation.set(
       bend,
       twist,
-      0.023 * weight -
+      0.023 * weight +
+        0.036 * settled -
         0.042 * rest +
         0.119 * impact * sideHit +
-        0.033 * stride +
+        (0.033 - school * 0.012) * stride +
         0.07 * wind -
         0.1 * pet,
       'YXZ',
@@ -820,11 +1076,14 @@ export function createMotion(actor) {
       0.06 * run +
       0.093 * drink -
       0.162 * pet -
-      0.145 * wading
+      0.145 * wading +
+      school * (0.02 + 0.063 * drive - 0.04 * run)
+    let watching = false
     if (focus && speed < 0.39 && still > 0.23) {
       const d = hypot(p.x - focus.x, p.z - focus.z)
       const a = angle(atan2(p.x - focus.x, p.z - focus.z) - h)
       if (abs(a) < 1.78 && d < 3.65) {
+        watching = true
         neck = clamp(a, -0.61, 0.61)
         pitch += clamp(
           atan2(focus.y - (groundY + 1.38), max(0.41, d)),
@@ -833,29 +1092,47 @@ export function createMotion(actor) {
         )
       }
     }
-    look = damp(look, neck + 0.06 * sin(clock * 1.39) + rest * 0.26, 8, dt)
-    gaze = damp(gaze, pitch + 0.018 * sin(clock * 1.7), 7, dt)
+    // A short glance down the lane, a longer look up at the eaves.
+    // A nearby speaker always takes priority over idle gestures.
+    if (school && !watching) {
+      const t = still % 19
+      const lane = windowed(4.6, 5.33, 6.2, 7.05, t)
+      const eaves = windowed(12, 12.91, 14.68, 15.93, t)
+      neck += school * (0.206 * lane - 0.32 * eaves)
+      pitch += school * (0.12 * eaves - 0.018 * lane)
+    }
+    const glance = 1 - school * (0.69 + 0.17 * drive)
+    look = damp(
+      look,
+      neck + 0.06 * glance * sin(clock * 1.39) + rest * 0.26,
+      8,
+      dt,
+    )
+    gaze = damp(gaze, pitch + 0.018 * glance * sin(clock * 1.7), 7, dt)
+    const follow = look - (hipAngle + twist) * (0.75 + 0.16 * school)
     head.rotation.set(
       gaze -
         0.7 * bend -
-        0.18 -
+        0.3 * upright -
+        (actor.young ? 0.043 : 0.18) -
         0.362 * bow -
         0.135 * greeting +
         0.079 * impact +
         0.138 * drink,
-      look - (hipAngle + twist) * 0.75,
-      -0.021 * weight + 0.028 * sin(clock * 0.87),
+      actor.young ? clamp(follow, -0.61, 0.61) : follow,
+      -0.025 * settled - 0.021 * weight + 0.028 * glance * sin(clock * 0.87),
       'YXZ',
     )
+    const resting = school * (1 - drive)
     for (let i = 0; i < 2; i++) {
       const side = sides[i],
         arm = arms[i],
         elbow = elbows[i]
       const lead = -side * stride
-      const swingA = lead * (0.293 + 0.171 * run)
+      const swingA = lead * ((actor.young ? 0.352 : 0.293) + 0.171 * run)
       let shoulder = -0.143 - 0.124 * run + swingA + 0.026 * breathing
       let away =
-        0.154 +
+        (actor.young ? 0.176 : 0.154) +
         0.055 * drive +
         0.073 * run +
         impact * 0.58 +
@@ -869,6 +1146,36 @@ export function createMotion(actor) {
         impact * 0.385 +
         0.16 * wading
       let pivotY = side * 0.099
+      // At rest the wide apron hangs outside the thighs. Leave enough
+      // clearance for the older hands to hang beside its pockets.
+      away += 0.048 * restArms
+      shoulder += restArms * (0.036 + side * 0.022)
+      flex += 0.036 * restArms
+      if (school) {
+        // The arm opposite the leading foot swings from a relaxed
+        // shoulder. Unfold the elbow behind her, tuck it on the return.
+        shoulder +=
+          school *
+          (0.027 -
+            0.041 * drive -
+            0.026 * run -
+            0.016 * breathing +
+            lead * (0.02 * run - 0.028))
+        away -= school * (0.013 + 0.016 * drive + 0.02 * run)
+        flex += school * (-0.125 + 0.228 * run + (0.11 * run - 0.031) * lead)
+        // At rest the elbows lie near the blouse. The forearms turn
+        // out again over the skirt, with the palms facing each thigh.
+        shoulder +=
+          resting * (-0.008 + side * 0.024) +
+          briskWalk * (0.031 + 0.088 * lead) +
+          springRun * (0.038 + 0.079 * lead)
+        away -= 0.099 * resting + 0.034 * briskWalk
+        flex +=
+          resting * (0.022 - side * 0.015) +
+          0.041 * briskWalk * lead +
+          springRun * (0.063 * lead + 0.043 * rebound)
+        pivotY -= side * school * 0.027
+      }
       shoulder +=
         -0.355 * prepare +
         0.697 * swing +
@@ -882,7 +1189,11 @@ export function createMotion(actor) {
           0.373 * reach +
           0.683 * pet +
           0.75 * drink
-        away += 0.99 * wind + 0.26 * flick - 0.154 * reach + 0.268 * mount
+        away +=
+          0.99 * wind +
+          0.26 * flick -
+          (actor.young ? 0.135 : 0.154) * reach +
+          0.268 * mount
         flex +=
           1.39 * wind +
           0.364 * flick -
@@ -914,21 +1225,62 @@ export function createMotion(actor) {
       if (side === mountSide) shoulder += mount * 1.45 + reachDoor * 1.57
       else shoulder += mount * 0.62
       arm.rotation.set(shoulder, pivotY, side * away, 'YZX')
+      // The hand passes the pleats on the backswing. Open the forearm
+      // slightly farther when braking into a turn, keeping the elbow tucked.
+      const clearSkirt =
+        0.225 * resting +
+        (actor.young
+          ? i === 0
+            ? 0.059 *
+              max(settled, 1 - drive) *
+              (1 - max(carrying, mount, wading, posting, sweep))
+            : 0.055 * max(prepare, swing, balance)
+          : 0) +
+        (actor.young
+          ? 0.098 *
+            actionWeight *
+            (1 - max(folded, pet, i === 1 ? drink : 0, posting, sweep))
+          : 0) +
+        0.068 * briskWalk +
+        0.065 * (school - freeStep) * smooth(0.3, 3, abs(turn)) +
+        0.26 * school * run ** 0.77 * smooth(-0.05, 0.43, -shoulder)
       elbow.rotation.set(
         flex,
         side * 0.047,
-        -side * (0.088 + 0.15 * run + 0.168 * pet + 0.322 * drink),
+        -side *
+          (0.088 -
+            school * (0.052 - 0.03 * run) -
+            clearSkirt +
+            0.15 * run +
+            0.168 * pet +
+            (actor.young && i === 0 ? 0 : 0.322 * drink)),
       )
       hands[i].rotation.set(
         -0.113 +
           0.056 * lead +
           0.25 * run +
+          school * (0.065 - 0.137 * run - 0.031 * lead) +
           0.12 * impact +
           (i === 1 ? -0.74 * flick : 0),
         side * 0.07,
-        -side * 0.097,
+        -side * (0.097 - 0.034 * school),
       )
     }
+    if (settled) {
+      arms[1].quaternion.slerp(atWaist[0], settled)
+      elbows[1].quaternion.slerp(atWaist[1], settled)
+      hands[1].quaternion.slerp(atWaist[2], settled)
+      // Lift the hand away from the fabric before dropping the elbow.
+      // Most of the clearance is needed for the first few millimetres,
+      // while the ring finger still lies alongside a raised pleat.
+      const arc =
+        (0.66 + 0.23 * smooth(0.86, 1, settled)) *
+        settled *
+        (1 - settled) *
+        (0.45 + 0.9 * settled)
+      arms[1].quaternion.premultiply(orientation.setFromAxisAngle(Z, arc))
+    }
+    fingers(school * run, stride, smooth(0.19, 0.91, settled))
     handAction(drink, pet)
     if (folded > 0.001) foldHands(folded)
     if (posting > 0.001 && boardTarget) {
@@ -939,12 +1291,14 @@ export function createMotion(actor) {
       g.localToWorld(grip.set(0.161 - 0.14 * stroke, 0.306, -0.361))
       guideHand(trunk.worldToLocal(grip), sweep)
     }
-    cloth(dt)
+    if (actor.young) actor.school.drape(0, clock, settled)
+    else cloth(dt)
     events.step = !air && jump > jumpEnd + 0.1 && stepSound
     return events
   }
   return {
     move,
+    guideHand,
     update,
     reset,
     contacts,
@@ -963,6 +1317,12 @@ export function createMotion(actor) {
       const lip = flask.localToWorld(new T.Vector3(0, 59, 0))
       const mouth = head.localToWorld(new T.Vector3(0, 30, -50))
       return lip.distanceTo(mouth)
+    },
+    get settled() {
+      return settled
+    },
+    get running() {
+      return springRun
     },
     get lift() {
       return lifting

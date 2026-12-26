@@ -1,6 +1,7 @@
 // Serve exactly the static build under a project subdirectory. A fallback
 // to index.html would hide missing files and assets written as root URLs.
 import { createServer } from 'node:http'
+import { recorded } from '../voices.js'
 import { extname, relative, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readFile, readdir } from 'node:fs/promises'
@@ -45,11 +46,19 @@ for (const name of [
   'neighbors.webp',
   'nape.webp',
   'kin.webp',
+  'haru1966.webp',
+  'artisans.webp',
+  'visitors.webp',
+  'residents.webp',
+  'foresters.webp',
   'andesite.webp',
   'escarpment.webp',
   'compare/cliff.jpg',
   'compare/cliff-control.jpg',
   'compare/garden.jpg',
+  'compare/shallows.jpg',
+  'compare/shallows-control.jpg',
+  'compare/wading.jpg',
   'compare/creek.jpg',
   'compare/bend.jpg',
   'compare/hydrangea.jpg',
@@ -61,6 +70,16 @@ for (const name of [
   'compare/streams.mp4',
   'compare/river-motion.mp4',
   'compare/windows.mp4',
+  'compare/stance.jpg',
+  'compare/right-hand.jpg',
+  'compare/right-hand-control.jpg',
+  'compare/stance-control.jpg',
+  'compare/wrist.jpg',
+  'compare/wrist-control.jpg',
+  'compare/ankles.jpg',
+  'compare/ankles-control.jpg',
+  'compare/haru.jpg',
+  'compare/haru.mp4',
   'compare/summer.jpg',
   'compare/summer-control.jpg',
   'compare/minato.jpg',
@@ -85,6 +104,7 @@ for (const name of [
   'audio/falls',
   'audio/market',
   'audio/stalls',
+  ...recorded.map((name) => 'voices/' + name),
 ]) {
   const sound = files.get(prefix + name + '.mp3')
   assert.ok(

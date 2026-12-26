@@ -163,6 +163,47 @@
       figure.portrait .knob {
         top: 50%;
       }
+      figure[data-scene='stance'] {
+        width: min(100%, 91svh);
+        margin-inline: auto;
+      }
+      figure[data-scene='stance'].zoom img {
+        transform-origin: 0.5% 42%;
+        transform: scale(2.62);
+      }
+      figure[data-scene='stance'] .knob {
+        top: 78%;
+      }
+      figure[data-scene='stance'] .tag {
+        top: 2%;
+      }
+      figure[data-scene='right-hand'] img {
+        transform-origin: 51% 28%;
+      }
+      figure[data-scene='right-hand'].zoom img {
+        transform: scale(1.87);
+      }
+      figure[data-scene='right-hand'] .knob {
+        top: 75%;
+      }
+      figure[data-scene='wrist'] img {
+        transform-origin: 24% 54%;
+      }
+      figure[data-scene='ankles'] img {
+        transform-origin: 50% 62%;
+      }
+      figure[data-scene='ankles'].zoom img {
+        transform: scale(1.66);
+      }
+      figure[data-scene='wrist'] .tag,
+      figure[data-scene='ankles'] .tag {
+        top: auto;
+        bottom: 3%;
+      }
+      figure[data-scene='wrist'] .knob,
+      figure[data-scene='ankles'] .knob {
+        top: 19%;
+      }
       figure[data-scene='garden'] img {
         transform-origin: 81% 51%;
       }
@@ -175,18 +216,27 @@
       figure[data-scene='garden'] .knob {
         top: 68%;
       }
+      figure[data-scene='shallows'] img {
+        transform-origin: 68% 62%;
+      }
+      figure[data-scene='shallows'] .knob {
+        top: 72%;
+      }
       figure[data-scene='creek'] img,
       figure[data-scene='bend'] img {
         transform-origin: 50% 40%;
       }
       nav {
-        max-width: 100%;
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+      }
+      nav button {
+        padding-inline: 3px;
       }
       @media (max-width: 744px) {
         nav {
-          display: grid;
-          width: 100%;
-          grid-template-columns: repeat(5, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 5px;
         }
         nav button {
@@ -381,6 +431,25 @@
           padding: 6px;
         }
       }
+      @media (max-width: 390px) and (max-height: 650px) {
+        main {
+          margin-top: 7px;
+        }
+        header {
+          padding-bottom: 5px;
+        }
+        .row {
+          gap: 4px;
+          margin: 6px 0;
+        }
+        nav button {
+          padding-block: 3px;
+          min-height: 32px;
+        }
+        .tools {
+          margin: 7px 0;
+        }
+      }
       @media (orientation: landscape) and (max-height: 520px) {
         main {
           width: min(94%, 150vh);
@@ -401,6 +470,84 @@
         }
         nav button {
           padding: 3px 6px;
+        }
+        /* Keep the controls beside tall comparisons when a phone turns. */
+        main:has(.portrait, .wide-portrait) {
+          width: min(
+            980px,
+            96%,
+            calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right))
+          );
+          margin-inline: auto;
+        }
+        section:has(.portrait, .wide-portrait) {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) min(37%, 66svh);
+          column-gap: 2.6vw;
+          align-items: start;
+        }
+        section:has(.wide-portrait) {
+          grid-template-columns: minmax(0, 1fr) min(51%, 109svh);
+        }
+        section:has(.portrait, .wide-portrait) .row {
+          margin: 0;
+          gap: 6px;
+        }
+        section:has(.portrait, .wide-portrait) nav {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 4px;
+        }
+        section:has(.portrait, .wide-portrait) nav button {
+          padding-inline: 0;
+          font-size: clamp(11px, 1.7vw, 14px);
+        }
+        section:has(.portrait, .wide-portrait) .tools {
+          margin: 8px 0 2px;
+          gap: 5px;
+        }
+        section:has(.portrait, .wide-portrait) .tools button {
+          padding: 6px 9px;
+        }
+        section:has(.portrait, .wide-portrait) .note {
+          font-size: 12px;
+          line-height: 1.6;
+          margin: 4px 0;
+          grid-column: 1 / -1;
+        }
+        section:has(.portrait) :is(#where, #guide) {
+          grid-column: 1;
+        }
+        figure.portrait {
+          grid-column: 2;
+          grid-row: 1 / span 4;
+          width: min(100%, 52svh);
+          align-self: center;
+        }
+        figure.wide-portrait {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+          width: 100%;
+          align-self: center;
+        }
+        section:has(.wide-portrait) .tools {
+          flex-wrap: wrap;
+        }
+        section:has(.wide-portrait) .tools button {
+          padding-inline: 5px;
+        }
+        section:has(.wide-portrait) h1 {
+          white-space: nowrap;
+        }
+        @media (max-width: 680px) {
+          section:has(.wide-portrait) .time {
+            display: block;
+          }
+          section:has(.wide-portrait) h1 {
+            font-size: 17px;
+          }
+        }
+        figure:is([data-scene='wrist'], [data-scene='ankles']) {
+          width: 100%;
         }
       }
     </style>
@@ -429,7 +576,14 @@
             <span class="time">北の林道　午前 6:11</span>
             <h1 id="title">青田に映る光</h1>
           </div>
-          <nav aria-label="比較する場所">
+          <nav aria-label="比較する場面">
+            <button data-distance="stance" aria-pressed="false">立ち姿</button>
+            <button data-distance="right-hand" aria-pressed="false">
+              親指
+            </button>
+            <button data-distance="wrist" aria-pressed="false">手首</button>
+            <button data-distance="ankles" aria-pressed="false">足首</button>
+            <button data-distance="shallows" aria-pressed="false">浅瀬</button>
             <button data-distance="cliff" aria-pressed="false">岩肌</button>
             <button data-distance="summer" aria-pressed="false">日差し</button>
             <button data-distance="minato" aria-pressed="false">湊くん</button>
@@ -500,6 +654,17 @@
           境界線を左右に動かして比べられます。左右は同じ時刻と視点のゲーム画面です。左は対象範囲だけ朝日の反射を消し、稲や水、空の映り込みを残しています。
         </p>
         <p class="note">
+          <a href="./haru.jpg">十七歳と七十七歳のハルを見比べる</a>
+          　<a href="./haru.mp4">歩く姿と走る姿の動画（11秒・音声あり）</a> 　<a
+            href="../?view=full#haru17"
+            >ハルの年齢と動きを切り替える</a
+          >
+          　<a href="../?view=hand#haru17">手元を回して見る</a> 　<a
+            href="./right-hand.jpg"
+            >右手の写真を開く</a
+          >
+        </p>
+        <p class="note">
           <a href="./stroll.mp4"
             >足元の草、アジサイ、窯元通りの自転車と二段滝を映像で見る</a
           >　約17秒・音声あり
@@ -510,10 +675,14 @@
         </p>
         <p class="note">
           <a href="./windows.mp4">軽トラから見える窓を修正前後で見比べる</a>
-         　6秒・音声なし　<a href="../#windows">関所跡のカーブを走る</a>
+          　6秒・音声なし　<a href="../#windows">関所跡のカーブを走る</a>
         </p>
         <p class="note">
-          <a href="./river-motion.mp4">移動中の川面を修正前後で見比べる</a
+          <a href="./wading.jpg">鍋島藩窯橋の浅瀬を歩くハル</a>
+          　<a href="../#shallows">浅瀬へ下りる</a>
+        </p>
+        <p class="note">
+          <a href="./river-motion.mp4">移動中の川の色と反射を見比べる</a
           >　約7秒・音声なし　<a href="../#river">石垣沿いを歩く</a>
         </p>
       </section>
@@ -536,14 +705,67 @@
       const distances = document.querySelectorAll('[data-distance]')
       const buttons = document.querySelectorAll('[data-cut]')
       const notes = {
+        stance: {
+          title: 'ハルの立ち姿',
+          time: '十七歳の夏　正面・背面・横',
+          size: [1620, 1080],
+          left: '肩から肘が外に開き、足幅が広い姿勢',
+          right: '背筋を伸ばして右手を腰に当て、左足を斜め前に出した姿勢',
+          where:
+            '<strong>右脚で支え、左足から一歩</strong>　右手は腰骨に添え、親指を後ろ側に残して四本の指を前へそろえました。左足は少し斜め前に置いています。',
+          guide:
+            '「修正前」と「修正後」で全身が切り替わります。「拡大」で肘と手首を見比べられます。',
+          link: '?view=full#haru17',
+        },
+        'right-hand': {
+          title: '腰に添えた右手',
+          time: '十七歳の夏　右手の接写',
+          size: [1044, 696],
+          cut: 29,
+          left: '親指が付け根から手首に向かって反り返った右手',
+          right:
+            '腰骨に手のひらを添え、親指を軽く曲げて四本の指を前へそろえた右手',
+          where:
+            '<strong>親指は上着の脇に</strong>　指の付け根から先まで緩いカーブを描き、親指をほかの四本より後ろに添えています。',
+          guide:
+            '「拡大」で指の付け根に寄ります。「手元を回して見る」からゲームに入ると、左右にドラッグして角度を変えられます。',
+          link: '?view=hand#haru17',
+        },
+        wrist: {
+          title: 'ハルの手首',
+          time: '十七歳の夏　手元の接写',
+          size: [560, 800],
+          left: '手首と手のひらがほぼ同じ幅の腕',
+          right: '手首から手の甲にかけて緩やかに広がる腕',
+          where:
+            '<strong>袖口から指先まで</strong>　肘から手首にかけて少しずつ細くし、手を返したときにも腕と手の境目が開かないようにしました。',
+          guide:
+            '「拡大」で手首に寄ります。両方ともゲーム内の立体モデルを同じ姿勢と照明で撮影しました。',
+          link: '#haru17',
+          cut: 34,
+        },
+        ankles: {
+          title: 'ハルの足首',
+          time: '十七歳の夏　白い靴下とローファー',
+          size: [560, 800],
+          left: 'ふくらはぎから靴まで太さの変化が小さかった靴下',
+          right: '足首で細くなり、左右のくるぶしに沿って膨らむ靴下',
+          where:
+            '<strong>くるぶしと履き口</strong>　外くるぶしは内側より少し下にあります。靴下の編み目をその起伏に沿わせ、ローファーの甲とベルトを縫い合わせました。',
+          guide:
+            '「拡大」で足首に寄ります。両方ともゲーム内の立体モデルを同じ姿勢と照明で撮影しました。',
+          link: '#haru17',
+        },
         cliff: {
           title: '二段滝の向かいの岩壁',
           time: '川沿いの橋　午後 2:24',
           size: [390, 697],
           left: '山頂の木々から道路まで草色だった急斜面',
           right: '縦に割れた岩肌と、岩棚に根を張る低木',
-          where: '<strong>木立の二段滝の東、橋の上から</strong>　ハルの頭上に見える岩の割れ目と、斜面の裾に残る草地を見比べられます。',
-          guide: '急なところほど岩が露出し、山頂や土が残る緩やかなところには木が茂ります。',
+          where:
+            '<strong>木立の二段滝の東、橋の上から</strong>　ハルの頭上に見える岩の割れ目と、斜面の裾に残る草地を見比べられます。',
+          guide:
+            '急なところほど岩が露出し、山頂や土が残る緩やかなところには木が茂ります。',
           link: '#cliff',
         },
         summer: {
@@ -552,8 +774,10 @@
           size: [704, 428],
           left: '日なたと軒下の明るさの差が小さい坂道',
           right: '夏の日差しを受ける石畳と青みがかった軒下の影',
-          where: '<strong>白壁と瓦の下、石畳の目地</strong>　同じ日の同じ時刻に、坂の途中に立って見上げた景色です。',
-          guide: '晴れた昼は太陽の光を強くし、軒下は空から届く光を生かしました。朝夕や雨の日は光の強さや色が変わります。',
+          where:
+            '<strong>白壁と瓦の下、石畳の目地</strong>　同じ日の同じ時刻に、坂の途中に立って見上げた景色です。',
+          guide:
+            '晴れた昼は太陽の光を強くし、軒下は空から届く光を生かしました。朝夕や雨の日は光の強さや色が変わります。',
           link: '#summer',
         },
         minato: {
@@ -562,8 +786,10 @@
           size: [1170, 390],
           left: '鼻やあごの表面に細かい線の影が落ちていた顔',
           right: '鼻から頬、口元、あごまで滑らかにつながった顔',
-          where: '<strong>鼻筋の左側、頬とあご</strong>　ゲーム内の顔の立体モデルを同じ照明で拡大して並べました。',
-          guide: '顔の立体形状に残っていた細かな凹凸をならし、肌の質感を残しました。',
+          where:
+            '<strong>鼻筋の左側、頬とあご</strong>　ゲーム内の顔の立体モデルを同じ照明で拡大して並べました。',
+          guide:
+            '顔の立体形状に残っていた細かな凹凸をならし、肌の質感を残しました。',
         },
         garden: {
           title: '朝のアジサイと草むら',
@@ -588,6 +814,19 @@
           guide:
             '花房ごとに茎を分け、葉脈に沿って葉を曲げました。撮影モードで目線を下げ、横へ歩くと見え隠れする花が変わります。',
           link: '#bloom',
+        },
+        shallows: {
+          title: '浅瀬に透ける小石',
+          time: '鍋島藩窯橋　午後 0:13',
+          size: [660, 408],
+          left: '川面全体が青緑に染まり、底の石が見えにくい様子',
+          right: '浅瀬の小石が透け、その上に欄干の影と木々が映る川面',
+          where:
+            '<strong>橋の右手</strong>　空の映るところだけに青が残り、岸に近づくと、水の下の砂利が一粒ずつ見えます。',
+          guide:
+            '「この場所で遊ぶ」で川岸へ。少し前へ歩いて、視点を下げると、足元の波紋が見えます。',
+          link: '#shallows',
+          cut: 59,
         },
         creek: {
           title: '西の沢の小橋',
@@ -614,6 +853,7 @@
           link: '#bend',
         },
         shop: {
+          cut: 70,
           title: '窯元の板の間',
           time: '窯元通り　午前 11:22',
           size: [848, 492],
@@ -668,12 +908,20 @@
         $('view').dataset.scene = distance
         const portrait = scene && scene.size[0] < scene.size[1]
         $('view').classList.toggle('portrait', !!portrait)
+        $('view').classList.toggle(
+          'wide-portrait',
+          distance === 'stance' || distance === 'right-hand',
+        )
         $('view').style.aspectRatio = scene ? scene.size.join(' / ') : ''
         const play = document.querySelector('header a:last-child')
         play.href = '../' + (scene?.link || '')
-        play.firstChild.textContent = scene?.link
-          ? 'この場所で遊ぶ '
-          : 'ゲームを開く '
+        play.firstChild.textContent = scene?.link?.endsWith('#haru17')
+          ? distance === 'right-hand'
+            ? '手元を回して見る '
+            : 'ハルの動きを見る '
+          : scene?.link
+            ? 'この場所で遊ぶ '
+            : 'ゲームを開く '
         $('title').textContent = title
         document.title = title + ' ｜ 大川内山'
         document.querySelector('.time').textContent =
@@ -708,8 +956,7 @@
           : distance === '230'
             ? '<strong>約230 m先</strong>　中央の木々の間に、細い金色の帯が見えます。奥の一区画に注目してください。'
             : '<strong>約160 m先</strong>　中央の段々に並んだ田んぼに注目してください。手前の水田はそのままです。'
-        buttons[1].dataset.cut =
-          distance === 'shop' ? '70' : scene ? '50' : '32'
+        buttons[1].dataset.cut = String(scene?.cut ?? (scene ? 50 : 32))
         $('zoom').textContent = $('view').classList.contains('zoom')
           ? '全体を表示'
           : scene

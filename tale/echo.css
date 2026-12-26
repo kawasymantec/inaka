@@ -1,0 +1,108 @@
+#hud:has(#echo:not([hidden])) :is(#task, #marker) {
+  visibility: hidden;
+}
+#echo {
+  position: absolute;
+  top: calc(var(--pad) * 0.8 + clamp(86px, 7vw, 115px));
+  left: var(--pad);
+  background: linear-gradient(96deg, #07171df0, #0d2630d9 82%, #0d263000);
+  border-left: 3px solid #a8efdf;
+  border-radius: 2px;
+  color: #fffbea;
+  font-size: 15px;
+  padding: 8px 25px 9px 12px;
+  text-shadow: 0 1px 3px #011;
+  min-width: 218px;
+  pointer-events: none;
+}
+#echo[hidden] {
+  display: none;
+}
+#echo div,
+#echo span,
+#echo i {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#echo div {
+  gap: 13px;
+}
+#echo b {
+  font-weight: 700;
+  color: #bfffee;
+  letter-spacing: 0.04em;
+}
+#echo i {
+  justify-content: center;
+  width: 31px;
+  height: 31px;
+  border: 1px solid #fffae398;
+  border-radius: 50%;
+  font: 800 18px/1 var(--serif);
+  background: var(--ink);
+  box-shadow: 0 1px 3px #0001;
+  transition:
+    box-shadow 0.12s,
+    scale 0.12s;
+}
+#echo i.echo-done {
+  border-color: #acffe7;
+  box-shadow: inset 0 -4px #8ce9ce;
+}
+#echo i.echo-unknown {
+  background: #121c22c7;
+  color: #f5eeda;
+  border-color: #e2e5de85;
+}
+#echo i.echo-now {
+  scale: 1.1;
+  color: #402708;
+  background: #ffdb8c;
+  border-color: #fff5be;
+  text-shadow: none;
+  box-shadow: 0 0 14px #ffdb8cbd;
+}
+#echo small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+@media (max-width: 860px), (pointer: coarse) {
+  #echo {
+    top: 83px;
+    font-size: 14px;
+  }
+  #echo i {
+    width: 26px;
+    height: 26px;
+    font-size: 16px;
+  }
+  #echo small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 580px) {
+  #echo {
+    top: 68px;
+    padding: 5px 17px 6px 9px;
+    min-width: 198px;
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #echo {
+    top: 67px;
+    left: var(--pad);
+    font-size: 13px;
+    padding: 4px 14px 5px 8px;
+    min-width: 182px;
+  }
+  #echo i {
+    width: 23px;
+    height: 23px;
+    font-size: 14px;
+  }
+  #echo small {
+    font-size: 11px;
+  }
+}

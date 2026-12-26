@@ -1,5 +1,6 @@
-import { streetSections, ground } from './terrain.js'
+import { streetSections, ground, nearest } from './terrain.js'
 import { paddyLevel } from './irrigation.js'
+import { hunter, tracks, huntSite } from './hunt/site.js'
 import {
   collides,
   houses,
@@ -381,6 +382,10 @@ function neighbours(a, driving) {
 // Keep the stop off bridge decks where a door can swing through a railing.
 function canStop(a, b) {
   if (b.origin.bridge || roadMargin(b.x, b.z, true) > -1.89) return false
+  return !!doorExit(a, b)
+}
+
+function doorExit(a, b) {
   const d = distance(a, b) || 1
   const c = (b.z - a.z) / d,
     s = (b.x - a.x) / d
@@ -393,9 +398,12 @@ function canStop(a, b) {
       free(1.43, 0.794, 0.15) &&
       free(1.738, 0.955, 0.15)
     )
-      return true
+      return {
+        x: b.x + side * 1.325 * c + s * 0.167,
+        z: b.z - side * 1.325 * s + c * 0.167,
+      }
   }
-  return false
+  return null
 }
 
 function roadRoute(p, target, driving, job, body) {
@@ -510,6 +518,60 @@ function straight(a, b) {
   return line
 }
 
+// The 1.6 m mountain footpath loops back towards the road. The road point
+// nearest the lookout leaves another 270 m on foot just to reach the turn.
+const huntPins = [hunter, ...tracks, huntSite]
+const ridge = streetSections.find(([id]) => id === 1219538282)?.[1]
+// Stay on road 162566143, leaving the mouth of each footpath clear.
+const east = { x: -487.6, z: -136.65 },
+  west = { x: -706.17, z: -151.1 }
+const lengthFrom = (p, line) =>
+  line.reduce((sum, q, i) => sum + distance(i ? line[i - 1] : p, q), 0)
+
+// A small error in stopping position can put the truck across the nearest
+// road node. Walk around it to the first point *inside* the trail instead
+// of driving the search back to the highway, or straight up the hillside.
+function joinTrail(p, target, body) {
+  if (distance(p, body) > 6) return
+  const fromEast = distance(body, east) < 12
+  if (!fromEast && distance(body, west) >= 12) return
+  const [x, z] = fromEast ? ridge[1] : ridge.at(-2)
+  const entry = { x, z }
+  const link = path(p, entry, 2200, body, true)
+  if (!link.length || !clearWalk(link.at(-1), entry, body)) return
+  const tail = roadRoute(entry, target, false, -1, body)
+  if (tail.length && distance(tail.at(-1), target) < 1.65)
+    return [...link, entry, ...tail]
+}
+
+function huntApproach(p, target, original) {
+  if (!original.length) return original
+  const entrance = distance(p, east) < distance(p, west) ? east : west
+  const line = roadRoute(p, entrance, true, -1, null)
+  if (
+    !line.length ||
+    distance(p, line[0]) > 4.9 ||
+    distance(line.at(-1), entrance) > 2.4
+  )
+    return original
+  const a = line.at(-2) ?? p,
+    b = line.at(-1)
+  const exit = doorExit(a, b)
+  if (!exit || distance(a, b) < 0.05) return original
+  const body = vehicleBody(b.x, b.z, Math.atan2(a.x - b.x, a.z - b.z))
+  // Measure the original walk along the path, before the parked truck can
+  // obstruct it and send the walker on a straight scramble up the hillside.
+  const oldStop = original.at(-1)
+  const before = roadRoute(oldStop, target, false, -1, null)
+  const after = joinTrail(exit, target, body)
+  if (!after || !before.length || distance(before.at(-1), target) >= 1.65)
+    return original
+  // Allow a conservative 2.5 m of driving per metre saved on foot.
+  const extra = Math.max(0, lengthFrom(p, line) - lengthFrom(p, original))
+  const saved = lengthFrom(oldStop, before) - lengthFrom(exit, after)
+  return saved > 35 + extra / 2.5 ? line : original
+}
+
 let cached
 export function dismount(target) {
   return target && target === cached?.target ? cached.stop : null
@@ -522,10 +584,17 @@ export function guide(p, target, job = -1, body = null) {
   }
   const driving = !body
   const range = distance(p, target)
+  const hunt =
+    job < 0 &&
+    !!ridge &&
+    huntPins.some(
+      (q) => target.kind === q.kind && target.x === q.x && target.z === q.z,
+    )
   const same =
     cached &&
     cached.job === job &&
     cached.driving === driving &&
+    cached.hunt === hunt &&
     distance(target, cached.goal) < (cached.target === target ? 1.4 : 0.01) &&
     (!body ||
       (distance(body, cached.body) < 0.2 &&
@@ -553,9 +622,17 @@ export function guide(p, target, job = -1, body = null) {
     if (near < 4.9 && (line.length || driving || range < 4)) return line
   }
   let line = []
-  if (range >= 4 || (driving && roadMargin(p.x, p.z, true) > -1.89)) {
+  // Do not send a truck that has already reached the trail back to a road.
+  const arrived = driving && hunt && nearest(p.x, p.z, ridge) < 7
+  if (
+    !arrived &&
+    (range >= 4 || (driving && roadMargin(p.x, p.z, true) > -1.89))
+  ) {
     if (!driving && range <= 112) line = path(p, target, 38000, body)
+    if (hunt && !driving && !line.length)
+      line = joinTrail(p, target, body) ?? []
     if (!line.length) line = roadRoute(p, target, driving, job, body)
+    if (hunt && driving) line = huntApproach(p, target, line)
     // A remote trail can be cut off by the map boundary. Try joining the
     // connected road network from the other end before giving up.
     if (!driving && distance(line.at(-1) ?? p, target) > 1.65) {
@@ -574,12 +651,13 @@ export function guide(p, target, job = -1, body = null) {
   }
   const stop =
     driving && job < 0
-      ? (line.at(-1) ?? (range < 4 ? { x: p.x, z: p.z } : null))
+      ? (line.at(-1) ?? (range < 4 || arrived ? { x: p.x, z: p.z } : null))
       : null
   cached = {
     target,
     job,
     driving,
+    hunt,
     body: body && { ...body },
     line,
     stop,

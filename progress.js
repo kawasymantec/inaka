@@ -1,4 +1,10 @@
+import { readTale } from './tale/chronicle.js'
+import { readCollection } from './shops/catalog.js'
+import { readDisplay } from './haruHome/display.js'
 import { readFair } from './fair/program.js'
+import { readFarmBest } from './farming/earnings.js'
+import { readFarmPlot } from './farming/rules.js'
+import { readGardens } from './gardening/rules.js'
 // Persist only known fields. Older saves, a full storage quota or a missing
 // feature must never prevent someone from starting the game.
 export const key = 'inaka-summer-v1'
@@ -12,6 +18,13 @@ export function readProgress(steps, errands) {
     errand: '',
     cut: 0,
     fair: readFair(),
+    pots: [],
+    farmBest: readFarmBest(),
+    farmPlot: null,
+    gardens: readGardens(),
+    display: readDisplay(),
+    visitedHome: false,
+    tale: readTale(),
   }
   try {
     const item = JSON.parse(localStorage.getItem(key))
@@ -30,7 +43,14 @@ export function readProgress(steps, errands) {
       item.minute < 1210
     )
       save.minute = item.minute
+    save.tale = readTale(item.tale, save.step)
     save.fair = readFair(item.fair)
+    save.pots = readCollection(item.pots)
+    save.farmBest = readFarmBest(item.farmBest)
+    save.farmPlot = readFarmPlot(item.farmPlot)
+    save.gardens = readGardens(item.gardens)
+    save.display = readDisplay(item.display, save.pots)
+    save.visitedHome = item.visitedHome === true
     if (Array.isArray(item.extras))
       save.extras = errands.filter((title) => item.extras.includes(title))
     if (

@@ -1,3 +1,4 @@
+import { hairMotion } from './ponytail.js'
 import {
   T,
   ground,
@@ -14,6 +15,7 @@ import {
   photo,
   texture,
 } from './engine.js'
+import { skirtMotion } from './schoolSkirt.js'
 import { bindReflection, darkGlass } from './reflections.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
@@ -889,6 +891,9 @@ function seatedDriver(parent, hero) {
   const scale = hero.pivot.scale.y
   const trunk = map.get(hero.trunk),
     head = map.get(hero.head)
+  const pony = hero.young && head.getObjectByName('pony-locks')
+  const swayHair = pony ? hairMotion(pony, true) : null
+  const bendNeck = hero.young ? hero.school.driverNeck(head) : null
   seated.rotation.set(0, 0, 0)
   const hipHeight = 0.889,
     seatDepth = 0.772
@@ -915,6 +920,19 @@ function seatedDriver(parent, hero) {
     hand.rotation.set(0.158, -s * 0.072, -s * 0.054)
     return { s, arm: map.get(hero.arms[i]), elbow: map.get(hero.elbows[i]) }
   })
+  if (hero.young) {
+    // Never deform the cloth on the standing avatar through a shared
+    // geometry. The driver's hip and knee angles remain fixed in the cab.
+    const skirt = map.get(hero.school.skirt)
+    skirt.geometry = skirt.geometry.clone()
+    const fit = skirtMotion(skirt, {
+      trunk,
+      legs: hero.legs.map((o) => map.get(o)),
+      knees: hero.knees.map((o) => map.get(o)),
+    })
+    trunk.rotation.x = -0.181
+    fit()
+  }
   // The sash runs from the pillar over her right shoulder to the buckle.
   const belt = panels(
     seated,
@@ -996,6 +1014,8 @@ function seatedDriver(parent, hero) {
         0.017 * turn,
         'YXZ',
       )
+      swayHair?.(head, t)
+      bendNeck?.()
       inverse.copy(trunk.quaternion).invert()
       for (const arm of limbs) grip(arm, turn)
     },
@@ -1044,12 +1064,24 @@ export function truck() {
     }
   shadow(g, 3.48, 5.16)
   shadow(g, 2.57, 3.91)
+  const drivers = []
   let driver,
     steer = 0,
     turn = 0,
     last = 0
   g.rig = {
     doors,
+    schoolDays(hero) {
+      if (driver) driver.seated.visible = false
+      driver = drivers[+hero.young]
+      if (!driver) return
+      const pin = hero.head.getObjectByName('haru-hairpin')
+      const old = driver.head.getObjectByName('haru-hairpin')
+      if (old?.userData.hairpin !== pin?.userData.hairpin) {
+        old?.removeFromParent()
+        if (pin) driver.head.add(pin.clone())
+      }
+    },
     get driverHead() {
       return driver?.head
     },
@@ -1057,7 +1089,7 @@ export function truck() {
       const show =
         !hero.g.visible &&
         (driving || doors.some((d) => abs(d.rotation.y) > 0.001))
-      if (show && !driver) driver = seatedDriver(g, hero)
+      if (show && !driver) driver = drivers[+hero.young] = seatedDriver(g, hero)
       if (driver) driver.seated.visible = show
       const dt = max(0, min(0.163, t - last))
       last = t

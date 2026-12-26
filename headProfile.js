@@ -1,8 +1,11 @@
+import { residents } from './headResidents.js'
+
 // Measurements in the full resolution character study sheets. Each section
 // describes the skull AND the features of one person, from crown to chin.
 // The front and side photographs use slightly different centres and scales.
 //             face centre x, crown, chin, profile crown, chin, ear plane,
-//             rear centre x (zero for two-view studies), width, height.
+//             rear centre x (zero for two-view studies), width, height,
+//             optional rear collar cutoff as a fraction of head height.
 export const portraits = [
   ['neighbors', 217, 12, 342, 12, 345, 641, 1049, 1254, 1254],
   ['faces', 260, 517, 958, 517, 949, 792, 1288, 1536, 1024],
@@ -13,6 +16,7 @@ export const portraits = [
   ['kin', 231, 900, 1276, 900, 1271, 680, 0, 887, 1774],
   ['kin', 227, 1347, 1724, 1344, 1716, 688, 0, 887, 1774],
   ['faces', 258, 11, 442, 8, 436, 761, 1283, 1536, 1024],
+  ...residents.map((r) => r.portrait),
 ]
 
 // Vertical station, fraction of total head height.
@@ -150,8 +154,10 @@ export const heads = [
       920, 916, 913, 905, 895, 883, 867, 843, 821, 781, 742, 699, 656, 614,
     ],
   ],
+  ...residents.map((r) => r.head),
 ]
-// Ear concha in the profile image. The bob covers the older woman's ears.
+// Ear concha in the profile image, then optional half-width at the root
+// (independent of hair volume). The bob covers the older woman's ears.
 export const earStudies = [
   [665, 223, 63, 96],
   [817, 784, 81, 134],
@@ -162,4 +168,5 @@ export const earStudies = [
   null,
   [704, 1577, 55, 97],
   [778, 288, 74, 118],
+  ...residents.map((r) => r.ear),
 ]

@@ -1,0 +1,172 @@
+body.in-prologue #hud {
+  background: none;
+  z-index: 17;
+  pointer-events: none;
+}
+body.in-prologue #hud > :not(#credit),
+body.in-prologue #toast {
+  visibility: hidden;
+}
+body.in-prologue #credit {
+  color: #e4dece;
+  background: transparent;
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(3px, env(safe-area-inset-bottom));
+  opacity: 0.82;
+}
+#prologue {
+  --bar: clamp(6dvh, calc(50dvh - 21.3vw), 13dvh);
+  --bars: 1;
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #fff9eb;
+  outline: none;
+  background: linear-gradient(
+    to bottom,
+    #0d151c35,
+    transparent 25%,
+    transparent 56%,
+    #08101565
+  );
+}
+#prologue::before,
+#prologue::after {
+  content: '';
+  position: absolute;
+  background: #090b0c;
+  height: calc(var(--bar) * var(--bars));
+  right: 0;
+  left: 0;
+}
+#prologue::before {
+  top: 0;
+}
+#prologue::after {
+  bottom: 0;
+}
+#prologue .opening-title {
+  position: absolute;
+  left: clamp(30px, 8vw, 168px);
+  bottom: calc(var(--bar) + 10dvh);
+  color: #fff8e8;
+  text-shadow:
+    0 1px 6px #050c14dc,
+    0 3px 22px #020b10bb;
+  font: 500 clamp(14px, min(3.87vw, 2.3dvh), 23px)/1.6 var(--serif);
+  letter-spacing: 0.28em;
+}
+#prologue .opening-title strong {
+  font: 500 clamp(38px, min(11vw, 9.6dvh), 102px)/1.4 var(--serif);
+  letter-spacing: 0.18em;
+  display: block;
+  margin: 0.095em 0 0.16em -0.04em;
+}
+#prologue .opening-title small {
+  display: flex;
+  align-items: center;
+  font-size: 0.93em;
+  letter-spacing: 0.32em;
+  gap: 0.93em;
+}
+#prologue .opening-title small::before {
+  content: '';
+  width: 2.3em;
+  height: 1px;
+  background: #ead3a1;
+  box-shadow: 0 1px 4px #060c11;
+}
+#prologue .opening-line {
+  position: absolute;
+  white-space: pre-line;
+  text-align: center;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--bar) + 3dvh);
+  margin: 0;
+  font: 600 clamp(13px, min(4.43vw, 3.3dvh), 32px)/1.63 var(--serif);
+  letter-spacing: 0.064em;
+  text-shadow:
+    0 1px 4px #030809,
+    0 0 12px #080b0a,
+    0 1px 23px #030507;
+}
+#prologue .opening-film {
+  position: absolute;
+  inset: 0;
+  background: #090b0c;
+}
+#prologue .opening-controls {
+  position: absolute;
+  top: max(6px, 1.86dvh, env(safe-area-inset-top));
+  left: max(13px, 2.7vw, env(safe-area-inset-left));
+  right: max(13px, 2.7vw, env(safe-area-inset-right));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: opacity 0.25s ease;
+  z-index: 1;
+}
+#prologue button {
+  display: flex;
+  gap: 0.54em;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 15px;
+  min-height: 44px;
+  border-radius: 24px;
+  border: 1px solid #fff5dd55;
+  color: #fff7e8;
+  background: #0c1114b8;
+  font: 500 clamp(13px, 1.6vw, 16px)/1.38 var(--serif);
+  letter-spacing: 0.087em;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#prologue button:hover,
+#prologue button:focus-visible {
+  background: #342b20e8;
+  border-color: #f6deaa;
+}
+#prologue button:focus-visible {
+  outline: 2px solid #ffe9bc;
+  outline-offset: 3px;
+}
+#prologue button svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+#prologue button[aria-pressed='true'] {
+  border-color: #f6deaa78;
+  color: #ffedbd;
+}
+#prologue button[aria-pressed='true'] .muted,
+#prologue button[aria-pressed='false'] .playing {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  #prologue {
+    --bar: 8.65dvh;
+  }
+  #prologue .opening-title {
+    bottom: calc(var(--bar) + 12.5dvh);
+  }
+}
+@media (max-height: 520px) {
+  #prologue button {
+    min-height: 41px;
+    padding: 6px 11px;
+  }
+  #prologue .opening-controls {
+    top: max(4px, env(safe-area-inset-top));
+  }
+  #prologue .opening-title {
+    bottom: calc(var(--bar) + 6dvh);
+    font-size: 12px;
+  }
+}

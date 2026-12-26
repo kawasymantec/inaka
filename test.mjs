@@ -78,6 +78,8 @@ try {
   }
   assert.deepEqual(errors, [])
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 145000 })
+  if (prod && (await page.isVisible('[data-opening=skip]')))
+    await page.locator('[data-opening=skip]').click()
   await screenshot('start')
   if (prod) console.log('Loaded the game from the distribution')
   if (!prod) {
@@ -151,7 +153,7 @@ try {
     const choose = (name) =>
       page.getByRole('button', { name, exact: true }).click()
     await choose('散策先を選ぶ')
-    assert.equal(await page.locator('.sight-link').count(), 10)
+    assert.equal(await page.locator('.sight-link').count(), 12)
     await choose('清正公堂')
     assert.equal(await page.locator('#goal').textContent(), '清正公堂に向かう')
     await choose('印を消す')
@@ -308,7 +310,7 @@ try {
       let g = testGame
       g.restore()
       const result = []
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 5; i++) {
         let a = g.goal(),
           path = g.path(g.player, a)
         result.push([
@@ -325,9 +327,55 @@ try {
       }
       return result
     })
-    console.log('Story', checks)
+    // A save made before the three new chapters had no tale record. Reload
+    // that exact checkpoint so the real loader must migrate it and offer
+    // Chinatsu immediately. tools/test-story.mjs covers the new chapters.
+    assert.equal(await evaluate(() => testGame.state.mode), 'story-book')
+    const storedMoney = await evaluate(() => {
+      const key = 'inaka-summer-v1'
+      const raw = JSON.parse(localStorage.getItem(key))
+      if (raw.step !== 5 || raw.tale.legacy)
+        throw Error('Expected a new chapter')
+      delete raw.tale
+      localStorage.setItem(key, JSON.stringify(raw))
+      return raw.money
+    })
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.waitForFunction(() => window.testGame !== undefined)
+    assert.equal(await evaluate(() => testGame.save.step), 5)
+    assert.equal(await evaluate(() => testGame.save.tale.legacy), true)
+    assert.match(await page.locator('#goal').textContent(), /千夏/)
+    checks.push(
+      await evaluate(() => {
+        const g = testGame,
+          a = g.goal()
+        const result = [
+          g.path(g.player, a).length,
+          g.collides(a.x, a.z),
+          a.x,
+          a.z,
+          document.querySelector('#goal').textContent,
+        ]
+        g.jumpTo(a.x, a.z + 1.5)
+        g.tick(0.1)
+        return result
+      }),
+    )
+    await page.keyboard.press('e')
+    assert.match(await page.locator('#panel-title').textContent(), /千夏/)
+    await page.keyboard.press('e')
+    console.log('Story (legacy festival)', checks)
     assert.ok(checks.every(([length, blocked]) => length > 0 && !blocked))
     assert.equal(await evaluate(() => testGame.save.step), 6)
+    assert.deepEqual(
+      await evaluate(() => {
+        const { step, money, tale } = JSON.parse(
+          localStorage.getItem('inaka-summer-v1'),
+        )
+        return [step, money, tale.hung, tale.legacy, tale.endings]
+      }),
+      [6, storedMoney + 1500, true, false, []],
+    )
     await evaluate(() => {
       testGame.tick(2)
       document.querySelector('#toast').textContent = ''
@@ -466,14 +514,20 @@ try {
       await page.locator('#zoom').getAttribute('aria-pressed'),
       'false',
     )
-    for (const [scene, label, w, h] of [
+    for (const [scene, label, w, h, initialCut = '50'] of [
+      ['stance', '立ち姿', 1620, 1080],
+      ['right-hand', '親指', 1044, 696, '29'],
+      ['shallows', '浅瀬', 660, 408, '59'],
+      ['wrist', '手首', 560, 800, '34'],
+      ['ankles', '足首', 560, 800],
+      ['cliff', '岩肌', 390, 697],
       ['summer', '日差し', 704, 428],
       ['minato', '湊くん', 1170, 390],
       ['garden', '草と花', 390, 696],
       ['hydrangea', '花の接写', 1004, 638],
       ['creek', '小川', 390, 697],
       ['bend', '橋の欄干', 390, 697],
-      ['shop', '店の床', 848, 492],
+      ['shop', '店の床', 848, 492, '70'],
       ['grass', '足元の稲', 588, 1047],
     ]) {
       const url = new URL('#' + scene, page.url()).href
@@ -495,10 +549,22 @@ try {
           [w, h],
           [w, h],
         ])
-        assert.equal(
-          await page.locator('#cut').inputValue(),
-          scene === 'shop' ? '70' : '50',
+        assert.equal(await page.locator('#cut').inputValue(), initialCut)
+        if (
+          ['stance', 'right-hand', 'wrist', 'ankles', 'shallows'].includes(
+            scene,
+          )
         )
+          assert.equal(
+            await page.locator('header a').last().getAttribute('href'),
+            scene === 'shallows'
+              ? '../#shallows'
+              : scene === 'right-hand'
+                ? '../?view=hand#haru17'
+                : scene === 'stance'
+                  ? '../?view=full#haru17'
+                  : '../#haru17',
+          )
         await page.locator('#cut').press('End')
         assert.equal(await page.locator('#cut').inputValue(), '100')
         await page.getByRole('button', { name: '修正後', exact: true }).click()
@@ -515,7 +581,7 @@ try {
       }
     }
     console.log(
-      'Checked flower, turf, stream, bridge, shop and field comparisons on mobile and desktop',
+      'Checked Haru, cliff, plant, stream, bridge, shop and field comparisons on mobile and desktop',
     )
   } else {
     // Send touch input through Chromium to exercise native pointer capture,

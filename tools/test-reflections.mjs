@@ -29,6 +29,24 @@ const walks = [
     ],
   },
 ]
+// Look down into the shallows at 12:13. Stay to the right of the sun's
+// glint at Nabeshima and inside the narrow channel below the west bridge.
+const shallows = [
+  {
+    name: 'Nabeshima bridge',
+    eye: [69.65, 101.23125, 21.65],
+    yaw: -2.83,
+    pitch: 1.21,
+    regions: [[304, 78, 72, 104]],
+  },
+  {
+    name: 'west brook',
+    eye: [-330.75, 197.12, 88.67],
+    yaw: 0,
+    pitch: 1.21,
+    regions: [[188, 60, 24, 98]],
+  },
+]
 function transform(code, id) {
   if (!id.endsWith('/reflections.js')) return
   return (
@@ -70,15 +88,23 @@ const harness = `
     render()
     this.ctx.drawImage(renderer.domElement,0,0)
     const rgb=[0,0,0]
-    let n=0
+    let n=0,contrast=0,pairs=0
     for(const rect of path.regions) {
       const {data}=this.ctx.getImageData(...rect)
       for(let i=0;i<data.length;i+=4) {
         for(let k=0;k<3;k++)rgb[k]+=data[i+k]
+        // Two pixels resolve small stones. A broad shadow across a
+        // featureless surface should not count as visible gravel.
+        if ((i/4)%rect[2]>=2) {
+          const now=data[i]+data[i+1]+data[i+2]
+          const left=data[i-8]+data[i-7]+data[i-6]
+          contrast+=Math.abs(now-left)/3
+          pairs++
+        }
         n++
       }
     }
-    return {...reflectionInfo(),rgb:rgb.map(v=>v/n)}
+    return {...reflectionInfo(),rgb:rgb.map(v=>v/n),contrast:contrast/pairs}
   },
   sweep(path,distances,resize=false) {
     // Exercise capture scheduling at 60 Hz without redrawing the whole
@@ -191,5 +217,29 @@ await playTest(
         'stale reflection after changing the view',
       )
     console.log(tiles, 'stream tiles, 60 Hz bend and mirror transitions passed')
+    const failures = []
+    for (const path of shallows) {
+      const { rgb, contrast, river } = await page.evaluate(
+        (path) => game.sample(path, 0, 1),
+        path,
+      )
+      console.log(
+        path.name,
+        'RGB',
+        rgb.map(Math.round),
+        'gravel contrast',
+        contrast.toFixed(2),
+      )
+      // Leave room for warm stones. In these views the channel means
+      // differ by 10–14 levels and the local gravel contrast is about 8.
+      const spread = Math.max(...rgb) - Math.min(...rgb)
+      if (!(river && spread < 22 && contrast >= 4.5))
+        failures.push({ name: path.name, rgb, contrast, river })
+    }
+    assert.deepEqual(
+      failures,
+      [],
+      'expected neutral shallows with visible gravel',
+    )
   },
 )

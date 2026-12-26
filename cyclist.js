@@ -566,8 +566,58 @@ function helmetShell(head) {
     mesh(head, geo, Math.abs(i - 3) === 3 ? 0xaba18e : 0xbeb4a0, 0, 0, 0)
   }
 }
+function chinstrap(head) {
+  // A flat length of webbing, curving down the cheek and under the jaw.
+  // Flatten along the local outward normal so the bend keeps its width.
+  function strap(points, segments) {
+    const path = new T.CatmullRomCurve3(points.map((p) => V(...p)))
+    const geo = new T.TubeGeometry(path, segments, 1.34, 8)
+    const { position: p, normal: n } = geo.attributes
+    const out = V(),
+      dir = V()
+    for (let i = 0; i < p.count; i++) {
+      const t = geo.tangents[Math.floor(i / 9)]
+      out.set(t.y, -t.x, 0).normalize()
+      const d = -0.94 * dir.fromBufferAttribute(n, i).dot(out)
+      p.setXYZ(i, p.getX(i) + d * out.x, p.getY(i) + d * out.y, p.getZ(i))
+    }
+    geo.computeVertexNormals()
+    mesh(head, geo, 0x34302c, 0, 0, 0)
+  }
+  const jaw = []
+  for (const s of sides) {
+    const clasp = [s * 15.8, 12.5, -2.9]
+    strap(
+      [
+        [s * 23.3, 34, -7.4],
+        [s * 20.9, 25.2, -6.8],
+        [s * 18, 17.5, -5.6],
+        clasp,
+      ],
+      10,
+    )
+    strap(
+      [[s * 22.2, 34, 12.3], [s * 20.2, 23, 9.8], [s * 18.6, 16.7, 5.7], clasp],
+      12,
+    )
+    box(head, 0x292625, ...clasp, 1.8, 3.1, 4.1).rotation.z = -s * 0.45
+    spoke(head, 0x8b8073, s * 16.73, 12.2, -2.9, 0.46, 0.43, 8)
+    const half = [
+      clasp,
+      [s * 14.3, 9.8, -6.5],
+      [s * 11.9, 7.1, -10.5],
+      [s * 8.7, 4, -13.9],
+      [s * 5.1, 2.49, -16.1],
+    ]
+    if (s < 0) jaw.push(...half, [0, 1.62, -17.4])
+    else jaw.push(...half.reverse())
+  }
+  strap(jaw, 30)
+}
 function helmet(pivot) {
-  pivot.position.y -= 4
+  // Seat the head just ahead of the shoulders. The pivot sits inside
+  // the neck, so nodding and glancing to the side keep the nape joined.
+  pivot.position.set(0, 133, -7.6)
   pivot.scale.setScalar(1.028)
   const level = new T.LOD(),
     head = new T.Group(),
@@ -586,10 +636,15 @@ function helmet(pivot) {
     23,
     31,
   )
-  ball(small, black, 0, 16, 23, 11, 12, 14)
+  mesh(small, new T.SphereGeometry(1, 10, 7), 0x231f1d, 0, 15, 22, 10, 9, 9)
   ball(small, 0x80705b, 0, 34, -24, 22, 1.7, 14)
   pack(small)
-  ball(head, black, 0, 16, 23, 11, 12, 14, true)
+  const bun = pivot.children.find((o) => o.isMesh && o.material.map)
+  if (bun) {
+    bun.position.set(0, 15.4, 21.6)
+    bun.rotation.x = -0.32
+    head.add(bun)
+  }
   mesh(
     head,
     new T.SphereGeometry(1, 24, 10, 0, tau, 0, 1.76),
@@ -615,18 +670,17 @@ function helmet(pivot) {
     30.57,
     24,
   ).rotation.x = -PI / 2
-  ball(head, 0x4b4438, 0, 33.4, -23.7, 22.2, 1.23, 14.3, true).rotation.x =
+  const visor = new T.SphereGeometry(1, 32, 10)
+  mesh(head, visor, 0x4b4438, 0, 33.4, -23.7, 22.2, 1.23, 14.3).rotation.x =
     -0.108
-  ball(head, 0xb09a76, 0, 34.59, -24.2, 21.9, 1.61, 13.8, true).rotation.x =
+  mesh(head, visor, 0xb09a76, 0, 34.59, -24.2, 21.9, 1.61, 13.8).rotation.x =
     -0.115
   box(head, 0xe3d8b6, 0, 36.03, -29.74, 6, 1.29, 1.05)
   for (const s of sides) {
     ball(head, 0x746451, s * 25.16, 35.75, 1, 0.68, 1.44, 1.44)
-    for (const z of [-6, 11])
-      line(head, black, [s * 23.6, 34, z], [s * 18.7, 12, 1], 0.99)
-    line(head, black, [s * 18.7, 12, 1], [s * 8, 0, -5], 1.23)
   }
-  box(head, 0x985734, 0, 36, 31, 12, 3, 1)
+  chinstrap(head)
+  mesh(head, visor, 0x985734, 0, 36, 32.28, 6, 1.88, 1.03)
   pack(head)
 }
 
@@ -671,23 +725,35 @@ function tailor({ trunk, arms, elbows, legs, knees }) {
     m.geometry = mergeGeometries([m.geometry, cap])
   }
   project(trunk, 208, (y, x, z, back, u) => {
-    if (y <= 81) return [u * 0.8, y === 52 ? 68 : 79]
+    if (y <= 78) return [u * 0.78, 67 + 0.52 * max(0, y - 60)]
+    if (y <= 89) {
+      const nape = back ? T.MathUtils.smoothstep(z, -1.5, 10) : 0
+      return [u * 0.84, y + nape * (4 - 0.25 * (y - 81))]
+    }
     if (y > 181) return [u * 0.842, 193, 190 + (y - 203) * 0.18, 1.085]
     return [u * 0.847, y]
   })
   joint(trunk, 4, 42, 24, 26.7, 21, 225)
+  // The world shadow map resolves centimetres. Retain soft occlusion
+  // under the jaw on the rider alone, including in open shade.
+  const body = part(trunk)
+  const { position: p } = body.geometry.attributes
+  const shade = new T.BufferAttribute(new Float32Array(p.count * 3), 3)
+  for (let i = 0; i < p.count; i++) {
+    const falloff = T.MathUtils.smoothstep(p.getY(i), 122, 142)
+    const occlusion = 0.54 * falloff
+    shade.setXYZ(i, 1 - occlusion * 0.9, 1 - occlusion, 1 - occlusion)
+  }
+  body.geometry.setAttribute('color', shade)
+  body.material = body.material.clone()
+  body.material.vertexColors = true
   for (let i = 0; i < 2; i++) {
     const s = sides[i]
     project(arms[i], 106, (y, x, z) => {
       const sleeve = y <= 130
       const v = sleeve ? 93 + (y - 90) * 0.655 : y === 134 ? 129 : 148
       const u = sleeve ? 34 + 0.36 * (v - 93) : 43 + 0.406 * (v - 129)
-      return [
-        s * u - 1 + x * (sleeve ? 0.48 : 0.62),
-        v,
-        y === 157 ? 163 : y === 90 ? 94 : y,
-        y === 90 ? 0.42 : 1,
-      ]
+      return [s * u - 1 + x * (sleeve ? 0.48 : 0.62), v, y === 157 ? 163 : y]
     })
     project(elbows[i], 163, (y, x, z) => {
       const v = 147 + 0.632 * (y - 147)
@@ -701,7 +767,6 @@ function tailor({ trunk, arms, elbows, legs, knees }) {
         y === 147 ? 0.48 : 1 - 0.46 * f,
       ]
     })
-    joint(arms[i], 4, 12.11, 12.8, 13.4, 34 * s - 1, 104)
     joint(arms[i], -57, 9.33, 10.25, 10.4, 51 * s - 1, 147)
     project(legs[i], 206, (y, x) => {
       const v = max(209, y)
@@ -825,7 +890,7 @@ function cyclist(g) {
     target = V(),
     toe = V(),
     orient = new T.Quaternion()
-  return (t, phase, drive, stop, braking, steer, pedals) => {
+  const pose = (t, phase, drive, stop, braking, steer, pedals) => {
     const pulse = drive * sin(phase)
     pivot.position.set(
       0.007 * pulse - 0.043 * stop,
@@ -840,7 +905,7 @@ function cyclist(g) {
     const upright =
       braking * (1 - T.MathUtils.smoothstep(Math.abs(steer), 0.12, 0.515))
     trunk.rotation.set(
-      -0.222 - 0.052 * drive + 0.009 * sin(1.83 * t) + 0.051 * upright,
+      -0.222 - 0.082 * drive + 0.009 * sin(1.83 * t) + 0.051 * upright,
       0.87 * steer + 0.023 * pulse,
       0.019 * pulse - 0.083 * steer + 0.032 * stop,
       'YXZ',
@@ -883,6 +948,7 @@ function cyclist(g) {
       reach[i](root, target, trunk.quaternion)
     }
   }
+  return Object.assign(pose, { head })
 }
 export function bicycle() {
   const g = group(scene)
@@ -958,5 +1024,5 @@ export function bicycle() {
   }
   ride(0, 0, 0, false, 0)
   first = true
-  return { g, ride }
+  return { g, ride, head: pose.head }
 }

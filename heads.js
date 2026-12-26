@@ -1,6 +1,27 @@
 import { T, mesh, ball, group, bake } from './engine.js'
-import { portraits, levels, heads, earStudies } from './headProfile.js'
-import relief from './data/relief.json'
+import {
+  portraits as locals,
+  levels,
+  heads as profiles,
+  earStudies as ears,
+} from './headProfile.js'
+import {
+  schoolPortrait,
+  schoolEar,
+  schoolHead,
+  summerLight,
+} from './schoolPortrait.js'
+import schoolRelief from './data/schoolRelief.json'
+import { attachPonytail } from './ponytail.js'
+import { bobs } from './headResidents.js'
+import originalRelief from './data/relief.json'
+import residentRelief from './data/residentRelief.json'
+
+const student = locals.length
+const portraits = [...locals, schoolPortrait]
+const heads = [...profiles, schoolHead]
+const earStudies = [...ears, schoolEar]
+const relief = originalRelief.concat(residentRelief, [schoolRelief])
 
 const cache = new Map()
 const poses = new WeakMap()
@@ -89,7 +110,8 @@ function curve(values, i, t) {
 
 // Both levels of detail use the same 478-landmark facial surface.
 function build(id, near, table, width) {
-  const [, cx, top, bottom, pTop, pBottom, ear, back, w, h] = portraits[id]
+  const [, cx, top, bottom, pTop, pBottom, ear, back, w, h, collar = 0.988] =
+    portraits[id]
   const fh = bottom - top,
     ph = pBottom - pTop
   const [, front, rear] = heads[id]
@@ -113,10 +135,13 @@ function build(id, near, table, width) {
   }
   let n = 0
   function ring(i, f) {
-    const t = levels[i] + (levels[i + 1] - levels[i]) * f
-    const rw = max(0.0001, curve(width, i, f) / fh)
-    const a = (curve(front, i, f) - ear) / ph,
-      b = (curve(rear, i, f) - ear) / ph
+    // A rounded apex avoids a pointed crown on the cropped and bald heads.
+    const crown = i === 0 && id >= originalRelief.length
+    const t = levels[i] + (levels[i + 1] - levels[i]) * (crown ? f * f : f)
+    const sample = (v) => (crown ? v[0] + (v[1] - v[0]) * f : curve(v, i, f))
+    const rw = max(0.0001, sample(width) / fh)
+    const a = (sample(front) - ear) / ph,
+      b = (sample(rear) - ear) / ph
     const rearUv = id === 8 ? back + 5 : back
     // Shape the temples and sides of the jaw independently from the tip
     // of the nose. A cross-section continuing the nose around the whole
@@ -161,15 +186,70 @@ function build(id, near, table, width) {
             ? ease(0.655, 0.937, side)
             : ease(0.58, 0.936, side)
           : ease(0.37, 0.887, side)
+      // Avoid duplicating the cheek mole where the two projections meet.
+      if (id === 17 && c > 0)
+        k *=
+          1 -
+          (1 - ease(0.68, 0.89, side)) *
+            (1 - ease(0.037, 0.094, abs(t - 0.697)))
       let d = (z - a) / (b - a || 1)
       const margin =
         0.038 + 0.12 * ease(0.82, 1, t) + 0.14 * (1 - ease(0, 0.13, t))
       d = min(1 - margin, max(margin, d))
-      const sideX = ear + ph * (a + (b - a) * d)
-      const sideY = pTop + ph * min(0.977, max(t, 0.013))
+      let sideX = ear + ph * (a + (b - a) * d)
+      let sideY = pTop + ph * min(0.977, max(t, 0.013))
       const frontX = c < 0 && back ? rearUv + x * fh * 0.93 : cx - x * fh
-      let v = top + fh * min(0.988, max(t, 0.012)),
+      let v = top + fh * min(c < 0 ? collar : 0.988, max(t, 0.012)),
         u1 = frontX
+
+      if (id === student && c < 0) {
+        // The ponytail in the rear reference hangs across the nape. Use
+        // the hair at its sides here and let a separate mesh carry the tail.
+        // Continue the swept hair towards the knot without sampling
+        // the printed elastic or a second copy of the hanging pony.
+        const under = ease(0.27, 0.353, t)
+        const q = abs(x)
+        if (t < 0.329) {
+          k += (1 - k) * ease(0.232, 0.309, t)
+          v -=
+            ease(0.19, 0.29, t) * max(0, v - 163) * (1 - ease(0.14, 0.205, q))
+        } else {
+          const lift = ease(0.329, 0.735, t)
+          u1 = rearUv + x * fh * (0.72 + 0.22 * lift)
+          v = 162 - lift * (127 - min(77, 820 * q * q)) + 76 * x * x
+          k = 1 - ease(0.343, 0.405, t) * (1 - ease(0.47, 0.857, side))
+        }
+        const knot =
+          ease(0.202, 0.27, t) *
+          (1 - ease(0.381, 0.426, t)) *
+          (1 - ease(0.355, 0.847, side))
+        sideX += knot * (1312 - 115 * side - sideX)
+        sideY += knot * (240 + 81 * side - sideY)
+        // Blend into the same patch of skin as the flexible neck.
+        const boundary = 0.801 - side * 0.045 + 0.012 * sin(x * 44 + 0.83)
+        const taper =
+          ease(0.665, boundary, t) * under * (1 - ease(0.801, 0.919, side))
+        const skinU = 1190 - 90 * ((Math.asin(min(q / 0.202, 1)) * 2) / PI)
+        sideX += taper * (skinU - sideX)
+        sideY += taper * (51 + 562 * t - sideY)
+        // The pierced edge of the ear is a separate volume. Route the
+        // sample behind it down past the lobe before wrapping the nape.
+        const pastLobe = ease(0.61, 0.701, t) * (1 - ease(0.808, 0.966, side))
+        sideY += pastLobe * max(0, 483 + 21 * (t - 0.7) - sideY)
+        k = max(k, ease(boundary - 0.065, boundary + 0.06, t))
+        // Round the occipital ridge over the tapering neck.
+        if (t > 0.66)
+          z +=
+            ease(0.66, 0.775, t) *
+            (1 - ease(0.79, 0.91, t)) *
+            (1 - c * c) *
+            0.009
+        if (t > 0.9) {
+          u1 = cx - x * fh
+          v = top + fh * min(0.981, t)
+          k = 1 - ease(0.912, 0.963, t)
+        }
+      }
       if (c < 0 && nape) {
         u1 = ((nape[0] + x * nape[2] * 0.91) * w) / 1254
         v = ((nape[1] + max(0.019, t) * nape[2]) * h) / 1254
@@ -184,16 +264,61 @@ function build(id, near, table, width) {
     n++
   }
   for (let i = 0; i < levels.length - 1; i++) {
-    const steps = !near ? 1 : i < 5 ? 3 : i < 21 ? 4 : 2
+    let steps = !near ? 1 : i < 5 ? 3 : i < 21 ? 4 : 2
+    if (i === 0 && id >= originalRelief.length) steps *= 2
     for (let j = 0; j < steps; j++) ring(i, j / steps)
   }
   ring(levels.length - 2, 1)
+  // A second contour lets the bob hang behind the ears instead of tapering
+  // into the jaw. It shares the head material, pose and level of detail.
+  const bob = bobs[id]
+  if (bob) {
+    const segments = near ? 52 : 16
+    const start = position.length / 3
+    for (const [row, [t, r, leading, trailing]] of bob.rows.entries()) {
+      for (let j = 0; j < segments; j++) {
+        const u = (tau * j) / segments,
+          c = cos(u),
+          s = sin(u)
+        const x = s * r * (1 + 0.009 * cos(12 * u - 3 * t))
+        const lip = leading + 19 + 3 * sin(7 * u - 2 * t)
+        const z = lip - c * (c > 0 ? 22 : trailing - lip)
+        const wave =
+          (0.0033 * sin(11 * u) + 0.0021 * cos(7 * u)) * ease(0.55, 0.94, t)
+        const y = t + wave
+        const offset =
+          bob.u -
+          c * 41 +
+          0.2 * (z - lip) +
+          4 * sin(5 * u) +
+          8 * ease(0.52, 0.81, t)
+        const sideX = z + (offset - z) * ease(0.37, 0.65, t)
+        const sideY = pTop + min(0.945, y) * ph
+        const k = ease(-0.76, -0.17, c) * (1 - ease(0.04, 0.84, c))
+        vertex(
+          x / fh,
+          y,
+          (z - ear) / ph,
+          back + x * (0.94 - 0.08 * c),
+          top + min(y, 0.927) * fh,
+          sideX,
+          sideY,
+          k,
+        )
+        if (row) {
+          const a = start + (row - 1) * segments + j
+          const b = start + (row - 1) * segments + ((j + 1) % segments)
+          indices.push(a, b, a + segments, b, b + segments, a + segments)
+        }
+      }
+    }
+  }
   // Pinnae. A rolled helix, shallow bowl, tapered lobe, and thicker root.
   if (earStudies[id]) {
-    const [u, v, dx, dy] = earStudies[id]
+    const [u, v, dx, dy, rootWidth = width[12]] = earStudies[id]
     const earY = (v - pTop) / ph,
       earZ = (u - ear) / ph
-    const radius = width[12] / fh - 0.018
+    const radius = rootWidth / fh - 0.018
     const segments = near ? 28 : 10
     const folds = near
       ? [0.0002, 0.31, 0.51, 0.675, 0.815, 0.921, 1, 1.025, 0.94, 0.52, 0.0002]
@@ -217,21 +342,32 @@ function build(id, near, table, width) {
             k *
             (radius +
               heights[row] * 0.86 +
-              0.035 * pz -
+              (id === student ? 0.029 : 0.035) * pz -
               0.012 * py -
               0.019 * py * py)
           const root = max(0, (0.025 - heights[row]) / 0.1)
-          const u1 = u + z * 0.81 + root * (0.04 - pz * 0.66) * dx,
-            v1 = v + y * 0.896
+          const u1 =
+              id === student
+                ? u +
+                  z * (1 - 0.17 * max(0, pz)) * (1 - min(1, root * 2) * 0.39) +
+                  root * (0.037 - pz * 0.32) * dx
+                : u + z * 0.81 + root * (0.04 - pz * 0.66) * dx,
+            v1 = v + y * (id === student ? 0.927 : 0.896)
           vertex(
             x,
             earY + y / ph,
-            earZ + z / ph + (0.65 * heights[row] - 0.013),
+            earZ +
+              z / ph +
+              (id === student
+                ? max(0, heights[row] - 0.018) * 0.087
+                : 0.65 * heights[row] - 0.013),
             u1,
             v1,
             u1,
             v1,
             0,
+            0,
+            id === student ? earY + y / ph : 0,
           )
           if (row) {
             const m = start + (row - 1) * segments + i,
@@ -252,6 +388,7 @@ function build(id, near, table, width) {
     ['detail', surface, 3],
   ])
     geo.setAttribute(name, new T.Float32BufferAttribute(data, size))
+  if (id === student) geo.userData.sides = N
   geo.setIndex(indices)
   geo.computeVertexNormals()
   return geo
@@ -291,6 +428,9 @@ const fragment = `
   texel.rgb += vec3(.42,.44,.43)*glint;
   diffuseColor *= texel;
 `
+const softSkin = summerLight(
+  'smoothstep(.029,.17,texel.r) * smoothstep(.24,.46,vDetail.y)',
+)
 function makeSkin(id, pose) {
   const [name, , , b, , , , , w, h] = portraits[id]
   const m = new T.MeshPhongMaterial({
@@ -298,6 +438,7 @@ function makeSkin(id, pose) {
     specular: 0x100e0d,
     shininess: 26,
   })
+  if (id === student) m.customProgramCacheKey = () => 'school-portrait'
   const measures = relief[id][0].map((x) => x / 1000)
   const height = b - portraits[id][2]
   m.onBeforeCompile = (s) => {
@@ -323,6 +464,11 @@ function makeSkin(id, pose) {
     s.fragmentShader =
       'uniform sampler2D nape; uniform bool useNape; varying vec3 vFlank,vDetail; uniform vec4 pupils; uniform vec3 lip; uniform vec2 pose,sheet;\n' +
       s.fragmentShader.replace('#include <map_fragment>', fragment)
+    if (id === student)
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        softSkin,
+      )
   }
   return m
 }
@@ -334,7 +480,9 @@ function hair(p, id) {
       ? [1290, 205, 48, 44, 49, 18, 64]
       : id === 2
         ? [1052, 491, 59, 49, 20, 10.5, 49]
-        : [850, 1683, 31, 54, 23.2, 7.98, 18]
+        : id === 15
+          ? [1046, 268, 54, 43, 21.7, 9.05, 15.1]
+          : [850, 1683, 31, 54, 23.2, 7.98, 18]
   const mat = new T.MeshPhongMaterial({
     map: id === 7 ? maps.nape : maps[name],
     shininess: 14,
@@ -487,12 +635,12 @@ export function mountHead(head, id, rider = false) {
     map.anisotropy = 4
     maps[name] = map
   }
-  const old = id === 8
+  const haru = id === 8 || id === student
   const lod = new T.LOD()
   head.add(lod)
   lod.name = 'portrait'
-  lod.position.set(0, old ? 112 : 57, old ? -2 : 0)
-  lod.scale.setScalar(old ? 100 : 55)
+  lod.position.set(0, haru ? 112 : 57, haru ? -2 : 0)
+  lod.scale.setScalar(haru ? 100 : 55)
   const pose = new T.Vector2()
   poses.set(head, { pose, offset: serial++ * 1.137 })
   const mat = makeSkin(id, pose)
@@ -509,13 +657,32 @@ export function mountHead(head, id, rider = false) {
     o.castShadow = o.receiveShadow = true
     lod.addLevel(o, i ? 5 : 0, 0.08)
   })
-  if (!rider && [8, 2, 7].includes(id)) hair(head, id)
+  if (!rider && [8, 2, 7, 15].includes(id)) hair(head, id)
+  if (id === student)
+    poses.get(head).hair = attachPonytail(head, maps[name], cache.get(id)[0])
   if (id === 1) cap(head)
+  return relief[id][0]
+}
+
+// The head pivot belongs to the player. Hand-held props and a chosen
+// hairpin remain attached while the portrait and its expression change.
+export function fitStudentHead(head) {
+  const present = poses.get(head)
+  const features = head.children.filter((o) => o.isLOD || o.isMesh)
+  const variant = group(head)
+  mountHead(variant, student)
+  const past = poses.get(variant)
+  return (young) => {
+    for (const o of features) o.visible = !young
+    variant.visible = young
+    poses.set(head, young ? past : present)
+  }
 }
 
 export function express(head, t, talking = false) {
   const state = poses.get(head)
   if (!state) return
+  state.hair?.(head, t)
   const u = t + state.offset
   const phase = u % 8.61
   const d = min(abs(phase - 2.716), abs(phase - 6.32), abs(phase - 6.59))

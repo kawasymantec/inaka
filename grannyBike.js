@@ -174,7 +174,7 @@ export function grannyBike(hero) {
           0.08
         ? 0.34
         : 0
-    if (on) hero.motion.reset()
+    if (on && !hero.motion.settled) hero.motion.reset(false)
     const duration = on ? 1.79 : 1.74
     const walk = (dx, dz) => {
       p.x += dx
@@ -197,13 +197,20 @@ export function grannyBike(hero) {
         if (d > 0.055 && elapsed < 2.3) {
           const v = Math.min(1.22 / d, 8)
           hero.motion.move(dt, dx * v, dz * v, 0, walk)
-          hero.motion.update(dt, 0)
+          hero.motion.update(dt, 0, null, false)
           elapsed += dt
           return false
         }
         if (abs(turn) > 0.04) {
           hero.motion.move(dt, -s * 0.09, -c * 0.09, 0, () => {})
-          hero.motion.update(dt, 0)
+          hero.motion.update(dt, 0, null, false)
+          return false
+        }
+        // Even with no approach steps, release the hand from the waist
+        // before the rider takes over the handlebars.
+        if (hero.motion.settled > 0) {
+          hero.motion.move(dt, 0, 0, 0, () => {})
+          hero.motion.update(dt, 0, null, false)
           return false
         }
         elapsed = 0

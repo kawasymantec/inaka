@@ -1,0 +1,58 @@
+#hud #chat {
+  position: absolute;
+  right: max(21px, env(safe-area-inset-right));
+  top: calc(max(22px, env(safe-area-inset-top)) + 56px);
+  padding: 0.72em 1.21em;
+  font-size: 14px;
+  color: #fcf4e3;
+  background: #162832e6;
+  border: 1px solid #e9daae8a;
+  border-radius: 32px;
+  pointer-events: auto;
+}
+#chat:before {
+  content: 'T';
+  color: #f4ca7d;
+  margin-right: 0.68em;
+}
+.in-talk #panel.town-chat h2 small {
+  font:
+    500 0.67em/1.4 system-ui,
+    sans-serif;
+  margin-left: 1.13em;
+  color: #ece7d7;
+}
+.in-talk #panel.town-chat button {
+  padding: 0.8em 1.1em;
+  min-height: 41px;
+}
+.town-site {
+  color: #96e6d5;
+  font-size: 0.89em;
+  margin-bottom: 0.56em;
+}
+@media (max-width: 740px), (pointer: coarse) {
+  #hud #chat {
+    top: calc(max(12px, env(safe-area-inset-top)) + 43px);
+    right: max(14px, env(safe-area-inset-right));
+    padding: 11px 17px;
+    font-size: 13px;
+  }
+  #chat:before {
+    content: none;
+  }
+  .in-talk #panel.town-chat button {
+    font-size: 13px;
+    padding: 0.65em 0.94em;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #hud #chat {
+    top: calc(max(9px, env(safe-area-inset-top)) + 46px);
+  }
+  .in-talk #panel.town-chat button {
+    font-size: 12px;
+    padding: 0.44em 0.83em;
+    min-height: 34px;
+  }
+}

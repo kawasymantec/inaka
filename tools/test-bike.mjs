@@ -29,7 +29,7 @@ await playTest(
     const choose = async (riding = false) => {
       await input.press('m')
       await page.getByRole('button', { name: '散策先を選ぶ' }).tap()
-      assert.equal(await page.locator('[data-sight]').count(), riding ? 9 : 10)
+      assert.equal(await page.locator('[data-sight]').count(), riding ? 11 : 12)
       const button = page.locator('[data-sight][aria-label="古いママチャリ"]')
       assert.equal(await button.count(), riding ? 0 : 1)
       if (riding) await input.press('Escape')

@@ -1,0 +1,184 @@
+/* Keep the room visible beside the controls. Compact screens keep a full
+   width view of the shelf above the action row. */
+#overlay:has(> #panel.home) {
+  place-content: end center;
+  padding: 0 0 max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, #100e0bbb, transparent 48%);
+  backdrop-filter: none;
+}
+body:has(#overlay:not([hidden]) > #panel.home) #hud > :not(#credit) {
+  visibility: hidden;
+}
+#panel.home {
+  --paper: #f0e3c7;
+  --rule: #dfcea04a;
+  width: min(94vw, 30rem);
+  margin: 0;
+  padding: 16px 18px 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  overflow: auto;
+  color: var(--paper);
+  background: linear-gradient(115deg, #192425ef, #101b1efd);
+  border: 1px solid #d3be884a;
+  border-radius: 9px;
+  box-shadow: 0 12px 44px #0e08066b;
+}
+#panel.home h2 {
+  grid-column: 1/-1;
+  font: 600 16px/1.4 var(--serif);
+  letter-spacing: 0.133em;
+  color: #dfbf79;
+  margin: 0;
+}
+#panel.home :is(.stay-rest, .stay-item) {
+  grid-column: 1/-1;
+  position: relative;
+  border-top: 1px solid var(--rule);
+  padding: 11px 0 6px;
+}
+#panel.home :is(.stay-rest time, .stay-number) {
+  position: absolute;
+  bottom: calc(100% + 11px);
+  right: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.088em;
+  color: var(--paper);
+}
+#panel.home .stay-rest p {
+  margin: 0;
+  font: 500 16px/1.72 var(--serif);
+}
+#panel.home .stay-item strong {
+  font: 600 clamp(18px, 4.6vw, 24px)/1.38 var(--serif);
+  letter-spacing: 0.024em;
+}
+#panel.home .stay-item small {
+  display: block;
+  margin: 5px 0 1px;
+  font: 500 12px/1.46 sans-serif;
+  color: #c1cbcc;
+}
+#panel.home button {
+  margin: 0;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 8px 5px;
+  border-color: #e6d6ba36;
+  border-radius: 5px;
+  white-space: nowrap;
+  line-height: 1.32;
+}
+#panel.home button.primary {
+  background: #ebc781;
+}
+#panel.home button:disabled {
+  cursor: default;
+  color: #d4bf8f;
+  background: #dcc59414;
+  border-color: #d4bf8f36;
+  filter: none;
+}
+#panel.home:has(.stay-item) button:first-of-type {
+  grid-column: 2;
+  grid-row: 3;
+}
+#panel.home:has(.stay-item) button:nth-of-type(2) {
+  grid-column: 1;
+  grid-row: 3;
+}
+#panel.home:has(.stay-item) button:nth-of-type(4) {
+  grid-column: span 2;
+}
+#panel.home:has(.stay-rest) button:last-of-type {
+  grid-column: 1/-1;
+}
+#panel.home button:last-of-type {
+  background: none;
+  border-color: transparent;
+  color: #cfdbd9;
+}
+#panel.home:has(.stay-rest) button:first-of-type:not(:last-of-type) {
+  color: var(--paper);
+  background: #ffffff12;
+}
+@media (min-aspect-ratio: 6/5) and (min-width: 550px) {
+  #overlay:has(> #panel.home) {
+    place-content: center end;
+    padding: 0 max(3.6vw, env(safe-area-inset-right)) 0 0;
+    background: linear-gradient(270deg, #100e0b9e, transparent 56%);
+  }
+  #panel.home {
+    width: clamp(260px, 35vw, 395px);
+    padding: clamp(13px, 2.3vw, 22px);
+  }
+  #panel.home:has(.stay-rest)
+    :is(button:nth-of-type(1), button:nth-of-type(2), button:nth-of-type(3)) {
+    grid-column: 1/-1;
+    letter-spacing: 0.06em;
+  }
+  #panel.home:has(.stay-rest) button:not(:last-of-type) {
+    text-align: left;
+    padding-left: 1.4em;
+  }
+}
+@media (max-height: 525px) and (min-aspect-ratio: 6/5) {
+  #panel.home {
+    padding: 10px 13px;
+    gap: 6px;
+    max-height: 96dvh;
+  }
+  #panel.home h2 {
+    font-size: 15px;
+  }
+  #panel.home :is(.stay-rest, .stay-item) {
+    padding: 6px 0;
+  }
+  #panel.home .stay-rest p {
+    font-size: 14px;
+  }
+  #panel.home .stay-item strong {
+    font-size: 17px;
+  }
+  #panel.home button {
+    min-height: 39px;
+  }
+}
+@media (max-width: 549px) {
+  #panel.home {
+    gap: 6px;
+    padding: 13px;
+  }
+  #panel.home:has(.stay-rest) button {
+    font-size: clamp(13px, 3.12vw, 14px);
+    letter-spacing: 0;
+  }
+}
+
+#panel.home .stay-item small span {
+  display: inline-block;
+}
+#panel.home:has(.stay-rest) button:not(:last-of-type) {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: clamp(10px, 2.1vw, 28px);
+}
+#panel.home:has(.stay-rest) button time {
+  color: #f4dca7;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+}
+@media (max-aspect-ratio: 6/5), (max-width: 549px) {
+  #panel.home:has(.stay-rest) button:not(:last-of-type) {
+    padding-inline: 1px;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+}

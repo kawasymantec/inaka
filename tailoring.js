@@ -49,6 +49,7 @@ export function tailor(photo, width = 1902, height = 827) {
         }
       }
     }
+    return first
   }
   function surface(rows) {
     const n = rows[0].length

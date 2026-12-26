@@ -1,0 +1,388 @@
+body:has(#hunt) :is(#hud, #overlay, #toast, #reaction) {
+  visibility: hidden;
+}
+#hunt {
+  --edge: clamp(13px, 3.5vmin, 35px);
+  --brass: #ffe19d;
+  --air: #b9ebe2;
+  --head: max(var(--edge), env(safe-area-inset-top));
+  --foot: max(var(--edge), env(safe-area-inset-bottom));
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  padding: var(--head) var(--right) var(--foot) var(--left);
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background: linear-gradient(
+    #080f11b8,
+    transparent 25%,
+    transparent 68%,
+    #090e10ab
+  );
+  color: #fffae9;
+  outline: none;
+  cursor: crosshair;
+  text-shadow: 0 1px 5px #0b0f0e;
+}
+#hunt * {
+  touch-action: none;
+  pointer-events: none;
+}
+#hunt :is(button, .ht-pause) {
+  pointer-events: auto;
+}
+#hunt button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #111c1ed9;
+  border: 1px solid #f8f6ee66;
+  border-radius: 30px;
+  box-shadow:
+    0 2px 8px #0002,
+    inset 0 0 0 3px #0001;
+  font-size: clamp(14px, 3vmin, 16px);
+  min-height: 44px;
+  min-width: 44px;
+  color: #fff6e7;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+#hunt button:focus-visible {
+  outline: 3px solid #ffe098;
+  outline-offset: 3px;
+}
+#hunt kbd {
+  font: 500 11px/1 sans-serif;
+  color: inherit;
+  background: none;
+  padding: 3px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  margin: 0;
+  opacity: 0.78;
+}
+#hunt .ht-header,
+#hunt .ht-actions,
+#hunt .ht-weather,
+#hunt .ht-controls {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.3vmin, 12px);
+}
+#hunt .ht-header {
+  position: relative;
+  justify-content: space-between;
+}
+#hunt .ht-headline small {
+  font: 700 clamp(14px, 2.91vmin, 19px)/1.2 var(--serif);
+  letter-spacing: 0.16em;
+}
+#hunt .ht-headline div {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#hunt .ht-headline b {
+  font-size: clamp(19px, 4vmin, 23px);
+  font-weight: 600;
+  color: var(--brass);
+}
+#hunt em {
+  display: inline-block;
+  border-left: 1px solid #fff7;
+  height: 1em;
+  margin: 0 5px -1px 9px;
+}
+#hunt .ht-time {
+  min-width: 2ch;
+  display: inline-block;
+  text-align: right;
+}
+#hunt [data-act='close'] {
+  padding: 0 8px;
+}
+#hunt .ht-weather {
+  position: relative;
+  margin-top: 9px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+#hunt .ht-wind {
+  height: 36px;
+  width: 36px;
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  border: 1px dashed currentColor;
+  background: #111c1eb0;
+  color: var(--air);
+}
+#hunt.ht-gust :is(.ht-wind, .ht-direction) {
+  color: var(--brass);
+}
+#hunt .ht-direction {
+  display: inline-block;
+  min-width: 3.85em;
+}
+#hunt .ht-alert {
+  font-weight: 500;
+}
+#hunt .ht-level {
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  background: #111c1ec9;
+  overflow: hidden;
+  border-radius: 9px;
+}
+#hunt .ht-level i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0;
+  background: var(--brass);
+}
+#hunt.ht-risk .ht-alert {
+  color: #ffa37c;
+}
+#hunt.ht-risk .ht-level i {
+  background: #f27650;
+}
+#hunt .ht-optics,
+#hunt .ht-flare,
+#hunt .ht-fade,
+#hunt .ht-wheel,
+#hunt .ht-glass {
+  position: absolute;
+  inset: 0;
+}
+#hunt .ht-flare {
+  background: radial-gradient(#fff7d7, #ffeba488 21%, transparent 55%);
+  opacity: 0;
+}
+#hunt .ht-fade {
+  background: #0a1113;
+  opacity: 0;
+}
+#hunt .ht-glass,
+#hunt .ht-wheel {
+  --diam: min(96vw, 93vh);
+  width: var(--diam);
+  height: var(--diam);
+  margin: auto;
+  border-radius: 50%;
+}
+#hunt .ht-glass {
+  border: 3px solid #080d0e;
+  box-shadow:
+    0 0 0 2px #60686680,
+    0 0 0 7px #131918,
+    0 0 0 9px #3f4545,
+    0 0 0 100vmax #070d0fec,
+    inset 0 0 6px 6px #142b2670,
+    inset 0 0 3vmin 2vmin #11292785;
+  background: radial-gradient(
+    transparent 44%,
+    #577c7022 61%,
+    #50666470 67%,
+    #d3efeb75 69%
+  );
+}
+#hunt .ht-glass i {
+  position: absolute;
+  display: block;
+  height: 1px;
+  width: 48%;
+  left: 0;
+  top: 50%;
+  background: #080e0f;
+  transform-origin: calc(var(--diam) * 0.5 - 3px) center;
+}
+#hunt .ht-glass i:nth-child(2) {
+  rotate: 90deg;
+}
+#hunt .ht-glass i:nth-child(3) {
+  rotate: 180deg;
+}
+#hunt .ht-glass i:nth-child(4) {
+  rotate: 270deg;
+}
+#hunt .ht-glass i:before,
+#hunt .ht-glass i:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -2px;
+  height: 5px;
+  width: 52%;
+  background: #0a1313;
+}
+#hunt .ht-glass i::after {
+  left: 52%;
+  width: 48%;
+  background: repeating-linear-gradient(
+    90deg,
+    #090e0d 0 1px,
+    transparent 1px calc(var(--diam) * 0.032)
+  );
+}
+#hunt .ht-glass:after,
+#hunt .ht-wheel:after,
+#hunt .ht-wheel:before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 4px;
+  height: 4px;
+  border: 1px solid #1117;
+  background: #edf6df;
+  border-radius: 50%;
+  box-shadow: 0 0 3px #070a0a;
+}
+#hunt .ht-wheel:before {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #fff9;
+  background: none;
+}
+#hunt .ht-glass:after {
+  background: #ff8f4f;
+  box-shadow: 0 0 6px #ca2a0c;
+}
+#hunt.ht-steady .ht-glass:after {
+  background: #9bfff2;
+  box-shadow: 0 0 6px #02cdba;
+}
+#hunt .ht-card,
+#hunt .ht-help,
+#hunt .ht-controls {
+  position: absolute;
+  left: var(--left);
+  right: var(--right);
+  margin: 0 auto;
+  text-align: center;
+}
+#hunt .ht-controls {
+  bottom: calc(var(--foot) + 24px);
+  justify-content: flex-end;
+}
+#hunt .ht-controls button {
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 50%;
+  width: clamp(68px, 13vmin, 90px);
+  aspect-ratio: 1;
+}
+#hunt .ht-controls button:first-child {
+  margin-right: auto;
+}
+#hunt .ht-controls button[aria-pressed='true'] {
+  color: #b3eee6;
+  background: #122222eb;
+  border-color: #bdf3eb;
+}
+#hunt [data-act='focus'] {
+  background:
+    linear-gradient(#162428, #162428) padding-box,
+    conic-gradient(var(--air) var(--breath), #394744 0deg) border-box;
+  border: 3px solid transparent;
+}
+#hunt [data-act='shoot'] {
+  width: clamp(75px, 15vmin, 104px);
+  color: #31230e;
+  background: #f7cf70;
+  border-color: #ffeda8;
+}
+#hunt [data-act='shoot'][aria-disabled='true'] {
+  background: #182321cc;
+  border: 1px dashed #fff6;
+  color: #eee9dbbc;
+}
+#hunt [data-act='shoot'] b {
+  font: 700 clamp(17px, 3.21vmin, 22px)/1.3 var(--serif);
+}
+#hunt .ht-card {
+  bottom: calc(var(--foot) + clamp(75px, 15vmin, 104px) + 40px);
+  font-size: clamp(12px, 2.71vmin, 15px);
+}
+#hunt .ht-card span:not(:empty) {
+  display: inline-block;
+  padding: 7px 13px;
+  background: #101919ce;
+  border-radius: 7px;
+}
+#hunt .ht-help {
+  bottom: var(--foot);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  transition: opacity 0.18s;
+}
+#hunt.ht-ending :is(.ht-controls, .ht-help, .ht-weather) {
+  visibility: hidden;
+}
+#hunt.ht-ending .ht-actions {
+  visibility: hidden;
+}
+#hunt.ht-ending .ht-card {
+  bottom: 14%;
+  font-size: clamp(16px, 3.75vmin, 25px);
+  font-family: var(--serif);
+  letter-spacing: 0.11em;
+}
+#hunt .ht-pause:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  background: #091314cf;
+  cursor: auto;
+}
+#hunt .ht-pause h2 {
+  font: 700 26px/1.4 var(--serif);
+  letter-spacing: 0.18em;
+  text-align: center;
+  margin: 0 0 12px;
+}
+#hunt .ht-pause button {
+  padding: 0 28px;
+}
+#hunt [data-act='resume'] {
+  background: var(--brass);
+  color: #242113;
+}
+@media (pointer: coarse), (max-width: 660px), (max-height: 590px) {
+  #hunt kbd {
+    display: none;
+  }
+}
+@media (max-height: 590px) and (orientation: landscape) {
+  #hunt .ht-controls {
+    bottom: var(--foot);
+  }
+  #hunt .ht-controls button {
+    width: 60px;
+  }
+  #hunt [data-act='shoot'] {
+    width: 68px;
+  }
+  #hunt .ht-card {
+    bottom: calc(var(--foot) + 6px);
+    left: calc(var(--left) + 74px);
+    right: calc(var(--right) + 130px);
+  }
+  #hunt .ht-help {
+    display: none;
+  }
+  #hunt.ht-ending .ht-card {
+    left: var(--left);
+    right: var(--right);
+  }
+}

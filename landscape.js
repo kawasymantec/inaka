@@ -450,7 +450,7 @@ const pebbles = texture(768, 768, (a, w, h) => {
   function rand() {
     return (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   }
-  a.fillStyle = '#374540'
+  a.fillStyle = '#393937'
   a.fillRect(0, 0, w, h)
   for (let i = 0; i < 3400; i++) {
     const x = rand() * w,
@@ -460,10 +460,11 @@ const pebbles = texture(768, 768, (a, w, h) => {
     a.translate(x, y)
     a.rotate(rand() * pi * 2)
     const g = a.createLinearGradient(-r, -r, r, r)
-    const l = 32 + rand() * 35
-    g.addColorStop(0, 'hsl(45,12%,' + l + '%)')
-    g.addColorStop(0.7, 'hsl(50,9%,' + l * 0.62 + '%)')
-    g.addColorStop(1, '#1e2928')
+    const l = 25 + rand() * 42
+    const hue = rand() < 0.55 ? '36,9%,' : '212,6%,'
+    g.addColorStop(0, 'hsl(' + hue + l + '%)')
+    g.addColorStop(0.7, 'hsl(' + hue + l * 0.62 + '%)')
+    g.addColorStop(1, '#212222')
     a.fillStyle = g
     a.beginPath()
     a.ellipse(0, 0, r, (0.5 + rand() * 0.46) * r, 0, 0, pi * 2)
@@ -473,10 +474,13 @@ const pebbles = texture(768, 768, (a, w, h) => {
 })
 pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
 export const riffles = rippleMap()
-const water = new T.MeshPhongMaterial({
-  color: 0x6a9997,
+const water = new T.MeshLambertMaterial({
   side: T.DoubleSide,
-  shininess: 112,
+  transparent: true,
+  // The surface is a single sheet. Keep its depth for spray, wakes and
+  // the post-process, but let the bed, stones and wading feet show through.
+  forceSinglePass: true,
+  depthWrite: true,
 })
 water.onBeforeCompile = (shader) => streamProgram(shader, false)
 function streamProgram(shader, wet) {
@@ -489,14 +493,14 @@ function streamProgram(shader, wet) {
     ripple: { value: riffles },
   })
   shader.vertexShader =
-    'attribute vec4 flow; varying vec4 river; varying float brook;\n' +
+    'attribute vec4 flow; attribute float column; varying vec4 river; varying float waterDepth;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nbrook=step(1.5,flow.w); river=vec4(flow.xyz,flow.w-2.*brook);',
+      '#include <begin_vertex>\nriver=flow; waterDepth=column;',
     )
   shader.fragmentShader =
     `
-  varying vec4 river; varying float brook;
+  varying vec4 river; varying float waterDepth;
   uniform sampler2D gravel,ripple;
   uniform float uTime;
   ${streamMotion}
@@ -528,19 +532,27 @@ function streamProgram(shader, wet) {
     }
     vec3 wake=ripples(p,uTime,velocity);
     waves+=wake.xy*16.;
-    vec3 N=normalize(vec3(waves.x*.048*nearWave,1.,waves.y*.051*nearWave));
+    vec3 N=normalize(vec3(waves.x*.061*nearWave,1.,waves.y*.064*nearWave));
     vec3 ray=reflect(eye,N);
     vec3 mirror=reflected(at,ray,STREAM_SURFACE,waves*vec2(.007,.014)*nearWave);
-    vec3 bed=texture2D(gravel,p*.42+.051*waves).rgb;
-    float edge=1.-smoothstep(.01,1.1,river.z);
-    float fresnel=pow(1.-clamp(dot(-eye,N),0.,1.),3.);
-    float caustic=.93+.15*(1.-.75*broad)*sin(3.7*waves.x+2.2*waves.y);
-    vec3 base=mix(vec3(.029,.098,.089),bed*vec3(.63,.86,.69),.43+.48*edge);
-    // The shallow, clear creeks pick up warm gravel below and green
-    // banks on either side instead of reflecting a broad blue sky.
-    base=mix(base,bed*vec3(.81,.91,.69)+vec3(.007,.027,.022),.68*brook);
-    base=base*caustic*(.39+outgoingLight*2.7);
-    vec3 specularTint=mix(vec3(.69,.91,.96),vec3(1.),fresnel);
+    // Follow the refracted ray down to the gravel. At the waterline its
+    // path and distortion vanish together. The depth here is vertical,
+    // unlike river.z which measures distance from the bank.
+    float facing=clamp(dot(-eye,N),0.,1.);
+    vec3 below=refract(eye,N,.75);
+    float path=max(0.,waterDepth)/max(.5,-below.y);
+    vec2 gravelAt=p+below.xz*path;
+    // A second, larger scale breaks up the gravel bars without having
+    // them drift downstream with the capillary waves.
+    vec3 bars=texture2D(ripple,gravelAt/8.13).rgb;
+    vec3 bed=texture2D(gravel,gravelAt*.42+.028*bars.xy).rgb;
+    bed*=.21+.31*bars.z;
+    float caustic=.39*(1.-broad)*sin(3.7*waves.x+2.2*waves.y);
+    vec3 base=bed*(outgoingLight+caustic*reflectedLight.directDiffuse);
+    // Reflect only 2% at normal incidence. Broaden the transition on
+    // broken water so a low camera still reads the sky and banks.
+    float fresnel=.021+.966*pow(1.-facing,2.14);
+    float transmission=exp(-2.07*path);
     float spec=clamp(dot(N,normalize(sunRay-eye)),0.,1.);
     // Broaden the sun's glint across the unresolved normals. Reduce
     // intensity in proportion to the exponent to retain its energy.
@@ -553,22 +565,28 @@ function streamProgram(shader, wet) {
     // stretch along the direction of flow before breaking around the bank.
     float shore=1.-smoothstep(.81,1.97,river.z);
     float froth=clamp(moving.z*(1.1+2.25*shore),0.,1.)*smoothstep(.055,.34,river.z);
-    outgoingLight=mix(base,mirror*specularTint,.32+.61*fresnel-.13*edge-.118*brook*(1.-fresnel));
-    outgoingLight=mix(outgoingLight,vec3(.593,.684,.696)*(.41+outgoingLight),froth*.66*nearWave);
+    float foam=froth*nearWave*(.22+.29*froth);
+    vec3 whitewater=min(vec3(.69),outgoingLight*.37);
+    outgoingLight=mix(base*(1.-transmission),mirror,fresnel);
+    outgoingLight=mix(outgoingLight,whitewater,foam);
     ${wet ? 'glitter*=1.-.88*showerRate;' : ''}
     outgoingLight+=glitter*mix(vec3(1.,.92,.71),vec3(1.,.61,.315),max(twilight,dawn));
     outgoingLight+=wake.z*nearWave*vec3(.25,.34,.38)*uSkyTint;
     ${
       wet
         ? `
-    outgoingLight=mix(outgoingLight,base,.117*showerRate);
+    outgoingLight=mix(outgoingLight,base*(1.-transmission),.117*showerRate);
     outgoingLight+=impacts.z*vec3(.177,.218,.235)*uSkyTint;
     `
         : ''
     }
     // A deck screens both the sky and its reflected light. Keep the
     // darkness even beyond the moving shadow cascade.
-    outgoingLight*=1.-.79*smoothstep(0.,1.,river.w);
+    float shade=1.-.79*smoothstep(0.,1.,river.w);
+    // Normal blending contributes the rest from the real submerged scene.
+    float clear=transmission*(1.-fresnel)*(1.-foam)*(1.-clamp(glitter,0.,1.));
+    diffuseColor.a=1.-clear*shade;
+    outgoingLight*=shade/diffuseColor.a;
     #include <opaque_fragment>`,
     )
 }
@@ -605,6 +623,7 @@ function terrainTile(x, z, lots) {
   const waterIndex = [],
     waterPos = [],
     flow = [],
+    column = [],
     wet = new Map()
   const center = {}
   function vertex(u, v) {
@@ -624,7 +643,8 @@ function terrainTile(x, z, lots) {
       bank = center.bank
       wet.set(index, waterPos.length / 3)
       waterPos.push(u, level, v)
-      flow.push(vx, vz, depth, center.shade + (center.r < 1 ? 2 : 0))
+      flow.push(vx, vz, depth, center.shade)
+      column.push(level - y)
       recordStream(u, v, center)
     }
     pos.push(u, y, v)
@@ -728,14 +748,10 @@ function terrainTile(x, z, lots) {
   }
   tile.userData.tile = terrainExtent(x + 50, z + 50, hasPaddy)
   if (waterIndex.length) {
-    const patch = mesh(
-      waterLayer,
-      geometry(waterPos, waterIndex, flow, 'flow', 4),
-      water,
-      0,
-      0,
-      0,
-    )
+    const sheet = geometry(waterPos, waterIndex, flow, 'flow', 4)
+    sheet.setAttribute('column', new T.Float32BufferAttribute(column, 1))
+    const patch = mesh(waterLayer, sheet, water, 0, 0, 0)
+    patch.renderOrder = -2
     patch.castShadow = false
     // The far bank and its water must leave the view together. Otherwise
     // a 100 m section of stream can vanish while the bed is still visible.

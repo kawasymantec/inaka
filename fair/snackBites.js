@@ -14,17 +14,9 @@ const basis = new Q().setFromRotationMatrix(
 
 // Make a morph on Haru's right hand only, leaving the wrist ring, the
 // palm, the photographed UVs and the character's default hand intact.
-// Each finger in hands.js consists of two halves of twelve rings.
-function pinch(hand, units) {
-  const mesh = hand.children.find((o) => o.isMesh)
-  const geo = mesh.geometry
+function pinch(mesh, geo) {
+  const { digits, thumb } = geo.userData.grip
   const { position, normal } = geo.attributes
-  const rings = 12,
-    stride = 6,
-    first = 18 * 22,
-    thumb = first + 4 * rings * 2 * stride
-  if (position.count !== thumb + 140 || mesh.morphTargetInfluences?.length)
-    return () => {}
   const target = geo.clone(),
     p = position.clone(),
     n = normal.clone()
@@ -41,21 +33,24 @@ function pinch(hand, units) {
     v.fromBufferAttribute(normal, k).applyQuaternion(q)
     n.setXYZ(k, v.x, v.y, v.z)
   }
-  for (let i = 0; i < 4; i++) {
+  function midpoint(first, second, stride) {
+    center.set(0, 0, 0)
+    for (let k = 0; k < stride; k++)
+      center
+        .add(pt.fromBufferAttribute(position, first + k))
+        .add(pt.fromBufferAttribute(position, second + k))
+    center.multiplyScalar(0.5 / stride)
+  }
+  for (const [i, { first, stride, joints }] of digits.entries()) {
     const extra =
       i === 0
         ? [0, -0.224, -0.606, -0.935]
         : [0, -0.23 - 0.078 * i, -0.567 - 0.074 * i, -0.76 - 0.083 * i]
-    for (let j = 0; j < rings; j++) {
-      const at = first + (i * 2 * rings + j) * stride
-      const second = at + rings * stride
-      center.set(0, 0, 0)
-      for (let k = 0; k < stride; k++)
-        center
-          .add(pt.fromBufferAttribute(position, at + k))
-          .add(pt.fromBufferAttribute(position, second + k))
-      center.multiplyScalar(0.5 / stride)
-      q.setFromAxisAngle(z, extra[j === 0 ? 0 : j < 4 ? 1 : j < 7 ? 2 : 3])
+    for (let j = 0; j < joints.length; j++) {
+      const at = first + j * stride
+      const second = at + joints.length * stride
+      midpoint(at, second, stride)
+      q.setFromAxisAngle(z, extra[joints[j]])
       if (j === 0) next.copy(center)
       else next.add(v.subVectors(center, prev).applyQuaternion(q))
       for (let k = 0; k < stride; k++) {
@@ -65,16 +60,19 @@ function pinch(hand, units) {
       prev.copy(center)
     }
   }
-  center.set(-0.016, -0.046, -0.031).multiplyScalar(units / mesh.scale.x)
+  const base = thumb.first + 2 * thumb.stride
+  const half = thumb.rows * thumb.stride
+  midpoint(base, base + half, thumb.stride)
   next.copy(center)
   const axis = new V(-0.132, 0.011, -0.24)
   const angle = axis.length()
   axis.normalize()
-  for (let j = 3; j < 10; j++) {
+  for (let j = 3; j < thumb.rows; j++) {
     q.setFromAxisAngle(axis, angle * Math.min(1, (j - 2) / 3))
-    for (let k = 0; k < 7; k++) {
-      bend(thumb + j * 7 + k)
-      bend(thumb + 70 + j * 7 + k)
+    for (let k = 0; k < thumb.stride; k++) {
+      const at = thumb.first + j * thumb.stride + k
+      bend(at)
+      bend(at + half)
     }
   }
   // Switch to one extra morph for the duration of the gesture. The
@@ -100,10 +98,6 @@ function utensil(hand, units, ice, morsel, material) {
   const root = group(hand)
   root.visible = false
   root.name = ice ? 'snack-spoon' : 'snack-pick'
-  root.position
-    .copy(grip)
-    .addScaledVector(shaft, ice ? 0.096 : 0.097)
-    .multiplyScalar(units)
   root.quaternion.copy(basis)
   root.scale.setScalar(units)
   const handle = ice
@@ -165,6 +159,10 @@ export function bites(hero) {
   const pos = hero.g.position,
     last = pos.clone()
   const left = [hero.hands[0], hero.elbows[0], hero.arms[0]]
+  // Save the bare hand before jogging or a handle lends it a pose.
+  const mesh = hand.children.find((o) => o.isMesh)
+  const rest = mesh.geometry
+  const scale = mesh.scale.clone()
   let curl,
     tool,
     still = 0,
@@ -190,12 +188,18 @@ export function bites(hero) {
     weight = still = 0
   }
   function equip(isIce, morsel, material) {
-    curl ??= pinch(hand, units)
+    curl ??= pinch(mesh, rest)
     return utensil(hand, units, isIce, morsel, material)
   }
   function plan(food, dt, rise, left, portion) {
     tool = food.tool
     ice = food.ice
+    tool.root.position
+      .copy(grip)
+      .multiply(mesh.scale)
+      .divide(scale)
+      .addScaledVector(shaft, ice ? 0.096 : 0.097)
+      .multiplyScalar(units)
     const speed =
       Math.hypot(pos.x - last.x, pos.z - last.z) / Math.max(dt, 0.0001)
     last.copy(pos)

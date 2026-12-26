@@ -1,0 +1,168 @@
+#panel.hunt-note {
+  background:
+    repeating-linear-gradient(170deg, #ecdfbc05 0 1px, transparent 1px 4px),
+    linear-gradient(137deg, #233842fa, #0e1f26fa);
+  color: #fff8eb;
+  border-radius: 5px;
+  border: 1px solid #e6d29a62;
+  border-top: 3px solid #dbbd79;
+  box-shadow: 0 13px 64px #080f17a8;
+  padding: clamp(16px, 4vmin, 32px);
+}
+#panel.hunt-note h2 {
+  color: #f6d493;
+  margin-bottom: 0.28em;
+}
+.hv-name {
+  font-size: 0.86em;
+  letter-spacing: 0.1em;
+  color: #bbdbd1;
+}
+#panel.hunt-note p {
+  margin: 0.92em 0;
+  line-height: 1.72;
+}
+.hv-method {
+  display: grid;
+  grid-template-columns: 3.1em 1fr;
+  gap: 0.34em 0.7em;
+  padding: 1em 1.13em;
+  background: #09131c6e;
+  border-left: 2px solid #a4c8c3;
+  margin: 0.5em 0;
+  font-size: clamp(12px, 2.2vmin, 14px);
+}
+.hv-method b {
+  color: #f1d994;
+}
+#panel.hunt-note > small {
+  display: block;
+  color: #dfd9be;
+  line-height: 1.6;
+  margin-bottom: 0.85em;
+}
+.hv-score,
+.hv-award {
+  display: flex;
+  gap: 0.92em;
+  align-items: center;
+  padding: 0.76em 0;
+  margin-bottom: 0.98em;
+  border-block: 1px solid #b9d1c03a;
+}
+.hv-score b {
+  color: #f8d292;
+  font-size: 1.33em;
+}
+.hv-score span,
+.hv-score small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.hv-award {
+  font: 700 1.16em var(--serif);
+  color: #f4dda9;
+  margin: 0.62em 0;
+}
+.hv-award span {
+  display: grid;
+  place-items: center;
+  color: #173675;
+  border-radius: 50%;
+  width: 2.66em;
+  height: 2.66em;
+  background: radial-gradient(
+    ellipse at 26% 31%,
+    #fffdf4,
+    #edf4ed 47%,
+    #bdd5d9 74%,
+    #355880 82%
+  );
+  border: 2px solid #dcc16d;
+  box-shadow:
+    inset 0 0 0 4px #244375,
+    0 3px 7px #08152a7c;
+}
+.hv-award svg {
+  width: 78%;
+  height: 78%;
+}
+#panel.hunt-note button {
+  margin: 3px 7px 3px 0;
+  min-height: 42px;
+  border-radius: 4px;
+}
+#panel.hunt-note .primary {
+  background: linear-gradient(164deg, #ffde95, #eebf67);
+  border-color: #f3d295;
+}
+@media (max-width: 450px), (max-height: 490px) {
+  #panel.hunt-note {
+    font-size: 14px;
+  }
+  #panel.hunt-note h2 {
+    font-size: 21px;
+  }
+  #panel.hunt-note button {
+    font-size: 13px;
+    padding: 9px;
+  }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  #panel.hunt-note {
+    padding: 12px 18px;
+  }
+  #panel.hunt-note h2 {
+    display: inline-block;
+    margin-right: 1em;
+  }
+  .hv-name {
+    display: inline;
+  }
+  #panel.hunt-note p {
+    margin: 0.6em 0;
+  }
+  .hv-method {
+    grid-template-columns: 3em 1.5fr 3em 1fr;
+    gap: 0.25em;
+    padding: 0.7em;
+  }
+}
+
+.hv-points {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3em 0.75em;
+  flex-wrap: wrap;
+  margin-bottom: 0.65em;
+  color: #c8e7de;
+  font-size: clamp(12px, 2.1vmin, 14px);
+}
+.hv-points b {
+  color: #ffedcc;
+}
+
+#overlay:has(.hunt-detail) {
+  background: linear-gradient(transparent 52%, #07142085);
+  backdrop-filter: none;
+  place-content: end center;
+  padding: 0 0 max(30px, env(safe-area-inset-bottom));
+}
+#panel.hunt-detail {
+  width: min(92vw, 540px);
+  max-height: 48vh;
+}
+body:has(#overlay:not([hidden]) .hunt-detail) #hud > :not(#credit) {
+  visibility: hidden;
+}
+@media (orientation: landscape) {
+  #overlay:has(.hunt-detail) {
+    background: linear-gradient(90deg, transparent 43%, #07142085);
+    place-content: center end;
+    padding: 0 max(3vw, env(safe-area-inset-right)) 0 0;
+  }
+  #panel.hunt-detail {
+    width: min(46vw, 540px);
+    max-height: 85vh;
+  }
+}

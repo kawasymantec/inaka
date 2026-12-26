@@ -99,7 +99,7 @@ export function getInOrOut(hero, car, crowd, enter, yaw, finish) {
       side,
       smooth(s, 0, 0.247) * (1 - smooth(s, 0.374, 0.516)),
     )
-    hero.motion.update(dt, 0, null)
+    hero.motion.update(dt, 0, null, false)
     const target = enter ? firstView : heading
     const final = enter ? heading : firstView
     const start = initial + angle(target - initial) * smooth(elapsed, 0, 0.488)
@@ -111,7 +111,8 @@ export function getInOrOut(hero, car, crowd, enter, yaw, finish) {
         p.y = footing(p.x, p.z)
         hero.g.rotation.y = heading
       }
-      hero.motion.reset()
+      // Keep the arms down through the last step out of the cab.
+      hero.motion.reset(false)
       finish(enter)
     }
     return facing
@@ -129,7 +130,7 @@ export function getInOrOut(hero, car, crowd, enter, yaw, finish) {
           crowd.stumble,
           (dx, dz) => crowd.walk(p, dx, dz, false),
         )
-        const events = hero.motion.update(dt, crowd.stumble, null)
+        const events = hero.motion.update(dt, crowd.stumble, null, false)
         if (events.step) onStep(events.step, false)
         if (length(p, target) < 0.086) steps.shift()
         stuck = length(p, target) > d - 0.00065 ? stuck + dt : 0
@@ -147,7 +148,7 @@ export function getInOrOut(hero, car, crowd, enter, yaw, finish) {
           p.copy(enterSide)
           p.y = footing(p.x, p.z)
           hero.g.rotation.y = heading
-          hero.motion.reset()
+          hero.motion.reset(false)
         }
       }
       return animate(dt)

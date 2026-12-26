@@ -3,6 +3,9 @@ import { cargoProp } from './streetCargo.js'
 import { gradeMemorial, buildMemorial, isMemorialTree } from './memorial.js'
 import { gradeKiyomasa, buildKiyomasa, isKiyomasaTree } from './kiyomasa.js'
 import { plantRoom, reserveGround } from './planting.js'
+import { homeId, prepareHome, buildHome } from './haruHome/index.js'
+import { prepareGardens } from './gardening/plots.js'
+import { gradePracticePlots } from './farming/plots.js'
 import { buildPropertyEdges } from './propertyEdges.js'
 import { gradeFarmyards, buildFarmyards, farmLots } from './farmyards.js'
 import { gradeShrine, createShrine, isShrineTree } from './shrine.js'
@@ -75,7 +78,10 @@ import {
 const layout = fitDwellings(rawLayout)
 await checkpoint(0.08, '山と川の地形を読み込み中')
 let residentialMask = gradeDwellings(layout)
+prepareHome()
 gradeFarmyards(residentialMask)
+gradePracticePlots()
+prepareGardens()
 gradeShrine()
 gradeMemorial(residentialMask)
 gradeKiyomasa(residentialMask)
@@ -168,7 +174,7 @@ function lampPaper(light) {
 }
 const lamp = lampPaper(false),
   ivory = lampPaper(true)
-export function chimes(p, n, w, y, z) {
+export function chimes(p, n, w, y, z, reserve = -1) {
   let beam = group(p, 0, y, z)
   box(beam, dark, 0, 0, 0, w, 0.075, 0.075)
   let start = group(beam),
@@ -178,6 +184,9 @@ export function chimes(p, n, w, y, z) {
       b = -0.22 - rand() * 0.18
     positions.push([x, b, Math.floor(rand() * 8), rand()])
   }
+  // Leave the last family chime its own hook. Consume the same random
+  // draws so that everything generated after this gate stays in place.
+  if (reserve >= 0) positions.splice(reserve, 1)
   bellRow(start, positions)
   bells.push(start)
 }
@@ -441,7 +450,14 @@ import { finishRoofscape, contactLine } from './architecture.js'
 await checkpoint(0.19, '窯元通りの建物を組み立て中')
 let batchStart = performance.now()
 for (const [i, item] of layout.houses.entries()) {
-  house(item)
+  if (item[0] !== homeId) house(item)
+  else {
+    // The home replaces a house without changing the order of shop
+    // finishes, the sampled roof height or the decoration draws downstream.
+    count++
+    rand()
+    rand()
+  }
   if ((i & 7) === 7 && performance.now() - batchStart > 68) {
     await checkpoint(0.19 + (0.29 * (i + 1)) / layout.houses.length)
     batchStart = performance.now()
@@ -711,7 +727,7 @@ sign(
   false,
 )
 bake(festival)
-chimes(festival, 14, 7.7, 3.17, 0)
+chimes(festival, 14, 7.7, 3.17, 0, 7)
 for (let [x, z] of [
   [89, 79],
   [99.6, 79],
@@ -804,7 +820,7 @@ for (let y of [0.1, 1.16]) box(depot, 0x694322, 0, y, 0, 1.65, 0.123, 1.17)
 sign(depot, '取扱注意', 0, 0.65, 0.56, 1.16, 0.44, '#d2bd8f', '#82261b', false)
 block(70, 8, 1.54, 1.1, false, pi * 0.5, 1.25)
 bake(depot)
-buildPropertyEdges(layout, farmLots)
+buildPropertyEdges(layout, new Set([...farmLots, homeId]))
 // Join static props by geometry and material. Dynamic items keep their own transforms.
 export const glow = new T.SpriteMaterial({
   map: texture(64, 64, (a) => {
@@ -917,6 +933,7 @@ function trim(parent) {
   }
 }
 trim(scene)
+export const haruHome = buildHome()
 await checkpoint(1, '素材を読み込み中')
 export const bellLocations = bells.map((b) =>
   b.getWorldPosition(new T.Vector3()),

@@ -1,4 +1,5 @@
 import { T, pi, texture, mesh, box } from './engine.js'
+import { well } from './shops/nabeshima/painter.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // Painting is on the turned surface. The inside wall, rolled lip, shadowed
@@ -508,7 +509,35 @@ const enamel = new T.MeshPhongMaterial({
   emissive: 0x241905,
   emissiveMap: plateMap,
 })
-const disc = new T.CircleGeometry(1, 28)
+// The outer and inner wall share a rim. Map the painted well onto the
+// existing curved surface so no second disc floats over the plate.
+const paintedWells = [2962, 2967, 2961, 2946, 2956, 2963, 2945].map((id) => {
+  const map = texture(512, 512, (c) => well(c, id, 256, 256, 256, false))
+  const glaze = enamel.clone()
+  glaze.map = glaze.emissiveMap = map
+  glaze.specular.setHex(0x636f81)
+  return glaze
+})
+const paintedDisplay = [...paintedWells, enamel, waves]
+let itemNumber = 0
+const disc = plate.clone()
+{
+  const { position: p, uv } = disc.attributes
+  const faces = plate.index.array.slice()
+  const outside = [],
+    inside = []
+  for (let i = 0; i < faces.length; i += 3) {
+    // The profile passes the rolled lip at row 7.
+    const points = [faces[i], faces[i + 1], faces[i + 2]]
+    const upper = points.every((j) => j % 12 >= 7)
+    ;(upper ? inside : outside).push(...points)
+  }
+  disc.setIndex(inside)
+  plate.setIndex(outside)
+  for (let j = 0; j < p.count; j++) {
+    uv.setXY(j, 0.5 + p.getX(j) * 0.512, 0.5 - p.getZ(j) * 0.512)
+  }
+}
 const pigment = new T.MeshPhongMaterial({
   color: 0xe6e4d6,
   shininess: 72,
@@ -522,6 +551,7 @@ for (const material of [
   pigment,
   enamel,
   waves,
+  ...paintedWells,
   morningGlory,
 ]) {
   material.userData.fine = 19
@@ -561,30 +591,16 @@ export function pottery(g, x, y, z, model, h, style = 0, summer = false) {
   }
   const flat = model === 'dish'
   if (model === 'plate' || hung || flat) {
-    // Bend the face of each upright plate to match its rim.
-    if (!disc.userData.shaped) {
-      const p = disc.attributes.position
-      for (let i = 1; i < p.count; i++) p.setZ(i, 0.15)
-      disc.computeVertexNormals()
-      disc.userData.shaped = true
-    }
     const s = h * 0.5
     const cy = flat ? y : y + s
     const o = mesh(g, plate, pigment, x, cy, z, s, s, s)
     const pitch = flat ? -pi * 0.5 : hung ? 0 : -0.25
     o.rotation.x = pi * 0.5 + pitch
-    const face = mesh(
-      g,
-      disc,
-      summer ? morningGlory : style % 3 ? enamel : waves,
-      x,
-      cy - 0.09 * s * Math.sin(pitch),
-      z + 0.09 * s * Math.cos(pitch),
-      0.99 * s,
-      0.99 * s,
-      s,
-    )
-    face.rotation.x = pitch
+    const pattern = summer
+      ? morningGlory
+      : paintedDisplay[itemNumber++ % paintedDisplay.length]
+    const face = mesh(g, disc, pattern, x, cy, z, s, s, s)
+    face.rotation.x = o.rotation.x
     if (!hung && !flat)
       box(g, 0x2e2119, x, y + 0.025, z + 0.01, s * 1.32, 0.04, s * 0.89)
     return

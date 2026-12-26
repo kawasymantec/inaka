@@ -1,0 +1,331 @@
+#overlay:has(.story-book) {
+  background: radial-gradient(ellipse at center, #10283855, #051720b0);
+  backdrop-filter: blur(5px);
+}
+#panel.story-book {
+  --indigo: #183e5b;
+  --verm: #a33d2c;
+  width: min(92vw, 540px);
+  max-height: min(
+    90dvh,
+    calc(
+      100dvh - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px) - 18px
+    )
+  );
+  border-radius: 3px 12px 12px 3px;
+  padding: clamp(16px, 4.6vw, 32px) clamp(16px, 5.4vw, 34px);
+  padding-left: clamp(23px, 6.5vw, 42px);
+  color: #292e31;
+  background:
+    linear-gradient(
+      90deg,
+      #183952 0 6px,
+      #345978 6px 9px,
+      #00142a27 9px,
+      transparent 19px
+    ),
+    repeating-linear-gradient(117deg, #75441b04 0 1px, transparent 1px 4px),
+    linear-gradient(112deg, #fffdf3, #f3eedf);
+  border: 1px solid #ded5bc;
+  box-shadow:
+    0 12px 72px #0d152981,
+    0 3px #cabfa5,
+    0 5px #f0ecd9,
+    0 6px #a99e84;
+  overscroll-behavior: contain;
+  color-scheme: light;
+}
+#panel.story-book h2 {
+  color: var(--indigo);
+  position: relative;
+  padding-bottom: 14px;
+  padding-right: 36px;
+  margin: 0 0 14px;
+  border-bottom: 3px double #304d6266;
+  font-size: clamp(21px, 5.3vw, 28px);
+  letter-spacing: 0.08em;
+}
+.diary-kicker {
+  display: block;
+  font: 600 11px/1.5 sans-serif;
+  letter-spacing: 0.16em;
+  margin-bottom: 5px;
+  color: #665c4d;
+}
+.story-book h2 i {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  color: var(--verm);
+  font: bold 16px/1 var(--serif);
+  outline: 1px solid currentColor;
+  border: 1.5px solid currentColor;
+  outline-offset: 1px;
+  transform: rotate(5deg);
+  border-radius: 3px;
+  padding: 3px;
+}
+.diary-entry {
+  color: #343532;
+  font: 600 clamp(14px, 3.7vw, 16px)/1.9 var(--serif);
+  margin: 10px 0 17px;
+  line-break: strict;
+  text-wrap: pretty;
+}
+#panel.story-book button {
+  color: var(--indigo);
+  background: transparent;
+  font-weight: 700;
+  border-radius: 5px;
+  border: 1px solid #183e5b42;
+  margin: 4px 5px 0 0;
+  padding: 11px 16px;
+}
+#panel.story-book button.primary {
+  background: var(--indigo);
+  color: #fffdf1;
+}
+#panel.story-book button:focus-visible {
+  outline: 3px solid #b46917;
+  outline-offset: 2px;
+}
+.diary-motifs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(5px, 1.5vw, 12px);
+  margin: 8px 0 16px;
+}
+#panel.story-book .diary-motifs button {
+  padding: 8px 2px;
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  background: linear-gradient(155deg, #fffc, #ffffff52);
+}
+#panel.story-book .diary-motifs .following {
+  outline: 1px solid var(--verm);
+  background: #bc452309;
+}
+.diary-motifs canvas,
+.diary-detail canvas {
+  width: min(84%, 75px);
+  height: auto;
+  border-radius: 50%;
+  border: 1px solid #899da8;
+  box-shadow: 0 2px 3px #091f3629;
+  margin-bottom: 4px;
+}
+.diary-motifs button:not(.acquired) canvas {
+  filter: grayscale(0.9) sepia(0.35);
+  opacity: 0.56;
+}
+.diary-motifs b,
+.diary-detail b {
+  font: bold 17px var(--serif);
+  letter-spacing: 0.1em;
+}
+.diary-motifs small,
+.diary-detail small {
+  display: block;
+  font-size: 11px;
+  color: #645e54;
+  margin-top: 2px;
+}
+.diary-motifs :is(.following, .acquired) small {
+  color: var(--verm);
+}
+.diary-detail {
+  color: var(--indigo);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.diary-detail canvas {
+  width: 96px;
+}
+.diary-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  letter-spacing: 0.12em;
+  color: var(--indigo);
+  font-size: 13px;
+}
+.diary-line b {
+  font-size: 14px;
+  color: var(--verm);
+  font-variant-numeric: tabular-nums;
+}
+.diary-marker {
+  font-size: 13px;
+  color: #8a3e23;
+  border-top: 1px dashed #87694757;
+  padding: 10px 0;
+  line-height: 1.6;
+}
+.diary-memory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  margin: 8px 0 16px;
+}
+#panel.story-book .diary-memory button,
+.diary-memory span {
+  margin: 0;
+  padding: 8px;
+  font-size: 12px;
+  color: #645e54;
+}
+#panel.story-book .diary-memory button {
+  color: var(--indigo);
+  background: #fff8;
+}
+.diary-path {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+#panel.story-book .diary-path button {
+  margin: 0;
+  text-align: left;
+  padding: 13px;
+  background: linear-gradient(105deg, #fffc, #ffffff59);
+}
+#panel.story-book .diary-path small {
+  color: var(--verm);
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.1;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  padding: 3px 5px;
+  margin-right: 10px;
+  vertical-align: 2px;
+}
+.diary-path b {
+  font: 700 18px var(--serif);
+}
+.diary-path span {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.68;
+  color: #393d3d;
+  margin-top: 5px;
+}
+@media (hover: hover) {
+  #panel.story-book :is(.diary-path, .diary-motifs) button:hover {
+    box-shadow: 0 1px 5px #15384f3b;
+    border-color: var(--indigo);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #panel.story-book {
+    width: min(85vw, 740px);
+    padding: 12px 24px;
+  }
+  #panel.story-book h2 {
+    font-size: 20px;
+    padding-bottom: 7px;
+    margin-bottom: 8px;
+  }
+  .story-book h2 i {
+    font-size: 13px;
+  }
+  .diary-entry {
+    margin: 6px 0 9px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .diary-motifs {
+    margin: 5px 0 8px;
+  }
+  #panel.story-book .diary-motifs button {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  .diary-motifs canvas {
+    width: 42px;
+    margin: 0;
+  }
+  .diary-marker {
+    padding: 4px;
+  }
+  .diary-path {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-bottom: 7px;
+  }
+  .diary-path b {
+    font-size: 15px;
+    display: block;
+    margin-top: 4px;
+  }
+  #panel.story-book .diary-path button {
+    padding: 8px;
+  }
+  .diary-path span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 375px) {
+  #panel.story-book button {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .diary-motifs small {
+    font-size: 10px;
+  }
+}
+body.tale-film #hud > :not(#credit) {
+  display: none !important;
+}
+.tale-film #tale-skip {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  color: #fff;
+  border-radius: 40px;
+  border: 1px solid #fff8;
+  background: #0a223199;
+  font-size: 13px;
+  padding: 12px 19px;
+  z-index: 10;
+}
+.tale-film #tale-title {
+  position: fixed;
+  left: max(5vw, env(safe-area-inset-left));
+  bottom: max(10dvh, env(safe-area-inset-bottom));
+  text-shadow:
+    0 1px 8px #071623,
+    0 0 18px #071623;
+  font: 700 clamp(24px, 5vw, 42px) var(--serif);
+  letter-spacing: 0.1em;
+  pointer-events: none;
+  z-index: 10;
+  color: #fff;
+}
+.tale-film #tale-title small {
+  display: block;
+  font: 600 13px sans-serif;
+  letter-spacing: 0.16em;
+  margin-bottom: 8px;
+  color: #ffe7ad;
+}
+@media (max-width: 560px) {
+  .tale-film #tale-title {
+    bottom: 17dvh;
+  }
+}
+
+/* A travel message from the previous scene must not cover the notebook. */
+#overlay:has(.story-book):not([hidden]) ~ #toast,
+body.tale-film #toast,
+body:has(#overlay:not([hidden])) #future,
+body:has(#overlay:not([hidden])) #haunt {
+  display: none;
+}

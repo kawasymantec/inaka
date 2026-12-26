@@ -5,11 +5,33 @@ let firing,
   bell,
   gear = 0,
   lastRev = -1
+import { silence, deliver, readAloud, warmVoice } from './voices.js'
+export {
+  mouth,
+  currentSpeaker,
+  silence,
+  voiceLabel,
+  nextVoice,
+} from './voices.js'
 export let muted = false
+export function warmLine(name) {
+  if (ctx && !muted) return warmVoice(name, clip)
+}
+export function line(name, person = 'haru') {
+  if (!ctx || muted) return
+  return deliver({ ctx, gain, load: clip, name, person })
+}
+export function whisper() {
+  return line('haru-whisper')
+}
+export function speak(person, text, kind, seed) {
+  if (!muted && ctx) readAloud(person, text, kind, seed)
+}
 export function unlock() {
   if (!window.AudioContext) return
   if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume()
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted')
+      ctx.resume().catch(() => {})
     return
   }
   ctx = new AudioContext()
@@ -31,6 +53,7 @@ export function unlock() {
 export function toggle() {
   unlock()
   muted = !muted
+  if (muted) silence()
   if (gain) gain.gain.value = muted ? 0 : 0.35
 }
 export function rev(n) {
@@ -379,7 +402,11 @@ export function door(close) {
   if (close) play(10.945, 0.811, 0.57)
   else play(8.398, 0.882, 0.71)
 }
-export function suspend() {
+export function audible() {
+  return !muted && ctx?.state === 'running'
+}
+export function suspend(keepVoice = false) {
+  if (!keepVoice) silence()
   if (ctx?.state === 'running') ctx.suspend()
 }
 

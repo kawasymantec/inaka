@@ -1,0 +1,81 @@
+.time-slip {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  color: #fff9eb;
+  touch-action: none;
+  user-select: none;
+  pointer-events: none;
+}
+.time-slip .afterglow {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #080e19c7, #070f1a42 20%, transparent 42%),
+    radial-gradient(ellipse at 51% 41%, transparent 43%, #08122966 106%);
+}
+.time-slip .summer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  position: absolute;
+  left: max(6.2vw, env(safe-area-inset-left));
+  bottom: max(10dvh, 50px, env(safe-area-inset-bottom));
+  gap: 0.42em 0.98em;
+  text-shadow:
+    0 2px 4px #071427,
+    0 2px 20px #030d19;
+  font: 600 clamp(15px, 2.38vmin, 27px)/1.16 var(--serif, serif);
+  letter-spacing: 0.122em;
+  white-space: nowrap;
+}
+.time-slip .summer i {
+  font:
+    400 2.49em/1 Georgia,
+    'Times New Roman',
+    serif;
+  letter-spacing: 0.02em;
+  grid-row: 1 / 3;
+  text-shadow: 0 1px 8px #061226;
+}
+.time-slip .summer small {
+  font-size: 0.79em;
+  color: #ffe3a3;
+}
+.time-slip .summer::before {
+  content: '';
+  position: absolute;
+  height: 1px;
+  background: linear-gradient(90deg, #f8de9f, #ffebbf2b);
+  top: -0.65em;
+  inset-inline: 0;
+}
+.time-slip button {
+  pointer-events: auto;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  top: max(13px, env(safe-area-inset-top));
+  right: max(4vw, env(safe-area-inset-right));
+  border: 0;
+  background: #071a2c91;
+  padding: 0 1.2em;
+  min-height: 42px;
+  border-radius: 24px;
+  color: #fffefa;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+}
+.time-slip button svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+}
+@media (orientation: portrait) {
+  .time-slip .summer {
+    left: 50%;
+    translate: -50% 0;
+    font-size: clamp(12.3px, 4vw, 20px);
+  }
+}

@@ -1,4 +1,6 @@
+import { hunter } from './hunt/site.js'
 import { shrine } from './shrine.js'
+import { homeSite } from './haruHome/plot.js'
 import { kiyomasa } from './kiyomasa.js'
 import { memorial } from './memorial.js'
 import { barnDoors } from './farmyards.js'
@@ -73,11 +75,21 @@ export const sights = [
     kind: 'barn',
     note: barns[i][1],
   })),
+  { ...homeSite, note: '川沿いの小道から、畳の部屋と飾り棚のある家へ' },
   bikeSite,
+  hunter,
 ]
 
 // One set of small line drawings for the atlas, minimap and list.
 export const sightMarks = {
+  home: {
+    color: '#914831',
+    path: 'M2 11L12 3L22 11M5 10V20H19V10M9 20V13H15V20M12 13V20M16 6V4H18V8',
+  },
+  hunter: {
+    color: '#75403a',
+    path: 'M3 10L12 3L21 10H3M6 10V16H18V10M5 16H19M7 16L5 21M17 16L19 21M10 16V21M14 16V21M10 19H14',
+  },
   bicycle: {
     color: '#24625a',
     path: 'M9 16a3.65 3.65 0 1 1-7.3 0 3.65 3.65 0 1 1 7.3 0M22 16a3.65 3.65 0 1 1-7.3 0 3.65 3.65 0 1 1 7.3 0M5.5 16l4-7h6l-4.5 7H5.5M11 16L8 6H6M8 6h2M18 16L15 5h3',

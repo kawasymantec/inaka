@@ -233,6 +233,7 @@ function wheel(p, x, y, z, r, w, side, rear, style = rim) {
       6,
     )
   }
+  return g
 }
 function mudguard(radius, width, angle, thickness) {
   return cached(['guard', radius, width, angle, thickness].join('/'), () => {
@@ -307,7 +308,7 @@ function fender(g, mount, body, side, center, r, width) {
       0.004,
     )
 }
-function axleTools(frame, panels, body) {
+function axleTools(frame, panels, body, drive) {
   // Lift arms, top link and the PTO shaft to a shrouded rotary cultivator.
   const z = -1.96
   for (const k of [-1, 1]) {
@@ -325,15 +326,17 @@ function axleTools(frame, panels, body) {
   }
   line(frame, honey, [0, 0.492, -1.035], [0, 0.387, z], 0.086, 9)
   box(frame, steel, 0, 0.472, z, 0.248, 0.478, 0.354)
-  spindle(frame, umber, 0, 0.279, z, 0.085, 1.673, 13)
+  const rotor = group(frame, 0, 0.278, z)
+  spindle(rotor, umber, 0, 0.001, 0, 0.085, 1.673, 13)
   for (let j = 0; j < 14; j++)
     for (const k of [-1, 1]) {
-      const t = group(frame, (j - 6.5) * 0.115, 0.278, z)
+      const t = group(rotor, (j - 6.5) * 0.115, 0, 0)
       t.rotation.x = (k * PI) / 2 + j * 1.318
       box(t, 0x5a4330, 0, 0.147, -0.033, 0.036, 0.165, 0.046).rotation.x = -0.21
       box(t, dust, k * 0.037, 0.215, -0.069, 0.087, 0.033, 0.089).rotation.x =
         -0.36
     }
+  if (drive) drive.rotor = rotor
   const shield = group(panels, 0, 0.289, z)
   mesh(shield, mudguard(0.421, 1.796, 0.983, 0.039), body, 0, 0, 0)
   for (const x of [-0.847, -0.437, 0.437, 0.847])
@@ -448,8 +451,9 @@ function controls(frame, paintwork, body) {
       0.013,
     )
   cyl(wheel, black, 0, 0, 0, 0.061, 0.054).rotation.x = PI * 0.5
+  return wheel
 }
-function tractor(frame, panels, body, canopy) {
+function tractor(frame, panels, body, canopy, drive) {
   const rear = -0.773,
     front = 0.894
   box(frame, 0x393c3b, 0, 0.498, 0.005, 0.518, 0.291, 2.201)
@@ -460,8 +464,27 @@ function tractor(frame, panels, body, canopy) {
   ])
     spindle(frame, steel, 0, y, z, 0.109, 1.245)
   for (const side of [-1, 1]) {
-    wheel(frame, side * 0.625, 0.59, rear, 0.593, 0.316, side, true)
-    wheel(frame, side * 0.61, 0.371, front, 0.374, 0.192, side, false)
+    const back = wheel(
+      frame,
+      side * 0.625,
+      0.59,
+      rear,
+      0.593,
+      0.316,
+      side,
+      true,
+    )
+    const nose = wheel(
+      frame,
+      side * 0.61,
+      0.371,
+      front,
+      0.374,
+      0.192,
+      side,
+      false,
+    )
+    if (drive) drive.wheels.push([back, 0.593, false], [nose, 0.374, true])
     fender(panels, frame, body, side, rear, 0.596, 0.387)
     line(
       frame,
@@ -636,14 +659,22 @@ function tractor(frame, panels, body, canopy) {
     box(frame, steel, 0, 0.512 + 0.064 * side, 1.542, 0.121, 0.03, 0.199)
   cyl(frame, nickel, 0, 0.515, 1.599, 0.019, 0.188)
   ring(frame, dust, 0, 0.614, 1.597, 0.034, 0.008, 12)
-  controls(frame, panels, body)
-  axleTools(frame, panels, body)
+  const wheelHub = controls(frame, panels, body)
+  if (drive) {
+    drive.steer = wheelHub
+    drive.hitch = group(frame, 0, 0.718, -1.015)
+    const metal = group(drive.hitch, 0, -0.718, 1.015)
+    const enamel = group(drive.hitch, 0, -0.718, 1.015)
+    axleTools(metal, enamel, body, drive)
+    drive.attachment = enamel
+  } else axleTools(frame, panels, body)
 }
 
-function cultivator(frame, panels) {
+function cultivator(frame, panels, drive) {
   // A smaller walk-behind rotary tiller, engine ahead of the driven axle.
   for (const k of [-1, 1]) {
     const t = group(frame, k * 0.292, 0.202, 0.171)
+    if (drive) drive.wheels.push([t, 0.202, false])
     spindle(t, rubber, 0, 0, 0, 0.183, 0.115, 16)
     spindle(t, rim, 0, 0, 0, 0.117, 0.128)
     spindle(t, dust, 0, 0, 0, 0.047, 0.162)
@@ -656,9 +687,9 @@ function cultivator(frame, panels) {
       [k * 0.107, 0.382, 0],
       [k * 0.168, 0.828, -0.58],
       [k * 0.289, 1.132, -0.93],
-      [k * 0.31, 1.107, -1.173],
+      [k * 0.292, 1.133, -1.008],
     ])
-    line(frame, black, [k * 0.292, 1.133, -1], [k * 0.31, 1.105, -1.183], 0.034)
+    line(frame, black, [k * 0.292, 1.133, -1], [k * 0.31, 1.105, -1.183], 0.025)
     tube(
       frame,
       black,
@@ -678,16 +709,75 @@ function cultivator(frame, panels) {
   roundBox(panels, red, 0, 0.689, 0.34, 0.481, 0.166, 0.471, 0.038)
   cyl(frame, black, 0, 0.784, 0.354, 0.065, 0.032)
   box(panels, red, 0, 0.343, -0.401, 0.825, 0.14, 0.48)
-  spindle(frame, umber, 0, 0.188, -0.4, 0.046, 0.746)
+  const rotor = group(frame, 0, 0.182, -0.401)
+  if (drive) drive.rotor = rotor
+  spindle(rotor, umber, 0, 0.006, 0.001, 0.046, 0.746)
   for (let j = 0; j < 9; j++) {
-    const blade = group(frame, (j - 4) * 0.078, 0.182, -0.401)
+    const blade = group(rotor, (j - 4) * 0.078, 0, 0)
     blade.rotation.x = j
     box(blade, dust, 0, 0, 0, 0.029, 0.338, 0.093)
   }
   line(frame, steel, [-0.241, 0.958, -0.746], [0.241, 0.958, -0.746], 0.023)
 }
 
-function transplanter(frame, panels) {
+// Four flats of young rice sit on the back of the sliding feed tray.
+// Keep the shoots in one buffer and reuse it on the next trip.
+function riceFlats() {
+  let seed = 137
+  const sample = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const pos = [],
+    shades = []
+  const dark = new T.Color(0x34501d),
+    light = new T.Color(0x9bb839)
+  for (let i = 0; i < 4; i++) {
+    const center = (i - 1.5) * 0.394
+    const height = [0.876, 0.904, 0.862, 0.936][i]
+    for (let n = 0; n < 750; n++) {
+      const x = center + 0.28 * (sample() - 0.5)
+      const y = -0.453 + height * sample()
+      const z = -0.089
+      const width = 0.005 + 0.005 * sample()
+      const reach = 0.052 + sample() * 0.079
+      pos.push(
+        x - width,
+        y,
+        z,
+        x + width,
+        y,
+        z,
+        x + sample() * 0.067 - 0.033,
+        y + reach * 0.65,
+        z - reach,
+      )
+      const shade = 0.57 + 0.77 * sample()
+      shades.push(
+        dark.r,
+        dark.g,
+        dark.b,
+        dark.r,
+        dark.g,
+        dark.b,
+        light.r * shade,
+        light.g * shade,
+        light.b * shade,
+      )
+    }
+  }
+  const grass = new T.BufferGeometry()
+  grass.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  grass.setAttribute('color', new T.Float32BufferAttribute(shades, 3))
+  grass.computeVertexNormals()
+  const mat = new T.MeshLambertMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+  })
+  const shoots = new T.Mesh(grass, mat)
+  shoots.receiveShadow = true
+  return shoots
+}
+
+function transplanter(frame, panels, drive) {
   // A four-row rice planter. Slender paddle wheels and individual floats
   // let this chassis sit much higher off the bed than the tractor.
   const enamel = 0xd6d6c5,
@@ -699,6 +789,7 @@ function transplanter(frame, panels) {
         z = back ? -0.411 : 0.742,
         x = (back ? 0.576 : 0.471) * side
       const o = group(frame, x, r, z)
+      if (drive) drive.wheels.push([o, r, !back])
       ring(o, rubber, 0, 0, 0, r - 0.052, 0.034, 22).rotation.y = PI / 2
       spindle(o, track, 0, 0, 0, 0.079, 0.106, 9)
       spindle(o, nickel, 0, 0, 0, 0.05, 0.118, 9)
@@ -785,6 +876,7 @@ function transplanter(frame, panels) {
   line(frame, steel, [0, 0.827, 0.414], [0, 1.24, 0.164], 0.041)
   const steer = group(frame, 0, 1.266, 0.141)
   steer.rotation.x = 1.07
+  if (drive) drive.steer = steer
   ring(steer, black, 0, 0, 0, 0.177, 0.019)
   for (let j = 0; j < 3; j++)
     line(
@@ -808,12 +900,19 @@ function transplanter(frame, panels) {
     0.043,
   ).rotation.x = -0.14
   // Inclined sheet and division rails above the four planting claws.
+  if (drive) {
+    drive.hitch = group(frame)
+    frame = drive.hitch
+    panels = drive.attachment = group(frame)
+  }
   const rack = group(panels, 0, 1.103, -1.255)
+  if (drive) drive.rack = rack
   rack.rotation.x = 0.316
   box(rack, 0x9eaa9c, 0, 0, 0, 1.616, 1.107, 0.117)
   for (let j = 0; j < 4; j++) {
     const x = (j - 1.5) * 0.394
     box(rack, tray, x, 0, 0.064, 0.278, 0.871, 0.037)
+    if (drive) box(rack, 0x384625, x, -0.01, -0.083, 0.294, 0.895, 0.031)
     for (const side of [-1, 1]) {
       box(rack, 0x627569, x + side * 0.096, 0, -0.061, 0.053, 0.962, 0.027)
       box(rack, enamel, x + side * 0.159, 0.04, 0.099, 0.026, 1.184, 0.113)
@@ -823,11 +922,74 @@ function transplanter(frame, panels) {
       -0.299
     box(frame, track, x, 0.344, -1.28, 0.163, 0.131, 0.531)
     spindle(frame, 0x71766a, x, 0.352, -1.466, 0.097, 0.218, 9)
-    line(frame, steel, [x, 0.468, -1.379], [x, 0.277, -1.638], 0.024)
-    box(frame, umber, x, 0.238, -1.647, 0.045, 0.16, 0.031)
+    if (drive) {
+      const claw = group(frame, x, 0.352, -1.466)
+      line(claw, steel, [0, 0.116, 0.087], [0, -0.075, -0.172], 0.024)
+      box(claw, umber, 0, -0.148, -0.181, 0.045, 0.214, 0.031)
+      for (const side of [-1, 1])
+        box(claw, nickel, side * 0.015, -0.237, -0.196, 0.011, 0.094, 0.018)
+      drive.claws.push(claw)
+    } else {
+      line(frame, steel, [x, 0.468, -1.379], [x, 0.277, -1.638], 0.024)
+      box(frame, umber, x, 0.238, -1.647, 0.045, 0.16, 0.031)
+    }
   }
   box(panels, enamel, 0, 0.578, -1.43, 1.673, 0.116, 0.214)
   spindle(frame, steel, 0, 0.441, -1.243, 0.055, 1.588)
+}
+
+// Use the same dimensions, tyre blocks, wear map and linkage as the
+// parked model. While driven, each articulated part gets its own pivot.
+// Baking the pieces independently keeps moving hardware to one draw per
+// axle end, steering wheel, cover, shaft or planting claw.
+export function fieldMachine(kind, barn) {
+  const g = new T.Group(),
+    frame = group(g),
+    panels = group(g)
+  const drive = { g, wheels: [], claws: [] }
+  if (kind === 'planter') transplanter(frame, panels, drive)
+  else if (kind === 'cultivator') cultivator(frame, panels, drive)
+  else tractor(frame, panels, barn % 2 ? blue : orange, barn % 2 === 0, drive)
+  const owned = []
+  function merge(part, material = plain) {
+    const skin = bake(part)
+    if (!skin) return
+    skin.material = material
+    owned.push(skin.geometry)
+    // Empty intermediate groups no longer carry scene geometry.
+    part.clear()
+    part.add(skin)
+  }
+  function split(part, parent = g, material = plain) {
+    if (!part) return
+    parent.attach(part)
+    merge(part, material)
+  }
+  for (const [wheel] of drive.wheels) split(wheel)
+  for (const claw of drive.claws) split(claw, drive.hitch)
+  split(drive.steer)
+  split(drive.rotor, drive.hitch || g)
+  split(drive.rack, drive.hitch, paint)
+  const separate = drive.hitch
+    ? [drive.rotor, drive.rack, ...drive.claws].filter(Boolean)
+    : []
+  if (drive.hitch) {
+    for (const part of separate) part.removeFromParent()
+    drive.hitch.removeFromParent()
+    const cover = drive.attachment
+    merge(cover, paint)
+    cover.removeFromParent()
+    merge(drive.hitch)
+    drive.hitch.add(cover, ...separate)
+    g.add(drive.hitch)
+  }
+  merge(frame)
+  merge(panels, paint)
+  if (drive.rack) drive.rack.add(cached('riceFlats', riceFlats).clone())
+  drive.release = () => {
+    for (const geo of owned) geo.dispose()
+  }
+  return drive
 }
 
 function machine(id) {
@@ -900,8 +1062,35 @@ function silhouettes(i, [x, z, turn], [u, v, r], planter) {
     box(s, red, 0, 1.012, 0.781, 0.678, 0.131, 0.972)
     box(s, 0x496653, 0, 1.088, -1.242, 1.65, 1.144, 0.128).rotation.x = 0.321
   } else box(s, red, 0, 0.531, 0.303, 0.506, 0.41, 0.545)
-  return bake(g, false)
+  // The reduced model remains a single draw. Its two contiguous ranges
+  // let a single machine leave the barn without hiding its neighbour.
+  let first = 0
+  t.traverse((o) => {
+    if (o.isMesh)
+      first += o.geometry.index?.count ?? o.geometry.attributes.position.count
+  })
+  const model = bake(g, false)
+  model.userData.first = first
+  return model
 }
+const barns = new Map()
+export function hideParkedMachine(kind, i) {
+  const bay = barns.get(i)
+  if (!bay) return () => {}
+  const tractor = kind === 'tractor'
+  const { geometry, userData } = bay.far
+  const parked = bay.near.children[tractor ? 0 : 1]
+  parked.visible = false
+  geometry.setDrawRange(
+    tractor ? userData.first : 0,
+    tractor ? geometry.index.count - userData.first : userData.first,
+  )
+  return () => {
+    parked.visible = true
+    geometry.setDrawRange(0, Infinity)
+  }
+}
+
 export function implementsInBay(
   g,
   support,
@@ -912,7 +1101,9 @@ export function implementsInBay(
   const level = new T.LOD(),
     near = new T.Group()
   level.addLevel(near, 0)
-  level.addLevel(silhouettes(i, tractor, other, planter), 43, 0.116)
+  const far = silhouettes(i, tractor, other, planter)
+  level.addLevel(far, 43, 0.116)
+  barns.set(i, { near, far })
   g.add(level)
   function add(id, x, z, r) {
     const o = machine(id).clone()

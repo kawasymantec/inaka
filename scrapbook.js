@@ -125,6 +125,7 @@ export function createAlbum({
   distance,
   onSelect,
   frame,
+  allowTime,
   available,
   onFoot,
 }) {
@@ -150,6 +151,7 @@ export function createAlbum({
     const active = chosen === item
     const options = []
     const take = here(item) && onFoot()
+    const fixedTime = item.id === 'field' && !allowTime()
     if (available())
       options.push([
         take ? 'ここで撮影する' : active ? '案内を続ける' : '撮影場所へ案内',
@@ -160,7 +162,7 @@ export function createAlbum({
         },
       ])
     if (item.id === 'field') {
-      if (take && available())
+      if (take && available() && !fixedTime)
         options.push([
           '晴れた朝に撮る',
           () => {
@@ -220,6 +222,7 @@ export function createAlbum({
           : '見本　・　現在地から約 ' + Math.round(distance(item)) + ' m') +
         '</small><p>' +
         item.note +
+        (fixedTime ? ' 物語の夜が明けると、晴れた朝を選べます。' : '') +
         '</p>' +
         (saved
           ? '<div class="replace">撮り直すと、写真帳のこの一枚を入れ替えます。</div>'

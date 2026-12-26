@@ -58,7 +58,7 @@ function lanes() {
 }
 export function countryRide(crowd, alertCop) {
   const { points, probe, length } = lanes()
-  const { g, ride } = bicycle(),
+  const { g, ride, head } = bicycle(),
     p = g.position
   const state = { p, actor: { g }, elapsed: 10 }
   const obstacle = { x: 0, z: 0, c: 1, s: 0, w: 0.309, d: 0.869 }
@@ -198,6 +198,12 @@ export function countryRide(crowd, alertCop) {
   return {
     g,
     p,
+    head,
+    greet(hold = 1.65) {
+      wait = Math.max(wait, hold)
+      speed = 0
+      align(0.38, 0, true)
+    },
     blocks,
     walk,
     stone,

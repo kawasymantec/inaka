@@ -40,6 +40,17 @@ export default defineConfig({
           if (id.endsWith('/three/build/three.core.js')) return 'three-core'
           if (id.includes('node_modules/three/')) return 'three'
           if (id.includes('imari-dem')) return 'elevation'
+          // A shared terrain / rendering layer keeps scenery independent
+          // of the characters who stand on it.
+          if (/\/(?:engine|reflections|wading)\.js$/.test(id)) return 'ground'
+          // Keep both ages on the same rig, including its face geometry.
+          // A new hairstyle or a change to the gait need not invalidate
+          // the cached road network and building footprints.
+          if (
+            /\/(?:people|schoolDays|cyclist)\.js$/.test(id) ||
+            /\/data\/\w*[Rr]elief\.json$/.test(id)
+          )
+            return 'villagers'
           if (id.includes('data/')) return 'village'
           // Scene construction stays cacheable while the game controls change.
           if (id.endsWith('/world.js')) return 'scenery'

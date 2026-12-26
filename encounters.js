@@ -207,7 +207,7 @@ export function caught({
   }
   if (!driving) {
     hero.g.visible = true
-    hero.motion.reset()
+    hero.motion.reset(false)
     hero.motion.act('talk', pc)
   }
   let elapsed = 0
@@ -259,7 +259,7 @@ export function caught({
     express(police.head, time, elapsed > 0.377 && elapsed < 2.03)
     if (!driving) {
       hero.motion.move(dt, 0, 0, 0, () => {})
-      hero.motion.update(dt, 0, facePoint)
+      hero.motion.update(dt, 0, facePoint, false)
     }
     express(hero.head, time, elapsed > 2.01 && elapsed < 2.98)
     return elapsed >= duration

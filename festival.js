@@ -1,32 +1,58 @@
-import { counters } from './fair/program.js'
-import { T, ground, pi, cyl, box, bake } from './engine.js'
-import { person } from './people.js'
+import { stallLocations } from './shopLocations.js'
+import { ground } from './engine.js'
+import { person, kindForLook } from './people.js'
 
 // The adults tending the stands stay inside the counters. The people strolling
 // out front are the same collidable residents encountered during the walk.
+const keepers = [
+  ['氷屋のまき', '氷は薄う削って、下にも蜜を入れると。最後まで甘かよ。'],
+  [
+    '風鈴屋の健吉',
+    'うちの風鈴、どの順で鳴ったか分かるね？　途中で逆から聞くけん、よく覚えておいて。',
+    '３問目と５問目は逆順ばい。まっさきに最後の音を押してみんね。',
+  ],
+  [
+    'たこ焼き屋の鉄ちゃん',
+    'おっと、今ちょうど焼けたとこ。熱かけん、まず一つ割ってから食べんしゃい。',
+  ],
+  [
+    '金魚屋の小百合',
+    'ポイは三つ。すくえた色はこっちに印を付けとくね。四色そろうとおまけもあるよ。',
+    '泳いでくる先で待って、頭とお腹が乗ったときに上げると。金色の子は急に向きを変えるよ。',
+  ],
+  [
+    '輪投げの小夏',
+    '瓶の列、よう見てね。後ろの台は動いとるとよ。五つの輪、どこから狙う？',
+    '同じ瓶には一回まで。手前、中、奥の順に三つ続けて決めると、四十点のおまけ！',
+  ],
+  [
+    '射的の文明',
+    '金札の景品、見えるね？　次の金札が出て四秒以内に当てると、点がぐんと伸びるよ。',
+    '指を置いて、上の棚ほど長くためるとよ。的の少し先を狙ってみんね。',
+  ],
+]
 function merchants() {
   const results = []
-  for (const { origin: x, yaw: heading, kind, s, j } of counters) {
-    const u = [0.28, -0.24, -0.36, 0.84, -0.59, -0.27][kind],
-      v = 0.035
-    const role = (
-      s === 1 ? ['vendor', 'man', 'potter'] : ['man', 'elder', 'vendor']
-    )[j]
-    const actor = person(
-      x + Math.cos(heading) * u + Math.sin(heading) * v,
-      -14 + Math.cos(heading) * v - Math.sin(heading) * u,
-      [0x546279, 0x476d6b, 0xd8cfbf][j],
-      role,
-    )
-    actor.g.position.y = ground(x, -14) + 0.016
-    actor.g.rotation.y = pi + heading
-    actor.g.visible = false
-    if (kind === 2) {
-      cyl(actor.head, 0xe9e3d6, 0, 39, 0, 21.4, 8, 22, 15).scale.z *= 1.1
-      box(actor.head, 0xe9e3d6, 16, 30, 19, 9, 19, 4).rotation.z = 0.41
-      bake(actor.head, false)
+  for (const location of stallLocations()) {
+    const { x, y, z, yaw, kind } = location
+    const look = {
+      face: [14, 19, 16, 7, 15, 13][kind],
+      outfit: 'vendor',
+      variant: [4, 2, 0, 6, 5, 10][kind],
     }
-    results.push({ actor, kind, heading, phase: results.length * 2.37 })
+    const actor = person(x, z, undefined, kindForLook(look), false, look)
+    actor.g.position.y = y
+    actor.g.rotation.y = yaw
+    actor.g.visible = false
+    const [seller, welcome, tip] = keepers[kind]
+    results.push({
+      ...location,
+      actor,
+      seller,
+      welcome,
+      tip,
+      phase: results.length * 2.37,
+    })
   }
   return results
 }
@@ -74,7 +100,7 @@ export function fair(crowd, kid, potter, widow, walkers) {
   }
   function act(t, p, complete, minute) {
     if (complete && !joined && minute >= 1080) gather(false)
-    if (joined && minute < 1030) {
+    if (joined && (!complete || minute < 1030)) {
       for (const { a, home, direction, walk } of group) {
         a.home.copy(home)
         a.heading = direction
@@ -83,14 +109,14 @@ export function fair(crowd, kid, potter, widow, walkers) {
       }
       joined = false
     }
-    for (const { actor: a, kind: k, phase: b, heading: r } of stalls) {
+    for (const { actor: a, kind: k, phase: b, yaw: r } of stalls) {
       const d = a.g.position.distanceToSquared(p)
       a.g.visible = d < 48 * 48
       if (!a.g.visible) continue
       const work = Math.sin(t * 1.8 + b),
         arm = Math.sin(3.4 * t + b)
       a.animate(t, 0, 0)
-      a.g.rotation.y = pi + r + 0.17 * work
+      a.g.rotation.y = r + 0.17 * work
       a.head.rotation.y = 0.32 * Math.sin(0.714 * t + b)
       a.head.rotation.x = -0.24 - 0.138 * Math.sin(1.1 * t + b)
       a.trunk.rotation.x = -0.135 - 0.057 * work
@@ -100,5 +126,5 @@ export function fair(crowd, kid, potter, widow, walkers) {
       a.elbows[0].rotation.x = 0.875 + 0.16 * arm
     }
   }
-  return { act, gather }
+  return { act, gather, stalls }
 }

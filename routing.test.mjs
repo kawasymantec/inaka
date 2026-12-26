@@ -34,7 +34,7 @@ try {
   block(87.688, 52.462, 0.08, 0.08, false, 0, 3.7)
   block(71.87, 18.2, 0.12, 0.12, false, 0, 1.1)
   const parked = vehicleBody(origin.x, origin.z, -2.72)
-  function checkWalk(start, target, line) {
+  function checkWalk(start, target, line, truck = parked) {
     let prev = start
     for (const q of line) {
       const d = gap(prev, q)
@@ -44,7 +44,7 @@ try {
         const x = prev.x + ((q.x - prev.x) * i) / n,
           z = prev.z + ((q.z - prev.z) * i) / n
         assert.ok(
-          !collides(x, z, 0.33) && !overlaps(x, z, parked, 0.33),
+          !collides(x, z, 0.33) && !overlaps(x, z, truck, 0.33),
           'blocked pedestrian route',
         )
       }
@@ -145,6 +145,56 @@ try {
     longDrive,
     'reused line after leaving route',
   )
+
+  // The ridge runs back alongside the road but only joins it at the ends.
+  // Drive to the entrance, leave space at the junction, and follow the
+  // footpath even after braking slightly early or late.
+  const { hunter, tracks, huntSite } = await vite.ssrLoadModule('/hunt/site.js')
+  const trail = streetSections.find(([id]) => id === 1219538282)[1]
+  const east = point(-487.6, -136.65),
+    west = point(-706.17, -151.1)
+  const pin = point(hunter.x, hunter.z)
+  const standard = guide(origin, pin)
+  const special = drive(origin, hunter)
+  assert.ok(gap(standard.at(-1), east) > 150)
+  assert.ok(gap(special.at(-1), east) < 2.4)
+  assert.deepEqual(guide(origin, pin), standard, 'regular map pin at hunter')
+  assert.deepEqual(
+    guide(origin, { ...pin, kind: 'track' }),
+    standard,
+    'unrelated marker',
+  )
+  assert.deepEqual(guide(origin, hunter, 1), guide(origin, pin, 1))
+  assert.equal(dismount(pin), null)
+  for (const target of [hunter, ...tracks, huntSite]) {
+    const route = guide(origin, target)
+    assert.ok(gap(route.at(-1), east) < 2.4)
+    const end = route.at(-1),
+      penultimate = route.at(-2)
+    const angle = Math.atan2(penultimate.x - end.x, penultimate.z - end.z)
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
+    for (const offset of [-3, -0.25, 0, 1.5]) {
+      const car = vehicleBody(end.x + s * offset, end.z + c * offset, angle)
+      const door = point(
+        car.x + c * 1.325 - s * 0.167,
+        car.z - s * 1.325 - c * 0.167,
+      )
+      const line = guide(door, target, -1, car)
+      checkWalk(door, target, line, car)
+      assert.ok(line.slice(20).every((q) => nearest(q.x, q.z, trail) < 1))
+      const length = line.reduce(
+        (d, q, i) => d + gap(q, i ? line[i - 1] : door),
+        0,
+      )
+      assert.ok(length < 550, 'unnecessary detour on the mountain')
+    }
+    const reached = point(-480.6, -71.9)
+    assert.deepEqual(guide(reached, target), [], 'already on the footpath')
+    assert.deepEqual(dismount(target), reached)
+  }
+  const fromWest = drive(point(-693.3, -151.3), hunter)
+  assert.ok(gap(fromWest.at(-1), west) < 2.4)
   const remote = point(-534, -674)
   const longWalk = guide(
     point(84.7, 61),

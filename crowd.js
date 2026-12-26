@@ -1,6 +1,7 @@
 // Residents own a home or a short walking route. Contact moves the same
 // articulated actor that conversation, navigation and the camera refer to.
 import { T, ground } from './engine.js'
+import { footing, shopAt } from './terrain.js'
 import { collides, overlaps, vehicleBody } from './collision.js'
 import * as audio from './sound.js'
 
@@ -105,6 +106,7 @@ export function createCrowd(people, walkers, car, alertCop) {
   function witness(a) {
     for (const b of cast) {
       if (a === b || length(a.p, b.p) > 8 || b.wait > 0) continue
+      if (b.actor.shop && a.actor.shop !== b.actor.shop) continue
       const d = length(a.p, b.p) || 1
       react(
         b,
@@ -225,6 +227,7 @@ export function createCrowd(people, walkers, car, alertCop) {
     for (const a of cast) {
       const d = length(a.p, body)
       if (
+        a.actor.shop ||
         d > 10 ||
         a.wait > 0 ||
         (a.p.x - body.x) * body.s + (a.p.z - body.z) * body.c > 1.9
@@ -243,14 +246,19 @@ export function createCrowd(people, walkers, car, alertCop) {
         prevX = q.x,
         prevZ = q.z
       a.elapsed += dt
-      a.actor.g.visible = d < 108
+      const keeper = a.actor.shop
+      a.actor.g.visible = d < (keeper ? 27 : 108)
+      if (keeper) {
+        if (!a.actor.g.visible && !a.wait) continue
+        if (a.actor.g.visible) a.actor.prepare()
+      }
       if (
         d > (rider ? 1.8 : 1.15) &&
         (!driving || !overlaps(q.x, q.z, body, a.r + 0.47))
       )
         a.touching = false
       a.wait = max(0, a.wait - dt)
-      if (driving && abs(speed) > 2 && d < 10 && a.wait <= 0) {
+      if (!keeper && driving && abs(speed) > 2 && d < 10 && a.wait <= 0) {
         const u = (q.x - body.x) * body.c - (q.z - body.z) * body.s
         const v =
           -Math.sign(speed) *
@@ -259,6 +267,9 @@ export function createCrowd(people, walkers, car, alertCop) {
           avoid(a, body, 'warn')
       }
       const clear = (x, z) =>
+        (!keeper ||
+          (hypot(x - a.home.x, z - a.home.z) < 0.48 &&
+            (keeper.floor.d <= 3 || shopAt(x, z) === keeper.floor))) &&
         !collides(x, z, a.r) &&
         !overlaps(x, z, body, a.r) &&
         (!bike || !overlaps(x, z, bike, a.r)) &&
@@ -295,8 +306,12 @@ export function createCrowd(people, walkers, car, alertCop) {
         facing = atan2(-tx, -tz)
       }
       const moved = hypot(q.x - prevX, q.z - prevZ)
-      q.y = ground(q.x, q.z)
-      if (a.wait > 0 || d < (a.wander ? 1.28 : 4.7))
+      q.y = keeper ? footing(q.x, q.z) : ground(q.x, q.z)
+      if (
+        a.wait > 0 ||
+        (d < (a.wander ? 1.28 : 4.7) &&
+          (!keeper || keeper.floor.d <= 3 || shopAt(p.x, p.z) === keeper.floor))
+      )
         facing = atan2(q.x - p.x, q.z - p.z)
       const g = a.actor.g
       g.rotation.y +=
@@ -318,6 +333,8 @@ export function createCrowd(people, walkers, car, alertCop) {
           hand,
           a.side,
         )
+      if (keeper && a.actor.g.visible && a.wait <= 0)
+        a.actor.tend(now, a.phase, d)
     }
   }
   function draw(camera, hide) {

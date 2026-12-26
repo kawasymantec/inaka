@@ -7,6 +7,11 @@ import {
   changeWeather,
 } from './shower.js'
 import { openWorkshop } from './workshop.js'
+import { homeSite } from './haruHome/plot.js'
+import { createStay } from './haruHome/stay.js'
+import { createPortrait } from './tale/portrait.js'
+import { createPrologue } from './prologue/index.js'
+import { createStory } from './tale/story.js'
 import { createFieldwork, circular, mowing } from './fieldwork.js'
 import { neighbourhood } from './postAndPears.js'
 import { createVergeWork } from './vergeWork.js'
@@ -52,6 +57,7 @@ import {
   smoke,
   vendors,
   glow,
+  haruHome,
   waterLayer,
   cull,
 } from './world.js'
@@ -76,6 +82,15 @@ import { scatterCargo, updateCargo } from './cargoImpact.js'
 import { reflections } from './reflections.js'
 import { createCrowd } from './crowd.js'
 import { countryRide } from './countryRide.js'
+import { createTrail } from './hunt/trail.js'
+import { hunter, mountainDistrict } from './hunt/site.js'
+import {
+  huntGoal,
+  hunterPlace,
+  huntEntrance,
+  huntVisit,
+  isHuntPin,
+} from './hunt/visit.js'
 import {
   carBlocked,
   vehicleBody,
@@ -89,14 +104,22 @@ import { falls } from './fallsProfile.js'
 import { waterfall } from './waterfall.js'
 const cascade = waterfall()
 import { getInOrOut } from './boarding.js'
-import { person, truck } from './people.js'
-import { express } from './heads.js'
+import { person, truck, kindForLook } from './people.js'
+import { openStreet, shopBook, counterNear } from './shops/stores.js'
+import { shopView } from './shopLocations.js'
+function resident(x, z, face, outfit, variant = 0) {
+  const look = { face, outfit, variant }
+  return person(x, z, undefined, kindForLook(look), false, look)
+}
+import { express, openMouth } from './heads.js'
+import { town } from './conversations.js'
+import { storyVoices } from './voices.js'
 import { caught, dialogueShot } from './encounters.js'
 const $ = (id) => document.getElementById(id)
 import { walkingSpeed, runningSpeed, teaSpeed } from './motion.js'
 const hero = person(84.7, 61, undefined, 'haru'),
   car = truck(),
-  local = person(85.8, 69.4, 0x827057, 'man')
+  local = resident(85.8, 69.4, 0, 'artisan', 2)
 local.g.rotation.y = 0.2
 hero.g.rotation.y = car.rotation.y = -2.72
 car.rig.ground()
@@ -104,6 +127,7 @@ import { drawMap, markerAt } from './map.js'
 import { waypoint } from './waypoint.js'
 import { sights, openSights, bikeSite, creek, cascades } from './sights.js'
 import { calendars } from './farmyards.js'
+import { fieldActivities, farmLinks } from './farming/activities.js'
 import * as audio from './sound.js'
 const { sin, cos, min, max, hypot, abs, round } = Math
 
@@ -140,15 +164,15 @@ const police = person(0, 35, 0x4174a4, 'cop')
 police.g.visible = false
 const people = [local, widow, kid, potter, girl],
   walkers = []
-for (let [x, z, range, c, slope = 0] of [
-  [78, 39, 5, 0xb44e44],
-  [77, 2, 9, 0x345789],
-  [69, -59, 5, 0xe6aa32],
-  [122, 126, 2, 0x657a43],
-  [109.56, 157, 3.91, 0x78988f, -0.443],
-  [84, 232, 3, 0x924467],
+for (const [x, z, range, face, outfit, variant, slope = 0] of [
+  [78, 39, 5, 18, 'visitor', 0],
+  [77, 2, 9, 3, 'local', 1],
+  [69, -59, 5, 19, 'local', 3],
+  [122, 126, 2, 12, 'visitor', 5],
+  [109.56, 157, 3.91, 20, 'visitor', 4, -0.443],
+  [84, 232, 3, 17, 'local', 1],
 ]) {
-  let actor = person(x, z, c, 'man')
+  const actor = resident(x, z, face, outfit, variant)
   walkers.push({ actor, z, range, slope })
   people.push(actor)
 }
@@ -160,7 +184,7 @@ const steps = [
     '風鈴まつりの支度',
     '窯元の源さんに話しかける',
     '源さん',
-    'ハルさん、今年も世話になるねえ。水車小屋のフミさんが、子どもらの願いごとば短冊にしよると。軽トラで受け取りに行ってくれんね？',
+    'おう、ハルさん。ここの祭りにはね、あんたがおらんと、どうにもならんよ。水車小屋でフミさんが短冊をまとめよると。軽トラで受け取りに行ってくれんね？',
     '任せときんしゃい',
     0,
   ],
@@ -187,7 +211,7 @@ const steps = [
     '猫と黄色い短冊',
     '藩窯公園でタマを見つける',
     '三毛猫のタマ',
-    'にゃあ。　煮干しと引き換えに、しわくちゃの短冊が落ちた。「じいちゃんと、もういちど風鈴をつくれますように」……登り窯の清さん、これを見たら何て言うかね。',
+    'にゃあ。　煮干しと引き換えに、しわくちゃの短冊が落ちた。「じいちゃんと、もういちど、風鈴をつくれますように」これ、清さんが見たらなんて言うかね。',
     '短冊を拾う',
     200,
   ],
@@ -196,8 +220,8 @@ const steps = [
     'もう一度、ふたりで',
     '登り窯の清さんに届ける',
     '清さん',
-    '湊がそんなことを……。手が震えるけん、今年で窯を閉めようと思っとった。絵付けをあの子に頼む手もあるか。ハルさん、この風鈴に短冊ば結んでくれんね。',
-    '風鈴を預かる',
+    '湊がそんなことを……。手が震えるけん、今年で窯を閉めようと思っとった。絵付けをあの子に頼む手もあるか。ハルさん、あの子と一緒に、もう一度、やってみるよ。',
+    '清さんの見本帳を開く',
     700,
   ],
   [
@@ -206,7 +230,7 @@ const steps = [
     '広場で最後の風鈴を飾る',
     '祭り当番の千夏',
     'これで十四個、ぜんぶ揃った！　ほら、清さんと湊くんが並んで歩いてきたよ。ハルばあちゃん、来年もこの音、一緒に聴こうね。',
-    '夕暮れまで祭りを楽しむ',
+    '最後の風鈴を飾る',
     1500,
   ],
 ]
@@ -235,8 +259,16 @@ const side = [
     '草刈りを引き受ける',
     600,
   ],
-].map(([x, z, title, body, action, reward]) => {
-  let npc = person(x, z, 0x656d46, 'man')
+].map(([x, z, title, body, action, reward], i) => {
+  const npc = resident(
+    x,
+    z,
+    ...[
+      [15, 'local', 2],
+      [10, 'orchard', 0],
+      [16, 'guide', 1],
+    ][i],
+  )
   people.push(npc)
   npc.g.rotation.y = pi
   return {
@@ -280,6 +312,70 @@ const work = createFieldwork({
     hud()
   },
 })
+const neighbours = people.slice()
+const trail = createTrail()
+const shuichi = resident(hunterPlace.x, hunterPlace.z, 9, 'hunter')
+shuichi.g.rotation.y = hunterPlace.yaw
+people.push(shuichi)
+const shops = openStreet(people)
+const counter = shopBook({
+  shops,
+  save,
+  panel,
+  pose,
+  paint,
+  sound: audio,
+  persist() {
+    persist()
+    hud()
+  },
+  leave() {
+    close()
+    interact()
+  },
+  pin(item) {
+    setPin(item)
+  },
+  present,
+})
+async function present(item, back) {
+  close()
+  mode = 'workshop'
+  $('hud').inert = true
+  const restore = () => {
+    close()
+    back()
+  }
+  try {
+    const { viewPorcelain } = await import('./shops/porcelain.js')
+    viewPorcelain({ item, close: restore })
+  } catch (error) {
+    console.error(error)
+    restore()
+    notify('器の準備ができませんでした。もう一度お試しください。')
+  }
+}
+const stay = createStay({
+  haruHome,
+  save,
+  panel,
+  close,
+  sound: audio,
+  present,
+  persist,
+  notify,
+  allowTime() {
+    return canPlay() && !save.errand && !story.timeLocked
+  },
+  refresh() {
+    hud()
+    interact()
+    if (stay.active) render()
+  },
+})
+addEventListener('resize', () => {
+  if (stay.active) render()
+})
 const crowd = createCrowd(people, walkers, car, (n) =>
   alertCop(n, driving || bicycle.riding ? 'collision' : 'bump'),
 )
@@ -287,9 +383,47 @@ const cyclist = countryRide(crowd, (n) =>
   alertCop(n, driving || bicycle.riding ? 'collision' : 'bump'),
 )
 crowd.join(cyclist)
+const residents = [...neighbours, cyclist, shuichi]
+const chats = town({
+  residents,
+  cyclist,
+  weather,
+  save,
+  hero,
+  crowd,
+  sound: audio,
+  leave: close,
+  panel,
+  pose,
+  setPin,
+  enabled: () => canPlay() && !hero.motion.praying,
+  notify,
+})
 const celebration = fair(crowd, kid, potter, widow, walkers)
 const bicycle = pedal(hero, crowd, notify)
 const onFoot = () => !driving && !bicycle.active && !transfer
+const fields = fieldActivities({
+  player,
+  hero,
+  save,
+  sound: audio,
+  panel,
+  close,
+  persist,
+  notify,
+  guide: setPin,
+  hud,
+  interact,
+  enter() {
+    mode = 'farming'
+    treat.clear()
+  },
+  look(site) {
+    treat.clear()
+    pitch = max(site.pitch, pitch)
+    if (dist(site) < 0.33) yaw = site.yaw
+  },
+})
 let driving = false,
   yaw = -2.72,
   pitch = 0.111,
@@ -306,7 +440,8 @@ let driving = false,
 const keys = new Set(),
   fingers = new Map(),
   particles = [],
-  goal = () => (job >= 0 ? delivery[job] : steps[save.step]?.[0].position),
+  goal = () =>
+    job >= 0 ? delivery[job] : story.goal() || steps[save.step]?.[0].position,
   extras = () =>
     side.filter(
       (e) => !save.extras.includes(e.title) && e.title !== save.errand,
@@ -412,8 +547,8 @@ function buy() {
 }
 const pos = () => (driving ? car.position : player),
   dist = (a, b = pos()) => hypot(a.x - b.x, a.z - b.z)
-function sunPosition() {
-  const hour = clamp((save.minute - 336) / 830, 0, 1)
+function sunPosition(minute = mode === 'hunt' ? 846 : save.minute) {
+  const hour = clamp((minute - 336) / 830, 0, 1)
   return {
     height: 0.081 + 1.194 * sin(hour * pi),
     azimuth: (0.5 - hour) * 3.671,
@@ -472,6 +607,7 @@ const album = createAlbum({
   close,
   distance: dist,
   frame: openCamera,
+  allowTime: () => !story.timeLocked,
   available: () => job < 0 && !heat && !transfer && !work.busy,
   onFoot,
   onSelect: (item) => {
@@ -480,8 +616,12 @@ const album = createAlbum({
     interact()
   },
 })
+let storyLead = false
+const leading = () => storyLead && !work.busy && save.step < steps.length
 const destination = () =>
-  job >= 0 ? goal() : pin || album.point || work.target() || goal()
+  job >= 0
+    ? goal()
+    : pin || album.point || (leading() ? goal() : work.target()) || goal()
 function notify(s, d = 2800) {
   $('toast').textContent = s
   clearTimeout(toastTimer)
@@ -493,7 +633,9 @@ function hud() {
   $('quest').textContent = step?.[1] || '風鈴まつりの夜'
   $('goal').textContent =
     step?.[2] || '里の頼まれごと　' + save.extras.length + ' / 3　・　自由散策'
-  if (save.errand && job < 0) {
+  const tale = story.status()
+  if (tale && job < 0) [$('quest').textContent, $('goal').textContent] = tale
+  if (save.errand && job < 0 && !leading()) {
     $('quest').textContent = save.errand
     $('goal').textContent = work.description()
   }
@@ -510,6 +652,10 @@ function hud() {
     $('goal').textContent = pin.name
       ? pin.name + 'に向かう'
       : '地図に記した場所に向かう'
+  }
+  if (isHuntPin(pin)) {
+    $('quest').textContent = '西の山の見回り'
+    $('goal').textContent = huntGoal(pin)
   }
   $('hud').classList.toggle('excursion', !!pin)
   $('hud').classList.toggle('cycling', bicycle.riding)
@@ -542,6 +688,7 @@ function hud() {
   $('run').textContent = driving ? '加速' : bicycle.riding ? '立ちこぎ' : '走る'
   $('jump').textContent = driving || bicycle.riding ? '制動' : '跳ぶ'
   $('attack').textContent = driving ? '警笛' : bicycle.riding ? 'ベル' : '投石'
+  fields.updateHud()
 }
 function release() {
   audio.bicycleDrive(0)
@@ -550,10 +697,49 @@ function release() {
   drag = null
   centerStick()
 }
+// One indirect key covers the open doorway or counter Haru is visiting.
+// Keep its shader present in the street as well, to avoid compiling a
+// second set of materials when a player walks in or talks to a vendor.
+const counterLight = new T.PointLight(0xffefd1, 0, 5.8, 1.75)
+scene.add(counterLight)
+function counterGlow(inside) {
+  const npc = speaking && people.find((a) => a.g === speaking)
+  const site =
+    npc?.shop ??
+    (speaking && celebration.stalls.find((a) => a.actor.g === speaking)) ??
+    (inside && shops.find((a) => a.floor === inside))
+  if (!site) {
+    counterLight.intensity = 0
+    return
+  }
+  const { lens, x, y, z } = site
+  counterLight.position.set(lens.x, y + 2.18, lens.z)
+  const reach = hypot(x - lens.x, z - lens.z)
+  // Bounce sunlight from the pale stone around the door. Lanterns pick
+  // up the slack in the evening. Keep the glazed wares below clipping.
+  counterLight.color.set(0xfff0d9).lerp(lantern, night)
+  counterLight.intensity =
+    Math.pow(reach, 1.75) *
+    (0.67 + 0.31 * night) *
+    (site.floor ? 1 : 0.74) *
+    (speaking ? 1 : room * 0.78)
+}
+const lantern = new T.Color(0xffce94)
+function pose(actor, shot) {
+  if (speaking !== actor.g) exchangeTime = 0
+  speaking = actor.g
+  talkShot = (cam) => {
+    hero.g.visible = false
+    shot(cam, exchangeTime)
+  }
+  document.body.classList.add('in-talk')
+}
 let speaking = null,
   talkShot = null,
   exchangeTime = 0
 function close() {
+  stay.exit()
+  audio.silence()
   if (talkShot) {
     hero.g.visible = true
     talkShot = null
@@ -566,6 +752,9 @@ function close() {
   release()
 }
 function panel(name, title, body, actions) {
+  audio.silence()
+  delete $('panel').dataset.resident
+  delete $('panel').dataset.track
   release()
   audio.rev(-1)
   mode = name
@@ -600,24 +789,34 @@ function startShow() {
 function complete() {
   pin = null
   if (album.point) album.select(null)
+  const finale = save.step === 5
+  if (finale && !story.ready) return close()
+  const paid = finale ? story.hang() : true
   let step = steps[save.step++]
   hero.motion.act(save.step === 4 ? 'feed' : 'talk', step[0].position)
   if (save.step === 4) tama.feed(hero.motion)
-  save.money += step[6]
-  save.minute = Math.min(1090, save.minute + 58)
-  if (!goal()) {
-    save.minute = 1115
-    startShow()
-  }
+  if (paid) save.money += step[6]
+  save.minute = finale
+    ? save.minute > 1130
+      ? save.minute
+      : 1115
+    : Math.min(1090, save.minute + 58)
   close()
   hud()
   persist()
-  audio.chime()
+  if (finale) {
+    firstFinale = paid
+    story.finale()
+    return
+  }
+  if (save.step === 5) {
+    story.begin()
+    return
+  }
+  if (save.step === 1) audio.line('haru-answer')
+  else audio.chime()
   notify(
-    (goal()
-      ? '次の目的地を地図に記しました'
-      : '物語完結　「ばあちゃんの夏休み」') +
-      (step[6] ? '　＋¥' + step[6] : ''),
+    '次の目的地を地図に記しました' + (step[6] ? '　＋¥' + step[6] : ''),
     3600,
   )
 }
@@ -634,7 +833,10 @@ function talk() {
   panel('dialogue', step[3], '<p>' + step[4] + '</p>', [
     [step[5], complete],
     ['あとで', close],
+    ...(npc ? [['立ち話', () => chats.speak(residents.indexOf(npc))]] : []),
   ])
+  const clip = storyVoices[save.step]
+  if (clip) audio.line(clip, save.step === 3 ? 'haru' : speaking)
 }
 function award(e) {
   if (!e || save.extras.includes(e.title)) return
@@ -688,6 +890,7 @@ function help(e) {
         }
         pin = null
         album.select(null)
+        storyLead = false
         save.errand = e.title
         save.cut = 0
         persist()
@@ -697,7 +900,10 @@ function help(e) {
       },
     ],
     ['またあとで', close],
+    ['立ち話', () => chats.speak(residents.indexOf(e.npc))],
   ])
+  const i = side.indexOf(e)
+  audio.speak(speaking, e.body, ['woman', 'olderWoman', 'man'][i], i)
 }
 function mapState() {
   return {
@@ -722,6 +928,7 @@ function setPin(item, region = null) {
   openMap(region)
 }
 function openMap(region = null) {
+  if (fields.gardening) return fields.toolbox()
   if (typeof region !== 'boolean')
     region =
       pos().z < -100 ||
@@ -729,6 +936,7 @@ function openMap(region = null) {
       pos().x < -150 ||
       pos().x > 350 ||
       destination()?.z < -118 ||
+      destination()?.z > 400 ||
       destination()?.x > 350 ||
       destination()?.x < -147
   if (mode === 'map') return close()
@@ -759,7 +967,11 @@ function openMap(region = null) {
           ]
         : []),
       ...(canPlay() ? [['縁日で遊ぶ', () => openBooths()]] : []),
+      ...(job < 0 ? [['物語手帳', () => story.notes()]] : []),
       ['夏の写真帳', album.open],
+      ...(job < 0
+        ? [['窯元の器手帖', () => counter.book(() => openMap(region))]]
+        : []),
       ...(album.point
         ? [
             [
@@ -865,6 +1077,8 @@ function instructions() {
         ['走る', 'Shift'],
         ['見回す', 'ドラッグ・矢印'],
         ['話す・調べる', 'E'],
+        ['立ち話', 'T'],
+        ['物語手帳', 'J'],
         ['跳ぶ', 'Space'],
         ['投石', 'Q'],
       ]) +
@@ -876,6 +1090,14 @@ function instructions() {
         ['警笛・ベル', 'Q'],
         ['訳ありの荷物（軽トラ）', 'R'],
       ]) +
+      group('農機と菜園', [
+        ['納屋の案内・道具を替える', 'E'],
+        ['株を向いて手入れ', 'Q'],
+        ['農機の前後・ハンドル', 'W S・A D'],
+        ['作業機を上げ下げ', 'Space'],
+        ['列の端で切り返す', 'E'],
+        ['視点・報告・休憩', 'C・Enter・Esc'],
+      ]) +
       group('写真と散策', [
         ['地図', 'M'],
         ['縁日で遊ぶ', 'G'],
@@ -886,7 +1108,7 @@ function instructions() {
         ['写真を保存', 'Enter'],
         ['空模様の変更', 'Y'],
       ]) +
-      '</div><p>出発地点の近く、川側の路肩に古い自転車があります。横から乗って、坂道では立ちこぎを試してみてください。</p><p>窯元の開いた入口から中へ進み、「調べる」を使うと絵付けができます。器物を壊したり、人を傷つけたりすると、駐在さんが追いかけてきます。</p><p>スマホでは左のスティックで移動し、画面をスワイプして見回します。右のボタンで調べたり、車を運転したりできます。</p>',
+      '</div><p>出発地点の近く、川側の路肩に古い自転車があります。横から乗って、坂道では立ちこぎを試してみてください。</p><p>窯元の開いた入口から中へ進み、「調べる」を使うと絵付けができます。器物を壊したり、人を傷つけたりすると、駐在さんが追いかけてきます。</p><p>スマホでは左のスティックで移動し、画面をスワイプして見回します。清さんと話したあとは、左上の目標から物語手帳を開けます。右のボタンで調べたり、車を運転したりできます。</p>',
     [
       ['メニューに戻る', menu],
       ['続ける', close],
@@ -894,6 +1116,7 @@ function instructions() {
   )
 }
 function menu() {
+  if (fields.gardening) return fields.toolbox()
   const tally = (label, current, total) =>
     '<div><span>' +
     label +
@@ -934,7 +1157,10 @@ function menu() {
           ]
         : []),
       ...(canPlay() ? [['縁日で遊ぶ（G）', () => openBooths()]] : []),
+      ...(job < 0 ? [['物語手帳（J）', () => story.notes()]] : []),
       ['夏の写真帳（B）', album.open],
+      ...(job < 0 ? [['窯元の器手帖', () => counter.book(menu)]] : []),
+      ...(job < 0 ? [['家に帰る', () => setPin(homeSite)]] : []),
       ['里の地図', openMap],
       [
         weatherLabel(),
@@ -949,12 +1175,24 @@ function menu() {
           e.currentTarget.textContent = pictureLabel()
         },
       ],
+      [
+        audio.voiceLabel(),
+        (e) => {
+          e.currentTarget.textContent = audio.nextVoice()
+        },
+      ],
+      ['序章を見返す', () => opening.play()],
+      ...(save.tale.endings.includes('time') || hero.young
+        ? [['十七歳のハル', () => schoolScene.open()]]
+        : []),
       ['操作方法', instructions],
       ['出発地点に戻る', resetCar],
       [
         '時間を進める',
         () => {
           if (heat) return notify('追跡中は休めません')
+          if (story.timeLocked)
+            return notify('この夜の物語が終わるまで時刻は変えられません')
           save.minute =
             save.minute < 520
               ? 570
@@ -973,7 +1211,7 @@ function menu() {
           panel(
             'menu',
             '最初から遊びますか？',
-            '<p>保存した物語・所持金・縁日の記録と景品をリセットします。</p>',
+            '<p>物語・所持金・器手帖・縁日の記録と景品をリセットします。</p>',
             [
               ['やめる', menu],
               [
@@ -981,6 +1219,12 @@ function menu() {
                 () => {
                   try {
                     localStorage.removeItem(saveKey)
+                    if (location.hash)
+                      history.replaceState(
+                        null,
+                        '',
+                        location.pathname + location.search,
+                      )
                   } catch {}
                   location.reload()
                 },
@@ -992,17 +1236,23 @@ function menu() {
   )
 }
 $('pause').onclick = menu
-$('task').onclick = $('mapButton').onclick = openMap
+$('mapButton').onclick = openMap
+$('task').onclick = () =>
+  save.step >= 5 && job < 0 && !fields.gardening ? story.notes() : openMap()
 $('sound').onclick = () => {
   audio.toggle()
+  updateSoundIcon()
+  if (!audio.muted) audio.chime()
+}
+function updateSoundIcon() {
   $('waves').setAttribute(
     'd',
     audio.muted ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14',
   )
-  if (!audio.muted) audio.chime()
 }
 let transfer = null
 function ride() {
+  if (fields.gardening) return fields.toolbox()
   if (
     transfer ||
     bicycle.changing ||
@@ -1099,7 +1349,16 @@ function readCalendar(i) {
   ])
 }
 function canPlay() {
-  return onFoot() && !work.busy && !heat && job < 0 && !stopScene && !scenic
+  return (
+    onFoot() &&
+    !work.busy &&
+    !heat &&
+    job < 0 &&
+    !stopScene &&
+    !scenic &&
+    !fields.gardening &&
+    !fields.machining
+  )
 }
 function fieldAudio(playing = false) {
   const p = pos()
@@ -1184,13 +1443,38 @@ async function openBooths(index = -1) {
     notify('縁日の準備ができませんでした。もう一度お試しください。')
   }
 }
-function buySnack(item) {
+function greetStall(stall, tip = false) {
+  stall.actor.g.visible = true
+  pose(stall.actor, (cam) => shopView(cam, stall, stall.actor))
+  const title = stall.seller + ' <small>' + stall.name + '</small>'
+  const i = games.findIndex((item) => item.id === stall.id)
+  if (i >= 0) {
+    panel(
+      'dialogue',
+      title,
+      '<p>' + (tip ? stall.tip : stall.welcome) + '</p>',
+      [
+        ['遊び方・参加', () => openBooths(i)],
+        [tip ? '店主と話す' : 'コツを聞く', () => greetStall(stall, !tip)],
+        ['またあとで', close],
+      ],
+    )
+  } else buySnack(snacksById[stall.id], title, stall.welcome)
+  $('panel').classList.add('shop-chat', 'stall-chat')
+  audio.speak(
+    speaking,
+    tip ? stall.tip : stall.welcome,
+    ['youngWoman', 'olderMan', 'man', 'woman', 'woman', 'olderMan'][stall.kind],
+    stall.kind,
+  )
+}
+function buySnack(item, title, welcome) {
   const available = save.money >= item.fee
   panel(
     'dialogue',
-    item.name,
+    title,
     '<p>' +
-      item.description +
+      welcome +
       '<br>' +
       item.boost +
       '秒間、走る速さが上がります。</p><p>所持金　' +
@@ -1220,12 +1504,211 @@ function buySnack(item) {
     ],
   )
 }
+const watch = huntVisit({
+  save,
+  meet: () => chats.check(15),
+  chat: () => chats.speak(15),
+  panel,
+  close,
+  start: startHunt,
+  checkpoint: persist,
+  speak: (words) => audio.speak(shuichi.g, words, 'man', 15),
+  examine(i) {
+    $('panel').classList.add('hunt-detail')
+    $('panel').dataset.track = i
+    examineTrail(i)
+  },
+  dialogue(words, choices) {
+    hero.motion.act('talk', shuichi.g.position)
+    pose(shuichi, dialogueShot(shuichi, hero, crowd))
+    panel('dialogue', '猟師の修一', '<p>' + words + '</p>', choices)
+    audio.speak(shuichi.g, words, 'man', 15)
+  },
+  guide(target, fresh = false) {
+    close()
+    if (fresh && save.step === 5 && !save.tale.route)
+      return story.huntComplete()
+    if (target && album.point) album.select(null)
+    if (target || isHuntPin(pin)) pin = target
+    if (target) {
+      yaw = Math.atan2(player.x - target.x, player.z - target.z)
+      pitch = target.pitch
+      lookTime = 1.2
+    }
+    hud()
+    interact()
+  },
+})
+
+// Render a still of the actual clue while the village clock is stopped.
+// Remove the framing override before the player resumes walking.
+function examineTrail(i) {
+  trail.update(player, save.tale.hunt.stage - 1, t)
+  trail.inspect(i, camera, hero.g, develop)
+}
+addEventListener('resize', () => {
+  const p = $('panel')
+  if (mode === 'hunt-note' && p.classList.contains('hunt-detail'))
+    examineTrail(Number(p.dataset.track))
+})
+
+// The lookout owns one camera and its own animation loop. The village
+// clock, weather, missions, pedestrians and player stay where they were.
+async function startHunt(practice) {
+  if (!canPlay() || mode === 'hunt') return
+  close()
+  mode = 'hunt'
+  $('hud').inert = true
+  $('toast').textContent = ''
+  if (isHuntPin(pin)) pin = null
+  const restore = () => {
+    solar.showers.value = weather.rain
+    updateSoundIcon()
+    close()
+    lighting()
+    solar.twilight.value = night
+    solar.drift.value = t * 0.004
+    hud()
+    interact()
+    audio.environment(t, waterDistance, night, room, false, weather.rain)
+  }
+  try {
+    const { openHunt } = await import('./hunt/hunt.js')
+    solar.showers.value = 0
+    lighting()
+    audio.environment(t, waterDistance, 0)
+    fieldAudio()
+    openHunt({
+      practice,
+      hero: hero.g,
+      sound: audio,
+      exit: restore,
+      finish(round) {
+        restore()
+        watch.result(round)
+      },
+      draw(elapsed) {
+        panorama.position.copy(camera.position)
+        const { height, azimuth } = sunPosition()
+        sun.target.position.copy(player)
+        sun.position
+          .copy(player)
+          .add(
+            vec.set(
+              66 * cos(height) * sin(azimuth),
+              66 * sin(height),
+              66 * cos(height) * cos(azimuth),
+            ),
+          )
+        solar.sunRay.value
+          .subVectors(sun.position, sun.target.position)
+          .normalize()
+        solar.twilight.value = 0
+        solar.drift.value = (t + elapsed) * 0.004
+        cull(player.x, player.z)
+        wind(t + elapsed, null, crowd.parked())
+        meadow(t + elapsed, null, crowd.parked(), bicycle.body)
+        develop()
+      },
+    })
+  } catch (error) {
+    console.error(error)
+    restore()
+    notify('見晴台の準備ができませんでした。もう一度お試しください。')
+  }
+}
+
+let firstFinale = false
+const story = createStory({
+  save,
+  hero,
+  car,
+  sound: audio,
+  potter,
+  widow,
+  farmer: side[1].npc,
+  girl,
+  panel,
+  close,
+  notify,
+  persist,
+  distance: dist,
+  look(site) {
+    yaw = hero.g.rotation.y = site.yaw
+    pitch = site.pitch
+    lookTime = 1.2
+  },
+  refresh(clear) {
+    // On a replay the family may still be standing by the festival gate.
+    celebration.act(t, pos(), save.step === steps.length, save.minute)
+    if (clear) {
+      pin = null
+      if (album.point) album.select(null)
+      storyLead = true
+    }
+    hud()
+    interact()
+  },
+  dialogue(actor) {
+    hero.motion.act('talk', actor.g.position)
+    pose(actor, dialogueShot(actor, hero, crowd))
+  },
+  beginActivity(name) {
+    if (name === 'story-movie') {
+      treat.update(0, false)
+      hero.motion.carry(false)
+    }
+    close()
+    mode = name
+    $('hud').inert = true
+    audio.rev(-1)
+  },
+  opening: () => steps[save.step]?.[1] + '　／　' + steps[save.step]?.[2],
+  mayChange: () => canPlay() && !hero.motion.praying,
+  finishMovie() {
+    startShow()
+    hud()
+    interact()
+    notify(
+      '物語完結　「ばあちゃんの夏休み」' + (firstFinale ? '　＋¥1500' : ''),
+      4300,
+    )
+  },
+})
 function interact() {
   action = null
   let label = '',
     k = 'E'
   const floor = onFoot() && shopAt(player.x, player.z)
-  if (onFoot() && job < 0 && !work.busy && work.range() < 2.35) {
+  const fieldOffer =
+    (fields.gardening || (canPlay() && !hero.motion.praying)) && fields.offer()
+  const storyOffer = canPlay() && !hero.motion.praying && story.offer()
+  if (storyOffer) {
+    ;[label, action] = storyOffer
+  } else if (fieldOffer) {
+    label = fieldOffer.label
+    action = fieldOffer.action
+  }
+  if (floor?.home) {
+    if (!save.visitedHome && !heat && !mode && !scenic) {
+      save.visitedHome = true
+      audio.line('haru-home')
+      persist()
+    }
+    const place = haruHome.near(player)
+    if (
+      place &&
+      !hero.motion.busy &&
+      !work.busy &&
+      job < 0 &&
+      !heat &&
+      !scenic
+    ) {
+      label = place === 'rest' ? '座卓でひと休み' : '飾り棚を見る'
+      action = () => stay.open(place)
+    }
+  }
+  if (!action && onFoot() && job < 0 && !work.busy && work.range() < 2.35) {
     label = work.label()
     action = work.begin
   }
@@ -1250,7 +1733,14 @@ function interact() {
       }
     }
   }
-  if (!action && floor && !floor.shrine) {
+  if (!action && canPlay()) {
+    const shop = counterNear(shops, floor, player)
+    if (shop) {
+      label = shop.item.name + 'と話す'
+      action = () => counter.show(shop)
+    }
+  }
+  if (!action && floor && !floor.shrine && !floor.home) {
     label = '器の絵付け体験'
     action = () => paint(floor)
   }
@@ -1258,7 +1748,14 @@ function interact() {
     label = '写真帳の一枚を撮る'
     action = () => openCamera()
   }
-  if (!action && job < 0 && onFoot() && goal() && dist(goal()) < 2.95) {
+  if (
+    !action &&
+    job < 0 &&
+    onFoot() &&
+    (save.step < 5 || story.ready) &&
+    goal() &&
+    dist(goal()) < 2.95
+  ) {
     label =
       save.step === 3 ? 'タマに煮干しをあげる' : steps[save.step][3] + 'と話す'
     action = talk
@@ -1271,15 +1768,29 @@ function interact() {
   if (!action && canPlay()) {
     const counter = byCounter(player)
     if (counter) {
-      const i = games.findIndex((item) => item.id === counter.id)
       label = counter.name + '　' + yen(counter.fee)
-      action =
-        i >= 0 ? () => openBooths(i) : () => buySnack(snacksById[counter.id])
+      const stall = celebration.stalls.find((a) => a.id === counter.id)
+      action = () => greetStall(stall)
     }
   }
   if (!action && onFoot() && vendors.some((v) => dist(v) < 2.35)) {
     label = '麦茶を買う'
     action = buy
+  }
+  const walk =
+    !action && canPlay() && !hero.motion.praying && watch.offer(player)
+  if (walk) [label, action] = walk
+  const offer = chats.offer(
+    action,
+    action === talk || (extra && label === extra.title),
+  )
+  if (
+    !action &&
+    offer &&
+    !(save.step >= steps.length && dist(girl.g.position) < 3)
+  ) {
+    action = chats.chat
+    label = offer
   }
   if (
     !action &&
@@ -1296,6 +1807,7 @@ function interact() {
     action = ride
   }
   if (onFoot() && !action && !goal() && dist(girl.g.position) < 3) {
+    if (offer) $('chat').hidden = false
     label = '打ち上げ花火を見る'
     action = () => {
       startShow()
@@ -1326,14 +1838,17 @@ function interact() {
     $('action').dataset.label = label
     $('action').innerHTML =
       label && onFoot() ? '<kbd>' + k + '</kbd>' + label : ''
-    $('use').textContent =
-      action === ride
+    $('use').textContent = fields.gardening
+      ? '道具'
+      : action === ride
         ? driving || bicycle.riding
           ? '降りる'
           : '乗る'
-        : action
-          ? '調べる'
-          : '地図'
+        : action === chats.chat
+          ? '話す'
+          : action
+            ? '調べる'
+            : '地図'
   }
 }
 function use() {
@@ -1515,6 +2030,7 @@ function smash(b, vx, vz) {
   if (b.can) audio.tone(1020, 0.48, 0.21, 300)
 }
 function throwRock() {
+  if (fields.gardening) return fields.use(yaw)
   if (transfer || bicycle.changing) return
   if (bicycle.riding) return bicycle.ring()
   if (driving) {
@@ -1540,10 +2056,12 @@ function releaseStone() {
       a = Math.atan2(p.x - b.x, p.z - b.z)
     }
   }
+  const echoAim = story.echo.aim(p, aim)
+  if (echoAim) ({ a, d } = echoAim)
   const origin = hero.motion.stoneOrigin()
   const endX = p.x - sin(a) * d,
     endZ = p.z - cos(a) * d
-  const flight = clamp(d / 13.4, 0.18, 0.9)
+  const flight = echoAim?.flight ?? clamp(d / 13.4, 0.18, 0.9)
   const level = waterAt(endX, endZ) ?? footing(endX, endZ) + 0.217
   particles.push({
     o: ball(scene, 0x555057, origin.x, origin.y, origin.z, 0.062, 0.043, 0.054),
@@ -1602,6 +2120,7 @@ function effects(dt) {
         if (level !== undefined) {
           if (p.y <= level + 0.02) {
             splash(p, level)
+            story.echo.splash(p, t)
             u.life = 0
           }
         } else if (p.y < footing(p.x, p.z)) u.life = 0
@@ -1619,6 +2138,8 @@ function jump() {
   if (onFoot()) hero.motion.jump()
 }
 function input(code) {
+  if (fields.gardening && !mode && ['KeyV', 'KeyB', 'KeyG'].includes(code))
+    return fields.toolbox()
   if (code === 'KeyY' && !mode) {
     const title = changeWeather()
     if (!scenic) notify(title)
@@ -1632,6 +2153,15 @@ function input(code) {
     openBooths()
     return
   }
+  if (
+    code === 'KeyJ' &&
+    !mode &&
+    !transfer &&
+    !work.busy &&
+    job < 0 &&
+    !fields.gardening
+  )
+    return story.notes()
   if (code === 'KeyB' && !mode && !transfer && !work.busy) {
     album.open()
     return
@@ -1655,11 +2185,15 @@ function input(code) {
     return
   }
   if (mode) {
-    if (mode === 'dialogue' && (code === 'KeyE' || code === 'Enter'))
+    if (
+      (mode === 'dialogue' || mode === 'hunt-note') &&
+      (code === 'KeyE' || code === 'Enter')
+    )
       $('panel').querySelector('button').click()
     return
   }
   if (transfer || bicycle.changing || work.busy) return
+  if (code === 'KeyT' && canPlay()) chats.chat()
   if (code === 'KeyE') use()
   if (code === 'KeyF') ride()
   if (code === 'KeyR' && driving && job < 0) requestRun()
@@ -1667,7 +2201,20 @@ function input(code) {
   if (code === 'KeyQ') throwRock()
 }
 addEventListener('keydown', (e) => {
-  if (!$('loading').hidden) return
+  if (
+    mode === 'portrait' ||
+    !$('loading').hidden ||
+    opening.active ||
+    mode === 'story-game'
+  )
+    return
+  if (story.movie) {
+    if (!e.repeat && ['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) {
+      e.preventDefault()
+      story.skip()
+    }
+    return
+  }
   if (stopScene) {
     if (!e.repeat && ['KeyE', 'Enter', 'Space', 'Escape'].includes(e.code)) {
       e.preventDefault()
@@ -1676,6 +2223,8 @@ addEventListener('keydown', (e) => {
     return
   }
   if (
+    fields.machining ||
+    mode === 'hunt' ||
     mode === 'fair' ||
     mode === 'workshop' ||
     mode === 'pears' ||
@@ -1708,7 +2257,13 @@ addEventListener('blur', () => {
   release()
   audio.rev(-1)
 })
-addEventListener('pointerdown', audio.unlock, { capture: true })
+addEventListener(
+  'pointerdown',
+  () => {
+    if (!opening.active && mode !== 'portrait') audio.unlock()
+  },
+  { capture: true },
+)
 // Each control keeps its first pointer. A second thumb can operate a
 // different control without taking over a drag or releasing the first one.
 function holdControl(element, down, up, move) {
@@ -1844,9 +2399,11 @@ let brookView = 0,
 let shoulder = 0,
   catView = 0,
   room = 0,
+  homeTilt = 0,
   armLength = 3.61
 function compose(dt) {
-  const subject = onFoot() && (work.busy ? work.target() : attention())
+  const subject =
+    fields.focus(yaw) ?? (onFoot() && (work.busy ? work.target() : attention()))
   const distance = subject ? dist(subject) : 100
   let frame = 0
   if (subject && distance < 3.6) {
@@ -1858,6 +2415,11 @@ function compose(dt) {
   }
   const touch = 1 - Math.exp(-dt * 7.6)
   const inside = !driving && shopAt(player.x, player.z)
+  // A low table is below the field of view at eye height. Follow the
+  // furniture gently on approach, yielding as the player tilts the camera.
+  const place = inside?.home && haruHome.near(player)
+  const lower = place === 'rest' ? 0.463 : place === 'shelf' ? 0.163 : 0
+  homeTilt += (lower * max(0, 1 - 2.2 * abs(pitch)) - homeTilt) * touch
   shoulder += ((inside ? 0 : frame) - shoulder) * touch
   catView +=
     ((frame && subject.y < player.y + 0.72 ? frame : 0) - catView) * touch
@@ -1913,19 +2475,49 @@ function converse(dt) {
   const focus = speaking.position
   const aim = Math.atan2(player.x - focus.x, player.z - focus.z)
   yaw += angle(aim - yaw) * (1 - Math.exp(-dt * 4.4))
-  const npc = people.find((a) => a.g === speaking)
+  const stall = celebration.stalls.find((s) => s.actor.g === speaking)
+  const npc = people.find((a) => a.g === speaking) || stall?.actor
   if (npc) {
     npc.g.rotation.y +=
-      angle(aim + pi - npc.g.rotation.y) * (1 - Math.exp(-dt * 4.4))
+      angle((npc.shop?.yaw ?? stall?.yaw ?? aim + pi) - npc.g.rotation.y) *
+      (1 - Math.exp(-dt * 4.4))
     const gesture = 0.31 + 0.137 * sin(exchangeTime * 3.14)
     npc.animate(t + exchangeTime, 0, 0, 0, 0, gesture)
     npc.trunk.rotation.y = 0.064 * sin(exchangeTime * 1.61)
     express(npc.head, t + exchangeTime, true)
+    const shape = audio.mouth(speaking)
+    if (shape !== undefined) openMouth(npc.head, shape)
+    if (npc.shop || stall) {
+      const site = npc.shop || stall
+      const toward = Math.atan2(focus.x - site.lens.x, focus.z - site.lens.z)
+      const sway = sin(exchangeTime * 2.08)
+      npc.head.rotation.y =
+        0.62 * angle(toward - npc.g.rotation.y) + 0.043 * sway
+      npc.arms[1].rotation.x += 0.32 + 0.12 * sway
+      npc.arms[0].rotation.x += 0.23
+      npc.elbows[1].rotation.x += 0.38 + 0.21 * sin(exchangeTime * 1.28)
+    }
     npc.head.rotation.x += 0.046 * sin(exchangeTime * 4.84) - 0.061
+  } else if (speaking === cyclist.g) {
+    // Risa keeps her hands on the brakes. Turn her gaze towards Haru
+    // without twisting her neck all the way around when spoken to from behind.
+    const head = cyclist.head
+    const glance = clamp(angle(aim + pi - cyclist.g.rotation.y), -0.84, 0.84)
+    const easing = 1 - Math.exp(-dt * 6.8)
+    head.rotation.y +=
+      (glance + 0.024 * sin(exchangeTime * 1.7) - head.rotation.y) * easing
+    const nod =
+      0.065 * Math.sin(exchangeTime * 5.3) * Math.exp(-exchangeTime * 0.9)
+    head.rotation.x +=
+      (0.094 + nod + 0.017 * sin(exchangeTime * 2.3) - head.rotation.x) * easing
+    express(head, t + exchangeTime, true)
+    const shape = audio.mouth(speaking)
+    if (shape !== undefined) openMouth(cyclist.head, shape)
   } else tama.update(t + exchangeTime, dt, player, false)
   hero.motion.move(dt, 0, 0, 0, () => {})
   express(hero.head, t + exchangeTime)
-  hero.motion.update(dt, 0, attention())
+  openMouth(hero.head, audio.mouth('haru') ?? 0)
+  hero.motion.update(dt, 0, attention(), false)
   compose(dt)
 }
 let nextBell = 1.7
@@ -1953,14 +2545,16 @@ function canStep(p, x, z) {
 }
 function update(dt) {
   t += dt
+  if (fields.machining) return fields.machine.step(dt)
   if (stopScene) {
     if (stopScene.update(dt, t)) releaseStop()
     return
   }
   express(hero.head, t)
+  openMouth(hero.head, audio.mouth('haru') ?? 0)
   weatherTime(dt)
   adjustFinder(dt)
-  save.minute += dt * 0.43
+  if (!story.timeLocked) save.minute += dt * 0.43
   if (save.minute >= 1210) save.minute = 370
   let x = clamp(key('KeyD') - key('KeyA') + joystick[0], -1, 1),
     z = clamp(key('KeyS') - key('KeyW') + joystick[1], -1, 1),
@@ -1995,7 +2589,7 @@ function update(dt) {
       max(hypot(x, z), 1)
     const vx = (x * cos(yaw) + z * sin(yaw)) * v,
       vz = (-x * sin(yaw) + z * cos(yaw)) * v
-    const guided = work.pace(dt)
+    const guided = fields.gardening ? null : work.pace(dt)
     const pace = riverPace(player, vx, vz, fast)
     hero.motion.move(
       dt,
@@ -2009,16 +2603,23 @@ function update(dt) {
       dt,
       crowd.stumble,
       work.busy ? work.target() : attention(),
+      !fields.gardening &&
+        !work.busy &&
+        !treat.active &&
+        save.errand !== circular,
     )
     if (events.landing) soundStep(player, fast, true)
     else if (events.step) soundStep(events.step, fast)
     if (events.takeoff) audio.hit(556, 0.091, 0.133)
     if (events.stone) releaseStone()
   }
+  fields.update(dt, yaw, onFoot() && !heat && !scenic)
   treat.update(
     dt,
     onFoot() &&
+      !fields.gardening &&
       !work.busy &&
+      save.errand !== circular &&
       !hero.motion.busy &&
       !hero.motion.praying &&
       !hero.motion.casting &&
@@ -2072,9 +2673,12 @@ function update(dt) {
   pursue(dt)
   if (stopScene) return
   shipment(dt)
+  story.update(pos(), yaw, t, canPlay() && !mode && !hero.motion.praying)
+  if (mode) return
   album.update()
   if (
     pin &&
+    !isHuntPin(pin) &&
     dist(pin) < (pin.name ? (driving ? 3.25 : 1.48) : driving ? 4.1 : 2.52)
   ) {
     const arrival = pin.name || '印の場所'
@@ -2132,25 +2736,25 @@ const plumes = smoke.map((p, index) => {
     )
   return plume
 })
-function breeze() {
+function breeze(focus = pos(), time = t) {
   plumes.forEach((plume, j) => {
-    plume.visible = dist(plume.position) < 95
+    plume.visible = dist(plume.position, focus) < 95
     if (!plume.visible) return
     plume.children.forEach((p, i) => {
-      const v = (i / 6 + t * 0.12 + j * 0.17) % 1
+      const v = (i / 6 + time * 0.12 + j * 0.17) % 1
       p.position.set(
-        2.2 * v * v + 0.25 * sin(v * 6 + t),
+        2.2 * v * v + 0.25 * sin(v * 6 + time),
         v * 6.7,
-        0.4 * cos(6 * v + t + j),
+        0.4 * cos(6 * v + time + j),
       )
       p.scale.setScalar(1.72 + v * 3.3)
       p.material.opacity = (1 - v) * 0.23
     })
   })
 }
-function lighting() {
-  let m = Math.floor(save.minute)
-  const rain = weather.rain
+function lighting(minute = save.minute) {
+  const m = mode === 'hunt' ? 846 : Math.floor(minute)
+  const rain = mode === 'hunt' ? 0 : weather.rain
   if (previous === m && previousRain === rain) return
   previousRain = rain
   previous = m
@@ -2165,7 +2769,8 @@ function lighting() {
   // gradually soften the summer light before the shower takes over.
   const clear = (1 - rain) ** 2
   const high =
-    clear * T.MathUtils.smoothstep(Math.sin(sunPosition().height), 0.32, 0.88)
+    clear *
+    T.MathUtils.smoothstep(Math.sin(sunPosition(minute).height), 0.32, 0.88)
   sun.intensity =
     (3.81 - night * 3.17 - dawn * 0.62) * (1 - 0.966 * rain) + 3.24 * high
   sun.color
@@ -2210,6 +2815,7 @@ function marker() {
   let target = destination(),
     m = $('marker')
   m.hidden =
+    fields.gardening ||
     !target ||
     album.near ||
     (!album.point &&
@@ -2237,6 +2843,13 @@ function marker() {
 }
 const boardingCenter = new T.Vector3()
 function frameCamera() {
+  if (story.movie) return story.frame(camera)
+  if (fields.machining) return fields.machine.frame(camera)
+  if (stay.active) {
+    hero.g.visible = false
+    stay.frame(camera)
+    return player
+  }
   if (stopScene) {
     stopScene.frame(camera)
     return pos()
@@ -2306,7 +2919,7 @@ function frameCamera() {
     p.x + cos(yaw) * side,
     base +
       h +
-      (driving ? 0.04 : 0.12) * l -
+      ((driving ? 0.04 : 0.12) - homeTilt) * l -
       0.22 * offset -
       0.356 * catView -
       bikeView * (0.24 + 0.088 * (1 - T.MathUtils.smoothstep(l, 1.4, 3.16))),
@@ -2320,16 +2933,25 @@ function frameCamera() {
   }
   return p
 }
-function render() {
-  const p = frameCamera()
+function render(shot = null) {
+  story.beforeCamera(shot?.time ?? t, shot?.focus ?? pos(), !!shot)
+  const p = shot?.focus ?? frameCamera()
+  const time = shot?.time ?? t
   const inside = !driving && shopAt(p.x, p.z)
-  work.update(t, pos(), onFoot())
+  fields.machine.onCamera(camera.position)
+  if (!shot)
+    work.update(
+      t,
+      pos(),
+      onFoot() && !fields.gardening && !fields.machining && !story.movie,
+    )
+  trail.update(p, save.tale.hunt.stage - 1, t)
   bicycle.onCamera(p)
   camera.updateMatrixWorld()
   panorama.position.copy(camera.position)
   sun.target.position.copy(p)
   // High midsummer noon and long afternoon shadows across the valley.
-  const { height, azimuth } = sunPosition()
+  const { height, azimuth } = sunPosition(shot?.minute)
   sun.position
     .copy(p)
     .add(
@@ -2339,15 +2961,17 @@ function render() {
         66 * cos(height) * cos(azimuth),
       ),
     )
-  lighting()
+  lighting(shot?.minute)
+  counterGlow(inside)
+  haruHome.update(time, p, night, counterLight, shot?.minute ?? save.minute)
   solar.sunRay.value.subVectors(sun.position, sun.target.position).normalize()
   solar.twilight.value = night
-  solar.drift.value = t * 0.004
-  breeze()
-  marker()
+  solar.drift.value = time * 0.004
+  breeze(p, time)
+  if (!shot) marker()
   crowd.draw(camera, mode)
   cull(p.x, p.z)
-  if (!scenic) drawMap(mapState())
+  if (!shot && !scenic && !fields.machining) drawMap(mapState())
   const end = driving && job < 0 && dismount(destination())
   const park = end && dist(end) < 6.2 && !heat
   const prompt = park
@@ -2360,7 +2984,9 @@ function render() {
     (a) => a !== bikeSite && dist(a, p) < (a.kind === 'barn' ? 9.4 : 12.7),
   )
   $('district').textContent =
-    sight?.name ??
+    fields.name() ??
+    (inside?.home ? homeSite.name : sight?.name) ??
+    mountainDistrict(p) ??
     (inside
       ? '窯元の店内'
       : hypot(p.x - 47.5, p.z - 187) < 10
@@ -2386,38 +3012,46 @@ function render() {
                           : p.x > 145
                             ? '陶祖通り坂'
                             : '窯元通り')
-  current(t, weather.rain, weather.wet)
-  rainfall(t)
-  cascade(t, p)
-  wind(t, driving ? null : player, crowd.parked())
+  current(time, weather.rain, weather.wet)
+  rainfall(time)
+  cascade(time, p)
+  wind(time, driving || shot ? null : player, crowd.parked())
   meadow(
-    t,
-    onFoot() && hero.motion.lift < 0.121 ? hero.motion.contacts : null,
+    time,
+    !shot && onFoot() && hero.motion.lift < 0.121 ? hero.motion.contacts : null,
     crowd.parked(),
     bicycle.body,
   )
-  driftOnStream(t)
-  fauna(t, Math.max(night, weather.rain), p)
-  car.rig.occupant?.(
-    hero,
-    driving,
-    night,
-    speed,
-    key('Space'),
-    t,
-    stopScene?.look,
-  )
-  reflections(p, t, night, hero.g, car, waterLayer, scenic)
-  develop()
-  expose(album.record)
+  driftOnStream(time)
+  fauna(time, Math.max(night, weather.rain), p)
+  if (!shot)
+    car.rig.occupant?.(
+      hero,
+      driving,
+      night,
+      speed,
+      key('Space'),
+      t,
+      stopScene?.look,
+    )
+  reflections(p, time, night, hero.g, car, waterLayer, scenic)
+  develop(shot?.portrait)
+  if (!shot) expose(album.record)
 }
 // Shared links open at the indicated viewpoint. Story, clock and wallet
 // are restored normally. The menu's starting point is always the village.
 const landing = {
+  ...farmLinks,
+  '#home': homeSite,
+  '#hunt': huntEntrance,
+  '#talk': { x: 77.47, z: 0.32, yaw: -2.937, pitch: 0.132 },
   '#cliff': { x: -158.01, z: 521.8, yaw: -1.81, pitch: -0.31 },
+  '#shops': { ...shops[1].visitor, pitch: 0.12 },
   '#summer': { x: 95.37, z: 197.46, yaw: pi - 0.287, pitch: 0.078 },
   '#falls': cascades,
   '#creek': creek,
+  // Gravel bar by Nabeshima Bridge, facing the walkable shallows.
+  '#shallows': { x: 68.71, z: 19.66, yaw: -2.885, pitch: 0.58 },
   '#river': { x: 39.01, z: 261.23, yaw: 3.05, pitch: 0.347 },
   '#garden': { x: 83.3657, z: 65.9796, yaw: 1.82527, pitch: 0.609825 },
   '#bloom':
@@ -2446,12 +3080,24 @@ if (location.hash === '#windows') {
     if (!localStorage.getItem(saveKey)) save.minute = 1147
   } catch {}
 }
+if (location.hash === '#risa') {
+  const park = cyclist.p,
+    angle = cyclist.g.rotation.y
+  const x = park.x - 1.44 * sin(angle) - 0.96 * cos(angle),
+    z = park.z - 1.44 * cos(angle) + 0.96 * sin(angle)
+  player.set(x, footLevel(x, z), z)
+  yaw = hero.g.rotation.y = Math.atan2(x - park.x, z - park.z)
+  pitch = 0.096
+  hero.motion.reset()
+  cyclist.greet(10)
+}
 if (location.hash === '#bloom') {
   toggleFinder()
   finderInput('KeyC')
   // Use the phone's wider vertical frame to include the near leaves.
   if (innerWidth > innerHeight) finderInput('Equal')
 }
+if (location.hash === '#hunt') pin = hunter
 if (location.hash === '#bike') {
   yaw = hero.g.rotation.y = Math.atan2(
     player.x - bikeSite.x,
@@ -2464,27 +3110,91 @@ $('runJob').onclick = requestRun
 hud()
 lighting()
 interact()
+const opening = createPrologue({
+  hero,
+  car,
+  cargo,
+  local,
+  wheel,
+  sound: audio,
+  render,
+  key: saveKey,
+  enter() {
+    close()
+    mode = 'prologue'
+    $('hud').inert = true
+  },
+  leave(first) {
+    close()
+    if (first) {
+      hero.motion.update(0.023, 0)
+      persist()
+    }
+    hud()
+    interact()
+    render()
+    then = performance.now()
+  },
+})
+const schoolScene = createPortrait({
+  hero,
+  render,
+  enter() {
+    close()
+    mode = 'portrait'
+    $('hud').inert = true
+  },
+  leave() {
+    close()
+    hud()
+    interact()
+    then = performance.now()
+  },
+})
+if (location.hash === '#haru17') schoolScene.open()
 document.addEventListener('visibilitychange', () => {
+  opening.visibility()
   if (document.hidden) {
     release()
-    audio.suspend()
+    audio.suspend(opening.active)
   }
 })
 let then = performance.now()
 renderer.setAnimationLoop((now) => {
   let dt = min(0.14, (now - then) / 1000)
   then = now
-  if (!loading.ready || (mode && !(mode === 'dialogue' && speaking))) return
+  if (!loading.ready || document.hidden) return
+  if (schoolScene.active) {
+    $('loading').hidden = true
+    tune(renderer, dt)
+    schoolScene.frame(now)
+    return
+  }
+  if (opening.auto() || opening.active) {
+    $('loading').hidden = true
+    opening.frame(now)
+    return
+  }
+  if (story.movie) {
+    t += dt
+    story.tick(dt)
+    render()
+    return
+  }
+  if (mode && !fields.machining && !(mode === 'dialogue' && speaking)) return
   tune(renderer, dt)
-  while (dt > 0) {
+  while (dt > 1e-7) {
     let s = min(0.025, dt)
     if (mode === 'dialogue') converse(s)
     else update(s)
+    if (mode && mode !== 'dialogue' && !fields.machining) break
     dt -= s
   }
   render()
   if (!$('loading').hidden) {
     $('loading').hidden = true
     if (location.hash === '#yomise') openBooths()
+    if (location.hash === '#nabeshima') counter.gallery()
+    if (location.hash === '#tale') story.notes()
   }
 })

@@ -1,0 +1,430 @@
+.fieldwork {
+  --side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: max(15px, env(safe-area-inset-top));
+  --bottom: max(16px, env(safe-area-inset-bottom));
+  --base: #132326d9;
+  --key: clamp(56px, 16vw, 79px);
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  color: #fff9e6;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-variant-numeric: tabular-nums;
+  touch-action: none;
+}
+.fieldwork button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  background: var(--base);
+  border: 1px solid #e8f3d657;
+  border-radius: 30px;
+  font-weight: 700;
+  font-size: 15px;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.fieldwork .fw-gold {
+  color: #292111;
+  background: #f4cd77;
+  border-color: #ffe7a6;
+}
+.fieldwork button:focus-visible {
+  outline: 3px solid #a7f3d6;
+  outline-offset: 3px;
+}
+.fieldwork button:disabled {
+  opacity: 0.63;
+}
+.fieldwork button[hidden],
+.fieldwork:not([data-farm-view='work']) .fw-telemetry,
+.fieldwork[data-farm-view='work'] .fw-mask {
+  display: none;
+}
+.fw-mask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  padding: var(--top) var(--side) var(--bottom);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: linear-gradient(90deg, #0710129e, transparent 86%);
+}
+.fw-panel {
+  width: min(100%, 390px);
+  justify-self: start;
+  border: 1px solid #cfc9a652;
+  border-radius: 9px;
+  padding: clamp(17px, 3vw, 32px);
+  display: grid;
+  gap: 16px;
+  background: linear-gradient(135deg, #1a2c2bed, #111d24ed);
+  box-shadow: 0 6px 44px #040c107d;
+  touch-action: pan-y;
+}
+.fw-panel small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d4d6c4;
+}
+.fw-panel > small:first-child {
+  color: #f6cd7f;
+  letter-spacing: 0.12em;
+}
+.fw-panel h2 {
+  font: 800 clamp(22px, 6.8vw, 32px)/1.28 var(--serif);
+  letter-spacing: 0.06em;
+  color: #fff6d9;
+  margin: 0;
+}
+.fw-panel p {
+  font-size: 15px;
+  line-height: 1.66;
+  margin: 0;
+}
+.fw-panel > div:not(.fw-guide, .fw-totals) {
+  display: flex;
+  gap: 10px;
+}
+.fw-panel button {
+  flex: 1;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.fw-panel .fw-text {
+  background: none;
+  border: none;
+  color: #dadfce;
+  font-size: 14px;
+}
+.fw-guide,
+.fw-totals {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 0;
+  border-block: 1px solid #e4d39b4a;
+  font-size: 14px;
+}
+.fw-guide b,
+.fw-totals b,
+.fw-panel strong {
+  color: #f2c873;
+}
+.fw-totals {
+  grid-template-columns: auto auto auto auto;
+}
+.fw-panel strong {
+  font-size: 46px;
+}
+.fw-telemetry > div,
+.fw-map {
+  position: absolute;
+}
+.fw-meter {
+  top: var(--top);
+  left: var(--side);
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--base);
+  width: clamp(192px, 50vw, 261px);
+}
+.fw-meter > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+}
+.fw-gauges {
+  font-size: 13px;
+  color: #f9f1d7;
+}
+.fw-gauges em {
+  font-style: normal;
+  color: #b4f2d6;
+}
+.fw-meter strong {
+  color: #efcc78;
+  font-size: 18px;
+}
+.fw-track {
+  height: 5px;
+  margin: 9px 0;
+  border-radius: 7px;
+  background: #ffffff30;
+  overflow: hidden;
+}
+.fw-track i {
+  display: block;
+  background: #f1cc73;
+  height: 100%;
+}
+.fw-map {
+  border: 1px solid #eee5ce9e;
+  top: calc(var(--top) + 106px);
+  left: var(--side);
+  width: 92px;
+  height: auto;
+  border-radius: 5px;
+}
+.fw-top {
+  display: flex;
+  gap: 8px;
+  top: var(--top);
+  right: var(--side);
+}
+.fw-top button {
+  width: 44px;
+  min-width: 44px;
+}
+.fw-prompt {
+  bottom: calc(var(--bottom) + 2 * var(--key) + 42px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 9px 16px;
+  color: #fff9dd;
+  font-size: clamp(12px, 3.7vw, 16px);
+  background: var(--base);
+  border-radius: 5px;
+}
+.fw-prompt:empty {
+  display: none;
+}
+.fw-directions,
+.fw-toggle,
+.fw-pedals,
+.fw-turn {
+  bottom: var(--bottom);
+  display: flex;
+  gap: 10px;
+}
+.fw-directions,
+.fw-toggle {
+  left: var(--side);
+}
+.fw-pedals,
+.fw-turn {
+  right: var(--side);
+}
+.fw-pedals {
+  flex-flow: column;
+}
+.fw-toggle {
+  bottom: calc(var(--key) + var(--bottom) + 11px);
+}
+.fw-turn {
+  bottom: calc(2 * var(--key) + var(--bottom) + 88px);
+}
+.fw-turn button {
+  padding: 0 17px;
+}
+.fw-directions button,
+.fw-pedals button,
+.fw-toggle button {
+  height: var(--key);
+  width: var(--key);
+  border-radius: 50%;
+  background: #0a1b23a8;
+}
+.fw-directions button svg,
+.fw-pedals button svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 2.6;
+}
+.fw-toggle [data-drive='fast'] {
+  font-size: 14px;
+}
+.fw-toggle [data-farm='lower'] {
+  font-size: 14px;
+  color: #2e2618;
+  background: #f7cd77;
+}
+.fw-toggle [data-farm='lower'].fw-gold {
+  color: #f4ffec;
+  background: #144b39e6;
+  border-color: #ceffd1;
+}
+.fw-telemetry button.fw-held {
+  background: #f5d288b0;
+  color: #0a2430;
+  border-color: #ffefc2;
+}
+.fw-shortcuts {
+  left: 50%;
+  bottom: var(--bottom);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 10px 18px;
+  background: var(--base);
+  border-radius: 35px;
+}
+@media (pointer: fine) and (min-width: 865px) {
+  .fw-prompt {
+    bottom: calc(var(--bottom) + 58px);
+  }
+  .fw-turn {
+    bottom: calc(var(--bottom) + 102px);
+  }
+  .fw-directions,
+  .fw-pedals,
+  .fw-toggle [data-drive='fast'] {
+    display: none;
+  }
+  .fw-toggle {
+    bottom: var(--bottom);
+  }
+}
+@media (pointer: coarse), (max-width: 864px) {
+  .fw-shortcuts {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .fieldwork {
+    --side: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .fw-meter {
+    font-size: 14px;
+    width: 184px;
+    padding: 10px;
+  }
+  .fw-meter strong {
+    font-size: 16px;
+  }
+  .fw-map {
+    width: 69px;
+    top: calc(var(--top) + 93px);
+  }
+  .fw-telemetry button {
+    font-size: 14px;
+  }
+  .fw-directions,
+  .fw-toggle {
+    gap: 6px;
+  }
+}
+@media (max-height: 590px) and (orientation: landscape) {
+  .fieldwork {
+    --key: clamp(48px, 14dvh, 64px);
+    --top: max(8px, env(safe-area-inset-top));
+    --bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .fw-meter {
+    padding: 8px 10px;
+    width: 190px;
+    font-size: 14px;
+  }
+  .fw-meter strong {
+    font-size: 15px;
+  }
+  .fw-map {
+    width: min(59px, 17dvh);
+    top: calc(var(--top) + 83px);
+  }
+  .fw-prompt {
+    bottom: var(--bottom);
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .fw-turn {
+    bottom: calc(var(--bottom) + 2 * var(--key) + 22px);
+    flex-flow: column;
+    gap: 6px;
+  }
+  .fw-toggle button,
+  .fw-directions button,
+  .fw-pedals button {
+    font-size: 13px;
+  }
+  .fw-turn button {
+    font-size: 13px;
+    padding: 0 13px;
+  }
+  .fw-panel {
+    width: min(89%, 490px);
+    justify-self: center;
+    gap: 7px;
+    padding: 12px 18px;
+  }
+  .fw-panel h2 {
+    font-size: 21px;
+  }
+  .fw-panel p,
+  .fw-guide,
+  .fw-totals,
+  .fw-panel small {
+    font-size: 13px;
+  }
+  .fw-guide,
+  .fw-totals {
+    gap: 6px;
+    padding: 8px 0;
+  }
+  .fw-panel strong {
+    font-size: 24px;
+  }
+  .fw-panel .fw-text {
+    min-height: 33px;
+  }
+}
+@media (orientation: portrait) {
+  .fw-panel {
+    justify-self: center;
+  }
+  .fw-mask {
+    background: #0b171b59;
+  }
+}
+@media (max-height: 590px) and (min-width: 865px) and (pointer: fine) {
+  .fw-prompt {
+    bottom: calc(var(--bottom) + 52px);
+  }
+  .fw-turn {
+    bottom: calc(var(--bottom) + 52px);
+  }
+}
+@media (max-height: 355px) and (orientation: landscape) {
+  .fw-panel {
+    gap: 4px;
+    padding: 7px 15px;
+  }
+  .fw-panel h2 {
+    font-size: 19px;
+  }
+  .fw-panel p {
+    line-height: 1.31;
+  }
+  .fw-guide,
+  .fw-totals {
+    gap: 3px 6px;
+    padding: 4px 0;
+  }
+  .fw-panel .fw-text {
+    min-height: 39px;
+  }
+  .fw-map {
+    width: 48px;
+    top: calc(var(--top) + 78px);
+  }
+}
+
+.fieldwork .fw-brake {
+  background: #f6d184;
+  color: #38240e;
+}
+@media (orientation: landscape) and (min-width: 780px) and (max-height: 590px) {
+  .fw-panel {
+    justify-self: start;
+    width: min(55%, 440px);
+  }
+}
