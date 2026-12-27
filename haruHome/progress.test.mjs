@@ -28,9 +28,11 @@ test('first homecoming and confirmed shelf piece survive a village save', (t) =>
   const save = read()
   assert.equal(save.money, 5200)
   assert.equal(save.visitedHome, false)
+  assert.equal(save.hakujiCleared, false)
   assert.equal(save.display, defaultDisplay)
   const piece = collection[0]
   save.visitedHome = true
+  save.hakujiCleared = true
   save.display = piece.id
   save.pots = [piece.id]
   assert.ok(storeProgress(save))

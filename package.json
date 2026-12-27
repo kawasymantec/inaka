@@ -16,7 +16,7 @@
     "test:properties": "node propertyEdges.test.mjs",
     "test:planting": "node --test planting.test.mjs",
     "test:details": "node detailBatches.test.mjs",
-    "test:surface": "node surfaceMasks.test.mjs && node farmLanes.test.mjs",
+    "test:surface": "node surfaceMasks.test.mjs && node farmLanes.test.mjs && node --test roofShade.test.mjs",
     "test:rice": "node irrigation.test.mjs && node wheelTracks.test.mjs",
     "test:rice-rows": "node tools/test-rice-rows.mjs",
     "test:outdoors": "node --test fishing/*.test.mjs bugs/*.test.mjs hunt/*.test.mjs && node tools/test-outdoors.mjs && node wildlife/test.mjs && node tools/test-fragile.mjs",
@@ -37,6 +37,7 @@
     "test:plates": "node tools/test-plates.mjs",
     "test:town": "node --test haruHome/*.test.mjs farming/*.test.mjs gardening/*.test.mjs hunt/*.test.mjs && node tools/test-talk.mjs && node tools/test-home.mjs && node tools/test-fields.mjs && node tools/test-hunt.mjs",
     "test:prologue": "node --test prologue/*.test.mjs && node tools/test-prologue.mjs",
+    "test:hakuji": "node --test hakuji/*.test.mjs && node tools/test-hakuji.mjs",
     "test:story": "node --test tale/*.test.mjs && node tools/test-story.mjs && node tools/test-time-slip.mjs",
     "test:shops": "node --test shops/*.test.mjs && node tools/test-shops.mjs",
     "test:rewards": "node --test fair/*.test.mjs"

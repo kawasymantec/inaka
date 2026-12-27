@@ -125,8 +125,10 @@ gableLime.map = plaster.map
 const tiles = new T.MeshPhongMaterial({
   map: photo('m1').map,
   color: 0xa2aaad,
-  specular: 0x777771,
-  shininess: 19,
+  // A roof slope shares one normal across many weathered tiles. Keep its
+  // broad reflection below the contrast of the individual courses.
+  specular: 0x262729,
+  shininess: 13,
   side: T.DoubleSide,
 })
 // Profiled ceramic tile at the nose of each eave. This avoids a flat black

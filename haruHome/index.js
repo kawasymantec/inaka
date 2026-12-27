@@ -1,3 +1,4 @@
+import { television } from './television.js'
 import { fan } from './fan.js'
 import { wallClock } from './clock.js'
 import { courtyard } from './garden.js'
@@ -23,6 +24,7 @@ export function buildHome() {
     garden = group(g)
   building(outer)
   sittingRoom(inside)
+  television(inside)
   courtyard(garden)
   kitchen(inside)
   const clock = wallClock(g, inside)

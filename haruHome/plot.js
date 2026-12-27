@@ -27,6 +27,8 @@ export const homeSite = { ...spot(0, 1.32), kind: 'home', name: 'ハルの家' }
 export const restSite = spot(1.65, -2.31, 0, 0.36)
 export const shelfSite = spot(1.65, -5.93, 0, 0.17)
 export const ledge = { x: 1.65, y: 1.06, z: -7.295 }
+export const tv = { x: 3.87, z: -2.18 }
+export const tvSite = spot(tv.x - 1.43, tv.z, -Math.PI / 2, 0.33)
 export const table = { x: 1.65, y: 0.355, z: -3.87 }
 
 export function solid(u, v, w, d, h, r = 0) {
@@ -68,6 +70,7 @@ export function near(p) {
   const u = dx * c - dz * s,
     v = dx * s + dz * c
   if (Math.abs(u) > width / 2 || v > 0 || v < -length) return null
+  if (Math.hypot(u - tv.x, v - tv.z) < 1.81) return 'tv'
   if (Math.hypot(u - ledge.x, v - ledge.z) < 2.03) return 'shelf'
   if (Math.hypot(u - table.x, v - table.z) < 1.96) return 'rest'
   return null

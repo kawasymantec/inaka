@@ -525,3 +525,34 @@ export function cascade(distance, pan, insideCar = false) {
       0.17,
     )
 }
+
+// The reactor and mechanical locks share the game's unlocked audio bus.
+// An interrupted chapter must not play a delayed sound over the village.
+export function machinery() {
+  const bank = new Map()
+  let current = null,
+    request = 0
+  function warm() {
+    if (!ctx) return
+    for (const name of ['click', 'lock', 'start'])
+      if (!bank.has(name)) bank.set(name, clip('hakuji/' + name))
+  }
+  function stop() {
+    request++
+    current?.stop()
+    current = null
+  }
+  async function play(name) {
+    stop()
+    if (!ctx || muted) return
+    warm()
+    const id = request,
+      buffer = await bank.get(name)
+    if (!buffer || request !== id || muted || document.hidden) return
+    current = ctx.createBufferSource()
+    current.buffer = buffer
+    current.connect(gain)
+    current.start()
+  }
+  return { warm, play, stop }
+}

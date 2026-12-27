@@ -38,6 +38,7 @@ export function readProgress(steps, errands) {
     quarry: readQuarry(),
     display: readDisplay(),
     visitedHome: false,
+    hakujiCleared: false,
     tale: readTale(),
   }
   try {
@@ -67,6 +68,7 @@ export function readProgress(steps, errands) {
     save.bugs = readBugs(item.bugs)
     save.quarry = readQuarry(item.quarry)
     save.display = readDisplay(item.display, save.pots)
+    save.hakujiCleared = item.hakujiCleared === true
     save.visitedHome = item.visitedHome === true
     if (Array.isArray(item.extras))
       save.extras = errands.filter((title) => item.extras.includes(title))

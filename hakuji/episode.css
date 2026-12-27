@@ -1,0 +1,412 @@
+body.hj-playing #hud > :not(#credit) {
+  visibility: hidden;
+}
+body.hj-playing #hud #credit {
+  top: auto;
+  bottom: 1px;
+  left: 5px;
+  font-size: 9px;
+  line-height: 1.2;
+  color: #ffffff91;
+  z-index: 15;
+  pointer-events: none;
+}
+#hakuji {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  touch-action: none;
+  overflow: hidden;
+  --teal: #89f3f4;
+  --ink: #041425ed;
+  --hj-top: max(env(safe-area-inset-top), 14px);
+  --hj-edge: max(env(safe-area-inset-left), env(safe-area-inset-right), 15px);
+  --hj-base: max(env(safe-area-inset-bottom), 20px);
+  color: white;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#hakuji [hidden] {
+  display: none !important;
+}
+.hj-stage,
+.hj-pilot,
+.hj-room,
+.hj-reel,
+.hj-end,
+#hjPause {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+#hakuji button:not(.hk-pad button) {
+  padding: 10px 15px;
+  border-radius: 5px;
+  background: var(--ink);
+  font-weight: 650;
+  font-size: clamp(13px, 1vw, 17px);
+  border: 1px solid #cde8f668;
+  min-height: 42px;
+  touch-action: none;
+}
+#hakuji button.hj-bright {
+  background: #ffda8c;
+  color: #1d2a39;
+}
+.hj-top {
+  display: flex;
+  position: absolute;
+  right: var(--hj-edge);
+  top: var(--hj-top);
+  gap: 8px;
+  z-index: 5;
+}
+#hakuji .hj-top button {
+  backdrop-filter: blur(9px);
+  background: #0e1a2bbf;
+}
+#hjPause {
+  display: grid;
+  place-items: center;
+  background: #020815bd;
+  z-index: 7;
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+  padding: 15px;
+}
+#hjPause > div {
+  background: linear-gradient(120deg, #162e41, #0a1726);
+  border-top: 2px solid var(--teal);
+  padding: 22px;
+  width: min(100%, 415px);
+  border-radius: 2px;
+  box-shadow: 0 8px 60px #0008;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+#hjPause h2 {
+  font: 700 26px/1.3 var(--serif);
+  margin: 0;
+}
+#hjPause p {
+  font-size: 14px;
+  color: #d4e4eb;
+  line-height: 1.6;
+  margin: 2px 0 10px;
+}
+.hj-end {
+  padding: 0 12px;
+  text-wrap: balance;
+  background: #010204;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #fff;
+  font: 500 clamp(16px, 2.4vw, 38px)/1.9 var(--serif);
+  letter-spacing: 0.1em;
+  white-space: pre-line;
+}
+.hj-end.defeat {
+  font:
+    400 clamp(32px, 6vw, 94px) Georgia,
+    serif;
+  letter-spacing: 0.13em;
+}
+.hj-reel {
+  background: #020812;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  overflow: hidden;
+}
+.hj-mat {
+  position: relative;
+  overflow: hidden;
+  width: min(100vw, 183.33dvh);
+  aspect-ratio: 660/360;
+  background: #061427;
+}
+.hj-mat img {
+  position: absolute;
+  width: 208.18182%;
+  height: auto;
+  pointer-events: none;
+}
+.hj-sub {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  padding: 9vh 8% var(--hj-base);
+  font: 700 clamp(18px, 2vw, 29px)/1.6 var(--serif);
+  background: linear-gradient(transparent, #020914c2 43%, #020917e0);
+  text-shadow: 0 2px 6px #000;
+  text-align: center;
+  pointer-events: none;
+}
+.hj-sub small {
+  display: block;
+  color: #ffdba0;
+  font: 700 clamp(12px, 1vw, 17px)/1.5 sans-serif;
+  letter-spacing: 0.12em;
+}
+.hj-sub p {
+  max-width: 34em;
+  margin: 0.35em auto 0;
+  text-wrap: balance;
+}
+#hakuji .hj-dialogue {
+  text-wrap: balance;
+  position: absolute;
+  pointer-events: none;
+  bottom: calc(var(--hj-base) + 1vh);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92%;
+  text-align: center;
+  font: 700 clamp(17px, 2vw, 27px)/1.6 var(--serif);
+  color: #fff7dd;
+  text-shadow: 0 1px 4px #000;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #020a16dc 7% 93%,
+    transparent
+  );
+  padding: 9px 4%;
+}
+.hj-dialogue:empty {
+  display: none;
+}
+.hj-pilot {
+  cursor: grab;
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    transparent 45%,
+    #02071374 100%
+  );
+}
+.hj-pilot:active {
+  cursor: grabbing;
+}
+.hj-bank {
+  position: absolute;
+  left: var(--hj-edge);
+  top: var(--hj-top);
+  border-left: 3px solid var(--teal);
+  color: var(--teal);
+  background: linear-gradient(90deg, var(--ink), #041425a3);
+  padding: 8px 18px 8px 12px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  pointer-events: none;
+}
+.hj-bank span {
+  font: 700 clamp(17px, 1.56vw, 25px)/1.4 var(--serif);
+  color: #ffefd4;
+  letter-spacing: 0.1em;
+}
+.hj-read {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--hj-base);
+  width: min(650px, 64vw);
+  padding: 10px 18px 13px;
+  pointer-events: none;
+  background: linear-gradient(111deg, #041628ef, #051322de);
+  box-shadow: 0 5px 25px #030a1366;
+  text-align: center;
+  border-top: 1px solid #86a3ba55;
+}
+.hj-read p {
+  font: 700 clamp(16px, 1.5vw, 22px)/1.45 var(--serif);
+  margin: 7px 0 4px;
+  text-wrap: balance;
+  color: #f9fcff;
+}
+.hj-steps {
+  display: flex;
+  gap: 8px;
+  letter-spacing: 0.08em;
+}
+.hj-steps i {
+  font-size: clamp(12px, 1vw, 15px);
+  font-style: normal;
+  flex: 1;
+  color: #71899a;
+  border-bottom: 2px solid #465569;
+  padding-bottom: 6px;
+}
+.hj-steps .now {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.hj-steps .ok {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.hj-instruct {
+  font-size: clamp(13px, 1.1vw, 18px);
+  color: #ffdc95;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.hj-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  background: #ffcb66;
+  height: 4px;
+  width: var(--hj-load);
+}
+.hj-controls {
+  position: absolute;
+  right: var(--hj-edge);
+  bottom: var(--hj-base);
+  display: grid;
+  gap: 7px;
+}
+.hj-room {
+  background: linear-gradient(#03091633, transparent 23% 63%, #040c2080);
+}
+#hakuji .hj-seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #043151e0;
+  color: #d9f9ff;
+  border: 2px solid var(--teal);
+  padding: 10px 17px;
+  white-space: nowrap;
+  box-shadow: 0 1px 15px #09121a6e;
+}
+#hakuji .hj-seat:after {
+  content: '';
+  position: absolute;
+  border: 8px solid transparent;
+  border-top-color: var(--teal);
+  left: calc(50% - 8px);
+  top: 100%;
+}
+#hakuji .hj-room-prompt {
+  position: absolute;
+  bottom: var(--hj-base);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0c1c2bd9;
+  white-space: nowrap;
+  padding: 10px 19px;
+  color: #ffdda0;
+  font-size: clamp(14px, 1.3vw, 20px);
+}
+@media (orientation: portrait) {
+  .hj-mat {
+    width: 100vw;
+  }
+  .hj-sub {
+    bottom: auto;
+    top: calc(50% + 27.27vw);
+    padding: 4vh 6% 4px;
+    background: none;
+    font-size: clamp(17px, 4.5vw, 24px);
+  }
+  .hj-read {
+    width: calc(100vw - 24px);
+    padding: 12px 9px;
+  }
+  .hj-controls {
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--hj-base) + 133px);
+    display: flex;
+    justify-content: space-between;
+  }
+  .hj-read p {
+    font-size: clamp(16px, 4.25vw, 21px);
+  }
+  .hj-bank {
+    font-size: 12px;
+    gap: 9px;
+  }
+  #hakuji .hj-controls button {
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+  .hj-steps {
+    gap: 4px;
+    letter-spacing: 0;
+  }
+  .hj-steps i {
+    font-size: 12px;
+  }
+  .hj-reel {
+    background: radial-gradient(ellipse at center, #112936, #020b12 80%);
+  }
+  #hakuji .hj-room-prompt {
+    white-space: normal;
+    width: 92%;
+    text-align: center;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .hj-read {
+    padding: 5px 7px 8px;
+    bottom: 9px;
+  }
+  .hj-controls {
+    bottom: 10px;
+    gap: 4px;
+  }
+  #hakuji .hj-controls button,
+  #hakuji .hj-top button {
+    padding: 6px 11px;
+    font-size: 12px;
+    min-height: 35px;
+  }
+  .hj-bank {
+    padding: 5px 11px;
+  }
+  .hj-read p {
+    font-size: 15px;
+    margin: 3px 0;
+  }
+  .hj-steps i {
+    font-size: 11px;
+    padding-bottom: 3px;
+  }
+  .hj-instruct {
+    font-size: 12px;
+  }
+  .hj-sub {
+    font-size: 16px;
+    padding: 5vh 5% 12px;
+  }
+}
+@media (max-height: 635px) and (orientation: portrait) {
+  .hj-read p {
+    font-size: 14px;
+    margin: 3px 0;
+  }
+  .hj-controls {
+    bottom: calc(var(--hj-base) + 109px);
+  }
+  .hj-instruct,
+  .hj-steps i {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .hj-bank {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+  #hakuji .hj-top button {
+    padding: 8px;
+    font-size: 12px;
+  }
+}

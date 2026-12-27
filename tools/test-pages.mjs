@@ -39,6 +39,9 @@ assert.ok(files.has(prefix + '.nojekyll'))
 assert.ok(files.has(prefix + 'index.html'))
 assert.ok(files.has(prefix + 'compare/index.html'))
 for (const name of [
+  ...['01', '02', '03', '06', '11', '12', '13', '14'].map(
+    (sheet) => 'hakuji/' + sheet + '.jpg',
+  ),
   'surface.bin',
   'surface.png',
   'boards.webp',
@@ -99,6 +102,9 @@ for (const name of [
   )
 }
 for (const name of [
+  'hakuji/click',
+  'hakuji/start',
+  'hakuji/lock',
   'steps',
   'foley',
   'grove',

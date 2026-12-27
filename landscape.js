@@ -36,7 +36,8 @@ import {
   gradeStep,
   tosoBridge,
 } from './terrain.js'
-import { riverMargin } from './collision.js'
+import { blocks, riverMargin } from './collision.js'
+import { storeRoofs, roofLighting } from './roofShade.js'
 import { riverbanks } from './riverbanks.js'
 import { lotAt, treeSite } from './residentialLots.js'
 import { flagstoneMap, flagstoneShader } from './flagstones.js'
@@ -55,12 +56,12 @@ export const repeats = {
   kerb: 1.27,
 }
 // Broad, soft occlusion beneath the forest canopy. Far trees can be seen
-// hundreds of metres beyond the small real-time shadow cascade. One byte
-// per 2 m cell keeps the shade continuous across terrain and LOD boundaries.
+// hundreds of metres beyond the small real-time shadow cascade. Two bytes
+// per 2 m cell keep the shade continuous across terrain and LOD boundaries.
 function forestShade() {
   const w = 700,
     h = 1000,
-    data = new Uint8Array(w * h)
+    data = new Uint8Array(w * h * 2)
   function shade(x, z, height) {
     const cx = (x + 800) * 0.5 - 0.5,
       cz = (z + 1400) * 0.5 - 0.5
@@ -72,14 +73,15 @@ function forestShade() {
       z1 = Math.min(h - 1, cz + r)
     for (let j = z0; j <= z1; j++)
       for (let i = x0; i <= x1; i++) {
-        const k = i + j * w,
+        const k = 2 * (i + j * w),
           t = 1 - ((i - cx) ** 2 + (j - cz) ** 2) * inv
         if (t > 0) data[k] += (255 - data[k]) * 0.73 * t * t
       }
   }
   for (const tree of layout.trees) shade(...treeSite(tree))
   for (const [x, z, r] of cragCrowns) shade(x, z, r * 2.05)
-  const t = new T.DataTexture(data, w, h, T.RedFormat)
+  storeRoofs(data, w, h, blocks)
+  const t = new T.DataTexture(data, w, h, T.RGFormat)
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
   t.generateMipmaps = true
@@ -226,6 +228,10 @@ land.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\n' + scarpNormals,
+  )
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <lights_fragment_end>',
+    '#include <lights_fragment_end>\n' + roofLighting,
   )
   blendHorizon(shader)
 }

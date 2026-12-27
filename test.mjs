@@ -485,6 +485,22 @@ try {
   await screenshot('mobile')
   assert.ok(await page.isVisible('#stick'))
   if (prod) {
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /特別編.*決戦！大川内山/ }).click()
+    await page.getByRole('button', { name: '特別編を始める' }).click()
+    await page
+      .locator('#hakuji[data-phase=news] img')
+      .evaluate((img) => img.decode())
+    await page.locator('.hj-menu').click()
+    await page.locator('#hjQuit').click()
+    await page.locator('#hakuji').waitFor({ state: 'detached' })
+    assert.equal(
+      await page.locator('#action').getAttribute('data-label'),
+      'テレビをつける',
+    )
+    console.log(
+      'Opened the TV episode under the Pages subdirectory and returned home',
+    )
     await page.goto(new URL('compare/index.html', page.url()).href)
     for (const distance of ['230', '160']) {
       await page.locator('[data-distance="' + distance + '"]').click()

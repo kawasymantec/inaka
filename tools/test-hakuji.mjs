@@ -1,0 +1,240 @@
+import { playTest } from './game-test.mjs'
+import assert from 'node:assert/strict'
+
+// Advance simulation time only. Inputs go through the same DOM pointers,
+// ray tests, keyboard listeners and collision routines as the deployed game.
+const harness = `
+ tv(){
+  visitTelevision()
+  return [haruHome.near(player),mode]
+ },
+ record(){
+  return {data:JSON.stringify(save),x:player.x,z:player.z,yaw,heading:hero.g.rotation.y,young:hero.young}
+ },
+ pose(){
+  return {phase:episode?.phase,state:mode,hero:hero.young,action:$('action').dataset.label}
+ },
+ skip(dt){
+  const fight=episode?.phase==="fight";
+  while(episode&&dt>.000001){
+    episode.update(Math.min(.034,dt))
+    if(fight&&episode?.phase!=="fight")break;
+    dt-=.034
+  }
+  return this.pose()
+ },
+ show(){episode?.update(.001)}
+`
+await playTest(
+  {
+    name: 'hakuji',
+    harness,
+    touch: true,
+    viewport: { width: 390, height: 780 },
+    transform(code, id) {
+      if (id.endsWith('/hakuji/episode.js'))
+        return code.replace(
+          /renderer\.render\(stage.scene,\s*stage.camera\)/,
+          'dt<=.0011 && renderer.render(stage.scene,stage.camera)',
+        )
+      if (id.endsWith('/hakuji/room.js'))
+        return code.replace(
+          /if\s*\(dirty\s*\|\|\s*aspect\s*!==\s*camera.aspect\)\s*draw\(\)/,
+          'if(!active&&(dirty||aspect!==camera.aspect))draw()',
+        )
+    },
+  },
+  async ({ page, shot }) => {
+    const tap = async (sel) => page.locator(sel).first().tap({ timeout: 60000 })
+    const wait = async (stage) =>
+      page.waitForSelector('#hakuji[data-phase="' + stage + '"]', {
+        timeout: 60000,
+      })
+    const snap = async (f) => {
+      if (process.env.SHOTS) {
+        await page.evaluate(() => game.show())
+        await shot('hj-' + f, false)
+      }
+    }
+    const phase = async (expected) => {
+      const v = await page.evaluate(() => game.pose())
+      console.log(v)
+      assert.equal(v.phase, expected)
+    }
+    const at = async (dt) => page.evaluate((dt) => game.skip(dt), dt)
+    const step = async (n) =>
+      assert.equal(
+        await page.locator('.hj-pilot').getAttribute('data-step'),
+        String(n),
+      )
+    const press = async (key, d = 0) => {
+      await page.keyboard.down(key)
+      if (d) await at(d)
+      await page.keyboard.up(key)
+    }
+    const record = async () => page.evaluate(() => game.record())
+    const start = async () => {
+      await tap('#panel .primary')
+      await wait('news')
+      await page.locator('.hj-mat img').evaluate((im) => im.decode())
+    }
+    const sit = async () => {
+      await tap('.hj-skip')
+      await phase('seat')
+      await at(0.02)
+      await snap('room')
+      await tap('.hj-seat')
+      await at(2.7)
+      await snap('sit')
+      assert.match(await page.locator('.hj-seat').textContent(), /^座る/)
+      await tap('.hj-seat')
+      await page.locator('.hj-mat img').evaluate((im) => im.decode())
+      await at(1.61)
+      await phase('button')
+      await snap('button')
+      await tap('.hj-seat')
+      await phase('down')
+    }
+    assert.deepEqual(await page.evaluate(() => game.tv()), ['tv', 'television'])
+    const first = await record()
+    await start()
+    await snap('news')
+    await sit()
+    await at(10.43)
+    await snap('hangar')
+    await at(6.61)
+    await phase('cockpit')
+    await step(0)
+    await at(4.91)
+    await step(1)
+    await snap('power')
+    await tap('.hj-menu')
+    await at(5)
+    await step(1)
+    await tap('#hjResume')
+    const session = await page.context().newCDPSession(page)
+    const event = (name, x, y) =>
+      session.send('Input.dispatchTouchEvent', {
+        type: 'touch' + name,
+        touchPoints: x ? [{ x, y }] : [],
+      })
+    const fingerUp = () => event('End')
+    await page.touchscreen.tap(235, 349)
+    await at(1.92)
+    await step(2)
+    await snap('grip')
+    await event('Start', 170, 280)
+    await event('Move', 165, 315)
+    await fingerUp()
+    await at(0.2)
+    await step(2)
+    await event('Start', 170, 280)
+    await event('Move', 175, 447)
+    await fingerUp()
+    await at(2.37)
+    await step(3)
+    await snap('fire')
+    await event('Start', 190, 386)
+    await at(0.6)
+    await fingerUp()
+    await step(3)
+    await event('Start', 190, 386)
+    await page.waitForTimeout(2040)
+    await fingerUp()
+    await at(1.8)
+    await step(4)
+    await snap('scan')
+    await at(5)
+    await phase('team')
+    await tap('.hj-skip')
+    await phase('up')
+    await at(7.38)
+    await snap('up')
+    await at(3.16)
+    await phase('fight')
+    await snap('battle')
+    await at(110)
+    await phase('broken')
+    await tap('.hj-skip')
+    await phase('defeat')
+    await snap('bad')
+    assert.equal(await page.locator('.hj-end').textContent(), 'BAD END')
+    await at(3.2)
+    await phase(undefined)
+    assert.deepEqual(await record(), first)
+    await tap('#use')
+    await start()
+    await tap('.hj-menu')
+    await tap('#hjQuit')
+    assert.deepEqual(await record(), first)
+    await press('e')
+    await start()
+    await sit()
+    await tap('.hj-skip')
+    await phase('cockpit')
+    await at(4.91)
+    await press('e')
+    await at(1.75)
+    await page.keyboard.down('ArrowDown')
+    await page.waitForTimeout(890)
+    await page.keyboard.up('ArrowDown')
+    await at(2)
+    await step(3)
+    await page.keyboard.down('e')
+    await page.waitForTimeout(2050)
+    await page.keyboard.up('e')
+    await at(6.8)
+    await phase('team')
+    await tap('.hj-skip')
+    await tap('.hj-skip')
+    await phase('fight')
+    const special = () => tap('[data-act=special]')
+    await at(0.7)
+    await press('w', 0.82)
+    for (let i = 0; i < 4; i++) await press(i % 2 ? 'k' : 'j', 0.66)
+    await at(0.05)
+    await press('e', 0.85)
+    await at(3.06)
+    await press('w', 1.89)
+    await at(0.05)
+    await page.keyboard.down('d')
+    await press('Space', 0.51)
+    await page.keyboard.up('d')
+    await at(0.31)
+    for (let i = 0; i < 3; i++) await press('j', 0.65)
+    await at(4)
+    await snap('gate')
+    for (let i = 0; i < 9; i++) {
+      if (await page.locator('[data-act=special].hk-lit').count()) break
+      await press(i % 2 ? 'k' : 'j', 0.66)
+    }
+    await special()
+    await at(15)
+    assert.match(
+      await page.locator('[data-act=special] b').textContent(),
+      /発射/,
+    )
+    await special()
+    await at(3.6)
+    await phase('win')
+    await tap('.hj-skip')
+    await phase('victory')
+    await snap('good')
+    await at(4.1)
+    const outcome = await record()
+    console.log('Returned to', outcome.x, outcome.z)
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('inaka-summer-v1')),
+    )
+    assert.deepEqual(saved, {
+      ...JSON.parse(first.data),
+      minute: 390,
+      hakujiCleared: true,
+    })
+    assert.notEqual(outcome.x, first.x)
+    await shot('hj-morning')
+    console.log(
+      'PASS TV, cockpit touch and keys, hangar, battle, defeat rollback, abort and victory',
+    )
+  },
+)

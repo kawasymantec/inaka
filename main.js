@@ -7,7 +7,8 @@ import {
   changeWeather,
 } from './shower.js'
 import { openWorkshop } from './workshop.js'
-import { homeSite } from './haruHome/plot.js'
+import { setSchoolDays } from './schoolDays.js'
+import { homeSite, tvSite } from './haruHome/plot.js'
 import { createStay } from './haruHome/stay.js'
 import { createPortrait } from './tale/portrait.js'
 import { createPrologue } from './prologue/index.js'
@@ -1216,6 +1217,16 @@ function menu() {
       ...(job < 0 ? [['物語手帳（J）', () => story.notes()]] : []),
       ['夏の写真帳（B）', album.open],
       ...(job < 0 ? [['窯元の器手帖', () => counter.book(menu)]] : []),
+      ...(canPlay()
+        ? [
+            [
+              save.hakujiCleared
+                ? '特別編　決戦！大川内山　✓'
+                : '特別編　決戦！大川内山',
+              visitTelevision,
+            ],
+          ]
+        : []),
       ...(job < 0 ? [['家に帰る', () => setPin(homeSite)]] : []),
       ['里の地図', openMap],
       [
@@ -1607,6 +1618,125 @@ function stopFishing() {
   audio.environment(t, waterDistance, night, room, false, weather.rain)
 }
 
+// Preserve the village while the separate evacuation zone is destructible.
+// The one pre-event save is never replaced by an intermediate battle state.
+let episode = null
+function televisionMenu() {
+  if (!canPlay()) return
+  const start = save.hakujiCleared ? 'もう一度始める' : '特別編を始める'
+  panel(
+    'television',
+    '決戦！大川内山',
+    '<p>特別編　／　ハルの家のテレビ</p><p>風鈴まつりの夕暮れ。六十年ぶりに、あの彗星が帰ってくる。</p>' +
+      '<p>夕方のニュースから始まります。開始前に自動保存します。中断・敗北したら元の状態に戻ります。</p>',
+    [
+      [start, beginEpisode],
+      ['テレビを消す', close],
+    ],
+  )
+}
+function visitTelevision() {
+  close()
+  if (!canPlay()) return
+  if (album.point) album.select(null)
+  pin = null
+  yaw = hero.g.rotation.y = tvSite.yaw
+  pitch = tvSite.pitch
+  room = 1
+  homeTilt = shoulder = catView = 0
+  armLength = 1.12
+  player.set(tvSite.x, footLevel(tvSite.x, tvSite.z), tvSite.z)
+  hero.motion.reset()
+  hero.motion.update(0.025, 0)
+  hud()
+  interact()
+  render()
+  televisionMenu()
+}
+async function beginEpisode() {
+  if (mode !== 'television' || !canPlay()) return
+  audio.unlock()
+  persist()
+  const before = {
+    point: player.clone(),
+    heading: hero.g.rotation.y,
+    young: hero.young,
+    visible: hero.g.visible,
+  }
+  close()
+  mode = 'hakuji'
+  $('hud').inert = true
+  $('toast').textContent = ''
+  audio.environment(t, 1000, 1, 1)
+  audio.fairAmbience()
+  audio.cascade(Infinity, 0)
+  notify('白磁一号　通信回線を接続中…', 9000)
+  function restore(result) {
+    episode = null
+    if (before.young && !hero.young) setSchoolDays(hero, car, true)
+    player.copy(before.point)
+    hero.g.rotation.y = before.heading
+    hero.g.visible = before.visible
+    if (result === 'win') {
+      const paddy = { x: -325, z: -986.5 }
+      const point = [0, 0.84, -0.84, 1.69, -1.69]
+        .map((d) => ({ ...paddy, z: paddy.z + d }))
+        .find(
+          (p) =>
+            crowd.canStand(p.x, p.z, 0.32) && !bicycle.blocks(p.x, p.z, 0.34),
+        )
+      if (point) {
+        player.set(point.x, footLevel(point.x, point.z), point.z)
+        yaw = hero.g.rotation.y = pi / 2
+        pitch = 0.127
+        room = homeTilt = shoulder = catView = 0
+        armLength = 3.61
+      }
+      save.hakujiCleared = true
+      if (!story.timeLocked && !save.errand) save.minute = 390
+      persist()
+    }
+    hero.motion.reset()
+    hero.motion.update(0.024, 0)
+    close()
+    updateSoundIcon()
+    hud()
+    interact()
+    lighting()
+    render()
+    audio.environment(t, waterDistance, night, room, false, weather.rain)
+    then = performance.now()
+    notify(
+      result === 'win'
+        ? '特別編「決戦！大川内山」クリア'
+        : result === 'lost'
+          ? 'イベント発生前に戻りました'
+          : result === 'error'
+            ? '特別編を読み込めませんでした。テレビの前に戻りました'
+            : '特別編を中断しました',
+      3300,
+    )
+  }
+  try {
+    const { playEpisode } = await import('./hakuji/episode.js')
+    if (mode !== 'hakuji') return
+    if (before.young) setSchoolDays(hero, car, false)
+    $('toast').textContent = ''
+    episode = playEpisode({
+      hero,
+      camera,
+      renderer,
+      render,
+      sound: audio,
+      exit: restore,
+    })
+    then = performance.now()
+  } catch (error) {
+    console.error(error)
+    restore('error')
+  }
+}
+
 function canPlay() {
   return (
     !armed &&
@@ -1967,14 +2097,20 @@ function interact() {
     const place = haruHome.near(player)
     if (
       place &&
+      (place !== 'tv' || canPlay()) &&
       !hero.motion.busy &&
       !work.busy &&
       job < 0 &&
       !heat &&
       !scenic
     ) {
-      label = place === 'rest' ? '座卓でひと休み' : '飾り棚を見る'
-      action = () => stay.open(place)
+      label =
+        place === 'tv'
+          ? 'テレビをつける'
+          : place === 'rest'
+            ? '座卓でひと休み'
+            : '飾り棚を見る'
+      action = place === 'tv' ? televisionMenu : () => stay.open(place)
     }
   }
   if (!action && onFoot() && job < 0 && !work.busy && work.range() < 2.35) {
@@ -2522,7 +2658,7 @@ function input(code) {
   }
   if (mode) {
     if (
-      (mode === 'dialogue' || mode === 'hunt-note') &&
+      (mode === 'dialogue' || mode === 'hunt-note' || mode === 'television') &&
       (code === 'KeyE' || code === 'Enter')
     )
       $('panel').querySelector('button').click()
@@ -2538,6 +2674,7 @@ function input(code) {
 }
 addEventListener('keydown', (e) => {
   if (
+    mode === 'hakuji' ||
     mode === 'portrait' ||
     !$('loading').hidden ||
     opening.active ||
@@ -3416,6 +3553,7 @@ function render(shot = null) {
 const landing = {
   ...farmLinks,
   '#home': homeSite,
+  '#hakuji': tvSite,
   '#hunt': huntEntrance,
   '#talk': { x: 77.47, z: 0.32, yaw: -2.937, pitch: 0.132 },
   '#cliff': { x: -158.01, z: 521.8, yaw: -1.81, pitch: -0.31 },
@@ -3544,6 +3682,13 @@ renderer.setAnimationLoop((now) => {
   let dt = min(0.14, (now - then) / 1000)
   then = now
   if (!loading.ready || document.hidden) return
+  if (mode === 'hakuji') {
+    if (episode) {
+      episode.update(Math.max(0, dt))
+      fps.frame()
+    }
+    return
+  }
   if (schoolScene.active) {
     $('loading').hidden = true
     tune(renderer, dt)
@@ -3583,6 +3728,7 @@ renderer.setAnimationLoop((now) => {
   fps.frame()
   if (!$('loading').hidden) {
     $('loading').hidden = true
+    if (location.hash === '#hakuji') televisionMenu()
     if (location.hash === '#fishing') startFishing()
     if (location.hash === '#bugs') equipNet()
     if (location.hash === '#wildlife') {

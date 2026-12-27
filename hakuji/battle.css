@@ -1,0 +1,289 @@
+.hk-duel {
+  --border: #ffffff56;
+  --gold: #ffd587;
+  --cyan: #94fff5;
+  --pad: max(env(safe-area-inset-left), clamp(14px, 2.5vw, 40px));
+  --foot: max(env(safe-area-inset-bottom), clamp(14px, 3.2vh, 38px));
+  --diam: clamp(54px, min(16vw, 10vh), 78px);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: auto;
+  background: linear-gradient(
+    180deg,
+    #0613228c 0%,
+    transparent 22%,
+    transparent 65%,
+    #05152985 100%
+  );
+  color: white;
+  font:
+    600 clamp(13px, 1.15vw, 18px)/1.35 'Helvetica Neue',
+    Arial,
+    'Hiragino Kaku Gothic ProN',
+    'Yu Gothic',
+    sans-serif;
+  text-shadow: 0 1px 4px #00132e;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hk-duel * {
+  touch-action: none;
+}
+.hk-readout {
+  position: absolute;
+  left: var(--pad);
+  top: max(env(safe-area-inset-top), 2.4vh);
+  width: min(52vw, 560px);
+  pointer-events: none;
+}
+.hk-health {
+  display: flex;
+  gap: 1.8em;
+}
+.hk-health > div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr auto;
+  gap: 0.35em;
+  padding-bottom: 0.55em;
+}
+.hk-health strong {
+  font-size: 1.14em;
+  font-weight: 750;
+}
+.hk-health span {
+  color: #fff3dd;
+  font-size: 0.96em;
+  align-self: end;
+  white-space: nowrap;
+}
+.hk-health i {
+  display: block;
+  height: 8px;
+  background: #102234be;
+  grid-column: 1/3;
+  transform: skew(-15deg);
+  outline: 1px solid #f0f8ff50;
+}
+.hk-health b {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--cyan);
+  transform-origin: left;
+  transition: transform 0.2s;
+}
+.hk-health div + div b {
+  background: #ff815b;
+}
+.hk-meter {
+  display: inline-flex;
+  gap: 0.75em;
+  align-items: center;
+  line-height: 1.5;
+  padding: 0.22em 0.67em;
+  color: #ffedca;
+  background: #08172ac4;
+  border-left: 2px solid var(--gold);
+}
+.hk-meter span {
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.hk-duel[data-phase='3'] .hk-meter {
+  color: white;
+  border-color: var(--cyan);
+}
+.hk-duel[data-phase='3'] .hk-meter span {
+  color: var(--cyan);
+}
+.hk-order {
+  position: absolute;
+  bottom: var(--foot);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(47%, 580px);
+  text-align: center;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #051323d6 17%,
+    #051323d6 82%,
+    transparent
+  );
+  padding: 10px 18px;
+}
+.hk-order span {
+  font-size: 0.83em;
+  letter-spacing: 0.13em;
+  color: var(--gold);
+}
+.hk-order div {
+  font: 700 clamp(16px, 1.7vw, 24px)/1.5 var(--serif);
+  margin: 3px 0;
+}
+.hk-order .hk-risk {
+  color: #ffb885;
+}
+.hk-order small {
+  font-size: 0.78em;
+  color: #d2e0ea;
+}
+.hk-pad {
+  position: absolute;
+  bottom: var(--foot);
+  right: max(env(safe-area-inset-right), var(--pad));
+  display: grid;
+  grid-template-columns: repeat(2, var(--diam));
+  gap: 8px;
+}
+.hk-duel .hk-pad button,
+.hk-stick {
+  background: radial-gradient(ellipse at top, #243f4ace, #0b1c30d9);
+  border: 1px solid #effbffac;
+  color: white;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  font-family: inherit;
+  text-shadow: 0 1px 4px #06111d;
+  border-radius: 50%;
+  width: var(--diam);
+  aspect-ratio: 1;
+  box-shadow: 0 4px 18px #0002;
+}
+.hk-pad button b {
+  font-weight: 700;
+  font-size: calc(var(--diam) * 0.277);
+  line-height: 1.32;
+}
+.hk-pad small {
+  font-size: 12px;
+  color: #c4dfec;
+  font-weight: 500;
+}
+.hk-pad button[data-act='special'] {
+  border-color: #ffdf9e9e;
+  color: var(--gold);
+  background: #332c2acc;
+}
+.hk-pad button.hk-lit {
+  background: var(--gold);
+  color: #0b2035;
+  text-shadow: none;
+  border-color: white;
+  box-shadow: 0 0 22px #ffbf5988;
+}
+.hk-pad button.hk-lit small {
+  color: #162d43;
+}
+.hk-duel .hk-pad button:active {
+  filter: brightness(1.4);
+}
+.hk-stick {
+  position: absolute;
+  left: var(--pad);
+  bottom: var(--foot);
+  height: auto;
+  width: calc(var(--diam) * 1.9);
+  background: radial-gradient(#071629b3, #07162970);
+  border: 1px solid #e9fbff91;
+}
+.hk-stick i {
+  display: block;
+  width: 42%;
+  aspect-ratio: 1;
+  background: #ecfaff9c;
+  border-radius: 50%;
+  border: 1px solid #e9fbff91;
+  pointer-events: none;
+}
+.hk-flash {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(transparent 18%, #c52114);
+  opacity: 0;
+}
+.hk-duel[data-mode='firing'] .hk-flash {
+  background: white;
+}
+.hk-duel:not([data-mode='fight'])
+  :is(.hk-stick, .hk-desktop, .hk-readout, .hk-pad button:not(.hk-lit)),
+.hk-duel:not([data-mode='fight']):not([data-mode='fire']) .hk-pad,
+.hk-duel[data-phase='2'] .hk-pad [data-act='special'] {
+  display: none;
+}
+.hk-duel:not([data-mode='fight']) .hk-order {
+  width: 95%;
+  bottom: 8%;
+}
+.hk-duel[data-mode='fire'] .hk-order {
+  bottom: calc(var(--foot) + var(--diam) * 1.6);
+}
+.hk-duel[data-mode='fire'] .hk-pad {
+  right: 50%;
+  transform: translateX(50%);
+  display: block;
+}
+.hk-duel[data-mode='fire'] [data-act='special'] {
+  width: calc(var(--diam) * 1.35);
+}
+@media (pointer: coarse) {
+  .hk-duel .hk-pad small,
+  .hk-duel .hk-desktop {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .hk-duel .hk-readout {
+    width: calc(100% - var(--pad) - 104px);
+  }
+  .hk-health {
+    gap: 0.75em;
+  }
+  .hk-health strong {
+    font-size: 1em;
+    white-space: nowrap;
+  }
+  .hk-health span {
+    font-size: 0.82em;
+  }
+  .hk-order {
+    width: 100%;
+    bottom: calc(var(--foot) + var(--diam) * 2 + 19px);
+    padding: 7px 10px;
+  }
+  .hk-order div {
+    font-size: 16px;
+  }
+  .hk-health i {
+    height: 6px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hk-duel {
+    --diam: clamp(42px, 13vh, 57px);
+  }
+  .hk-duel .hk-order {
+    padding: 4px 10px;
+  }
+  .hk-order div {
+    font-size: 14px;
+  }
+  .hk-order small {
+    display: none;
+  }
+  .hk-health strong {
+    font-size: 1em;
+  }
+  .hk-health i {
+    height: 5px;
+  }
+}
