@@ -18,6 +18,7 @@
     "test:details": "node detailBatches.test.mjs",
     "test:surface": "node surfaceMasks.test.mjs && node farmLanes.test.mjs",
     "test:rice": "node irrigation.test.mjs && node wheelTracks.test.mjs",
+    "test:rice-rows": "node tools/test-rice-rows.mjs",
     "test:outdoors": "node --test fishing/*.test.mjs bugs/*.test.mjs hunt/*.test.mjs && node tools/test-outdoors.mjs && node wildlife/test.mjs && node tools/test-fragile.mjs",
     "test:distance": "node walk.mjs distance",
     "test:render": "node walk.mjs probes",

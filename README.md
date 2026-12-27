@@ -23,7 +23,7 @@ WebGL 2 とハードウェアアクセラレーションを有効にしたブラ
 - **J** か地図の「物語手帳」で、次の行き先を確かめられます。**T** か「話す」で[里の人と立ち話](https://kawasymantec.github.io/inaka/#talk)。[自転車の理沙](https://kawasymantec.github.io/inaka/#risa)にも声をかけてみてください。
 - **M** で散策図が開きます。行きたい場所を押すと水色の印が付き、道順を表示します。軽トラでは停車の案内に従って減速し、降りたら徒歩の道順をたどります。印を消すと元の案内に戻ります。
 - **B** で夏の写真帳を開けます。六つの題材から「青田に映る光」を選び、案内に沿って到着したら **E** で撮影を始めます。晴れた朝夕には、稲の隙間に日の光が映ります。
-- **Esc** のメニューから時間と空模様を変えられます。物語で時刻が決まっている間は時間を進められません。夕立のあとは石畳に水が残ります。動きが重いときは「画質」を「軽量」に切り替えてください。道に迷ったときは「出発地点に戻る」で軽トラと一緒に戻れます。
+- **Esc** のメニューから時間と空模様を変えられます。物語で時刻が決まっている間は時間を進められません。夕立のあとは石畳に水が残ります。動きが重いときは「画質」を「軽量」に切り替えてください。その右の「FPS表示」をオンにすると、実際に描画した毎秒のフレーム数を確認できます。道に迷ったときは「出発地点に戻る」で軽トラと一緒に戻れます。
 
 [夏の日差しを同じ坂道で比較する](https://kawasymantec.github.io/inaka/compare/#summer)　／　[湊くんの顔を3方向から見比べる](https://kawasymantec.github.io/inaka/compare/#minato)
 
@@ -34,6 +34,8 @@ WebGL 2 とハードウェアアクセラレーションを有効にしたブラ
 絵を選んだ後は、清さんと湊くんを手伝う **人情**、夜の窯跡で足音を追う **怪談**、時を越えて届く声をたどる **SF** から、どの夜を過ごすか決めます。完結後は手帳の「別の夜を始める」で、器や文様、所持金、見た結末を引き継いで選び直せます。[目的地と謎解きのヒント](GUIDE.md#この先で迷ったら)は、必要なところだけ開いて読めます。
 
 ### ハルの二つの夏
+
+**SF「十年ぶんの夕涼み」をクリアすると、好きな姿で里を歩けます。** 徒歩で手が空いているときに、右上の一時停止か Esc でメニューを開き、**「17歳の姿にする」** または **「77歳の姿に戻す」** を選んでください。以前のクリア記録でも使えます。姿はセーブされ、SFに再挑戦している間だけ物語に沿って変わります。
 
 [夏制服の調整前後を見比べる](https://kawasymantec.github.io/inaka/compare/#uniform)　／　[真横から見る](https://kawasymantec.github.io/inaka/?view=side#haru17)　／　[斜め前45度から見る](https://kawasymantec.github.io/inaka/?view=diagonal#haru17)
 
@@ -84,6 +86,10 @@ WebGL 2 とハードウェアアクセラレーションを有効にしたブラ
 [朝7時21分の同じ場所で見比べる](https://kawasymantec.github.io/inaka/compare/#garden)　／　[西の沢の橋](https://kawasymantec.github.io/inaka/compare/#creek)　／　[川沿いの小径の欄干](https://kawasymantec.github.io/inaka/compare/#bend)
 
 ## 田んぼに映る朝日
+
+[北の田園の畦から歩く](https://kawasymantec.github.io/inaka/#paddies)　左右の田んぼを見比べながら、まっすぐ進んでみてください。稲の根元から列の奥まで、水面に空が映ります。
+
+[稲の列の修正前後](https://kawasymantec.github.io/inaka/compare/#rows)　／　[畦と水際の修正前後](https://kawasymantec.github.io/inaka/compare/#banks)　境界線を動かして、同じ時刻と視点で比べられます。
 
 **B → 青田に映る光 → 撮影場所へ案内** で、関所跡の田んぼに向かいます。現地で **E** を押すと晴れた日は太陽の角度に合わせて構えます。**C** で目線を下げると、稲が風を受けてしなり、足を踏み出した場所から小さな波が広がります。水に向かって小石を投げても波紋が立ちます。
 
@@ -195,7 +201,7 @@ WebGL 2 とハードウェアアクセラレーションを有効にしたブラ
 
 <img alt="ハルを呼び止める駐在さん" src="screenshots/patrol.jpg" width="49%"> <img alt="軽トラの窓越しに話すハルと駐在さん" src="screenshots/patrol-truck.jpg" width="49%">
 
-[関所跡から軽トラで走る](https://kawasymantec.github.io/inaka/#windows)　／　[走行中の窓を修正前後で見る](https://kawasymantec.github.io/inaka/compare/windows.mp4)
+[関所跡から軽トラで走る](https://kawasymantec.github.io/inaka/#windows)　／　[走行中の窓を修正前後で見る](https://kawasymantec.github.io/inaka/compare/windows.mp4)　／　[大川内の田園で橋の正面の窓を見比べる](https://kawasymantec.github.io/inaka/compare/paddy-windows.mp4)
 
 民家の窓や格子戸は、四辺の枠と中央のガラスを別々に組んでいます。窓に近づくと、空や山の反射に向かいの家が映り込みます。関所跡から始めるときも、保存済みの時刻と進行を引き継ぎます。セーブがなければ夕方の19時7分からです。
 
@@ -268,7 +274,8 @@ npm run dev
 | --- | --- |
 | `npm test` | Chromium で車、投石、手配、運搬、手伝い3件、保存・再開、スマートフォン幅での2本指操作を確認。物語は清さんに短冊を届け、旧形式のセーブから千夏と花火まで進む経路を検査 |
 | `npm run test:prologue` | 初回起動、序章の5カットと字幕、スキップと再生後の復帰 |
-| `npm run test:story` | 文様集め、人情・怪談・SFの三つの結末、途中再開と年齢が変わる場面 |
+| `node --test fps.test.mjs` | FPSの計測、停止中の時間の除外、設定の保存と再読み込み |
+| `npm run test:story` | 文様集め、人情・怪談・SFの三つの結末、途中再開、年齢が変わる場面、SFクリア後の姿の切り替えと保存 |
 | `npm run test:haru` | ハルの手首や接地、プレビューでの年齢・画角の切り替え、タッチ操作、歩行・走行・折り返し、本編復帰時のカメラと保存状態 |
 | `npm run test:paint` | 人情の風鈴絵付けを複数の画面サイズで操作し、タッチ・マウス・キーボードで仕上げる |
 | `npm run test:outdoors` | 畦の植生、川釣り、虫取り、自由狩猟の解放と視点切り替え、動物の逃走と再出現、ガラスと器の破壊・修復 |
@@ -289,7 +296,7 @@ npm run dev
 | `npm run test:bridges` | 道路橋18か所の運転と、東の木の歩道橋の往復 |
 | `npm run test:cliffs` | 岩壁の起伏が道や水路に及ばないことを確認し、橋上や山裾など7か所で描画 |
 | `npm run test:river` | 川・沢・滝つぼの8か所で岸から水に入り、水深としぶきを調べて元の岸へ戻る |
-| `npm run test:windows` | 軽トラの昼夕の走行中にカーブと橋の手前で同じ窓を追い、連続フレームの明るさを比較 |
+| `npm run test:windows` | 軽トラの昼夕の走行中と、自転車で橋から田園を見渡すときの窓の明るさを比較。橋の正面の一棟は `ONLY=paddy npm run test:windows` で確認 |
 | `npm run test:reflections` | 川沿いの2地点を7 cmずつ進み、水面の色や反射の高さの急変、遠くの川の表示範囲、画面回転後の映り込みを検査。鍋島藩窯橋と西の小川では浅瀬の青みと川底の砂利の見え方も測定 |
 | `npm run test:bike` | 自転車の案内、乗り降り、ペダル、惰性走行、制動と後退、駐輪後の目印 |
 | `npm run test:garden` | 足元での立体表示、舗装・建物・水田との干渉、花の立体形状、再訪時の草の位置、12 m先の花壇でのズーム切り替え |
@@ -297,6 +304,7 @@ npm run dev
 | `npm run test:rewards` | 旧セーブ、屋台の得点と精算、中断・返金・二重受取防止、引換券と髪飾り |
 | `npm run test:fair` | 4店のゲーム、練習、記録、かんざしの試着と装備の復元 |
 | `npm run test:police` | 徒歩・軽トラでの呼び止め、精算、操作、画面回転、動きを抑える設定 |
+| `npm run test:rice-rows` | 稲の列を前後に移動しながら撮影し、葉の密度と列の間の水面を検査 |
 | `npm run test:rice` | 田面の水平性、浅さ、道路や樹木の標高への影響、稲につく轍の位置と復元 |
 | `npm run test:distance` | 朝は約20、50、100、160、230 m、夕方は約100、160 mの地点で、通常の水面・日光の反射だけを消した水面・水なしの3通りを描画し、画素を比較 |
 | `npm run test:render` | 画質と雨天表示を切り替えて連続描画し、WebGL のエラーを検査 |

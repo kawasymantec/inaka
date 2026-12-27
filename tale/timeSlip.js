@@ -1,6 +1,8 @@
-import { T } from '../engine.js'
+import { T, renderer } from '../engine.js'
+import { prepareCostume } from '../finish.js'
+import { economical } from '../quality.js'
 import { collides, overlaps, vehicleBody } from '../collision.js'
-import { express, openMouth } from '../heads.js'
+import { express, openMouth, studentPortrait } from '../heads.js'
 import { schoolUniform, summerTone } from '../schoolUniform.js'
 import { setSchoolDays } from '../schoolDays.js'
 import './timeSlip.css'
@@ -15,14 +17,14 @@ const vec = (...v) => new T.Vector3(...v)
 // by the radius of a ripple on a camera-facing plane through the hand.
 // Using the same projection for both outfits keeps their different
 // silhouettes connected at the moving boundary, including along the jaw.
-function crossing(hero, young) {
+function crossing(hero) {
   const { g } = hero
   const was = !!hero.young
   hero.school ??= schoolUniform(hero)
-  hero.school.show(was)
+  hero.school.show(false)
   const before = new Map()
   g.traverse((o) => before.set(o, o.visible))
-  hero.school.show(young)
+  hero.school.show(true)
   const changes = [],
     parts = []
   g.traverse((o) => {
@@ -38,13 +40,16 @@ function crossing(hero, young) {
   const skin = [...hero.elbows, ...hero.hands].map((joint) =>
     joint.children.find((o) => o.isMesh),
   )
+  const student = skin[0].material
   hero.school.show(false)
   const bare = skin[0].material
   if (was) hero.school.show(true)
   const center = { value: vec() },
     radius = { value: 0 },
-    complexion = { value: Number(was) }
-  const replacement = new Map()
+    complexion = { value: Number(was) },
+    direction = { value: 1 }
+  const old = new Map(),
+    school = new Map()
   function hands() {
     const flesh = bare.clone()
     flesh.customProgramCacheKey = () => 'summer-ripple-hands'
@@ -61,15 +66,17 @@ function crossing(hero, young) {
     return flesh
   }
   function veil(mat, entering) {
+    const replacement = entering ? school : old
     if (replacement.has(mat)) return replacement.get(mat)
     const m = mat.clone()
-    const sign = entering ? -1 : 1
     m.customProgramCacheKey = () =>
-      'summer-ripple-' + sign + '-' + young + '-' + mat.customProgramCacheKey()
+      'summer-ripple-' + mat.customProgramCacheKey()
     m.onBeforeCompile = (s, r) => {
       mat.onBeforeCompile(s, r)
       s.uniforms.wakeCenter = center
       s.uniforms.wakeRadius = radius
+      s.uniforms.wakeDirection = direction
+      s.uniforms.wardrobe = { value: entering ? 1 : -1 }
       s.vertexShader =
         'varying vec3 ripplePoint; uniform vec3 wakeCenter;\n' +
         s.vertexShader.replace(
@@ -79,7 +86,7 @@ function crossing(hero, young) {
         ripplePoint=vec3(mvPosition.z*centre.xy-centre.z*mvPosition.xy,-mvPosition.z);`,
         )
       s.fragmentShader =
-        'varying vec3 ripplePoint; uniform float wakeRadius;\n' +
+        'varying vec3 ripplePoint; uniform float wakeRadius, wakeDirection, wardrobe;\n' +
         s.fragmentShader
           .replace(
             '#include <clipping_planes_fragment>',
@@ -87,50 +94,65 @@ function crossing(hero, young) {
         vec2 q=ripplePoint.xy/ripplePoint.z;
         float wave=length(q)+.009*sin(31.*q.x-21.*q.y)
                      +.006*cos(q.y*55.+q.x*28.)-wakeRadius;
-        if(wave ${entering ? '>=' : '<'} 0.) discard;`,
+        if((wave >= 0.) == (wakeDirection * wardrobe > 0.)) discard;`,
           )
           .replace(
             '#include <opaque_fragment>',
             `
         float w=abs(wave);
         outgoingLight+=vec3(.87,.92,.84)*.79*exp(-w*128.)+
-          vec3(${entering === young ? '.19,.64,.74' : '.75,.44,.14'})*.74*exp(-w*28.);
+          mix(vec3(.75,.44,.14), vec3(.19,.64,.74), step(0.,wardrobe))*.74*exp(-w*28.);
         #include <opaque_fragment>`,
           )
     }
     replacement.set(mat, m)
     return m
   }
-  let flesh
+  // Keep both directions in a single set of programs. Preparation uses
+  // detached meshes so the player's current outfit never changes on screen.
+  const flesh = hands()
+  for (const part of parts) part.veil = veil(part.material, part.entering)
+  let applied = false
   return {
-    update(distance, point) {
-      if (!flesh) {
-        flesh = hands()
-        for (const { p, entering, material } of parts)
-          p.material = veil(material, entering)
+    preview(group) {
+      for (const { p, veil } of parts) {
+        const preview = new T.Mesh(p.geometry, veil)
+        preview.castShadow = p.castShadow
+        preview.receiveShadow = p.receiveShadow
+        group.add(preview)
+      }
+      for (const { p, material } of parts)
+        group.add(new T.Mesh(p.geometry, material))
+      for (const mat of [flesh, bare, student])
+        group.add(new T.Mesh(skin[0].geometry, mat))
+    },
+    update(distance, point, young) {
+      if (!applied) {
+        for (const { p, veil } of parts) p.material = veil
+        applied = true
       }
       for (const p of changes) p.visible = true
       for (const p of skin) p.material = flesh
-      complexion.value = lerp(+was, +young, smoothstep(distance, 0.049, 0.211))
+      direction.value = young ? 1 : -1
+      const blend = smoothstep(distance, 0.049, 0.211)
+      complexion.value = young ? blend : 1 - blend
       center.value.copy(point)
       radius.value = distance
     },
     close() {
-      if (!flesh) return
+      if (!applied) return
       for (const { p, material } of parts) p.material = material
-      for (const m of replacement.values()) m.dispose()
-      flesh.dispose()
       hero.school.show(hero.young)
-      flesh = null
+      applied = false
     },
   }
 }
 
 // Tiny floating grains of glaze collect out of the air, rise once in two
 // interlaced eddies and settle. The luminous ring follows the moving boundary.
-function glints(hero, young, quiet) {
+function glints(hero, quiet) {
   const root = new T.Group()
-  hero.g.add(root)
+  root.visible = false
   const pointCount = quiet ? 43 : 138
   const seeds = new Float32Array(3 * pointCount)
   let n = 1966
@@ -211,22 +233,21 @@ function glints(hero, young, quiet) {
     o.layers.set(1)
   }
   return {
-    update(t, point, r) {
+    root,
+    update(t, point, r, young) {
       root.position.copy(point)
       hero.g.worldToLocal(root.position)
       time.value = t * (young ? 1 : -1) * (quiet ? 0.26 : 1)
       fade.value = span(t, 1.32, 2.47, 4.25, 5.66)
       phase.value = 1 - span(t, 1.45, 2.62, 2.91, 4.97)
       pulse.value = span(t, 1.95, 2.55, 3.45, 4.33) * (quiet ? 0.44 : 1)
+      ring.visible = pulse.value > 0
       ring.scale.setScalar(max(0.002, r))
       root.visible = fade.value > 0
     },
     close() {
       root.removeFromParent()
-      for (const o of [mist, ring]) {
-        o.geometry.dispose()
-        o.material.dispose()
-      }
+      root.visible = false
     },
   }
 }
@@ -368,7 +389,7 @@ function gesture(hero, t, s, after, blend) {
   }
   arms[1 - i].rotation.x += 0.18 * lift
   elbows[1 - i].rotation.x += 0.12 * lift
-  hero.school?.drape(0, t)
+  if (hero.young || (t >= 2.63 && t < 4.74)) hero.school.drape(0, t)
   return hand.localToWorld(vec(-14 * s, -28, -3))
 }
 
@@ -413,16 +434,51 @@ export function createTimeSlip({ hero, car, sound, finish }) {
     cam,
     point
   const g = hero.g
+  let ready, preparedDirect
+  function setup() {
+    if (glaze) return
+    quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
+    glaze = crossing(hero)
+    glow = glints(hero, quiet)
+  }
+  // Start at route selection (or resume), while reading the introductory
+  // dialogue. Never delay the movie, even on a slow or offline connection.
+  function prepare() {
+    const direct = economical(renderer)
+    if (ready && preparedDirect === direct) return ready
+    preparedDirect = direct
+    const portrait = studentPortrait().then(async (map) => {
+      if (!map) return
+      await map.image.decode?.()
+      renderer.initTexture(map)
+    })
+    const programs = new Promise((resolve) => setTimeout(resolve, 0)).then(
+      () => {
+        setup()
+        const preview = new T.Group()
+        glaze.preview(preview)
+        // Use copies of the effect nodes: the actual ones may already be
+        // travelling with the hand when the offscreen pass runs.
+        const effects = glow.root.clone()
+        effects.visible = true
+        preview.add(effects)
+        return prepareCostume(preview, portrait, direct, () => active)
+      },
+    )
+    ready = Promise.all([portrait, programs]).catch((error) => {
+      console.warn('Time slip preparation', error)
+    })
+    return ready
+  }
   function start(target) {
     if (active) return false
+    setup()
     young = !!target
-    quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
     mark = viewpoint(g, car)
     visible = g.visible
     g.visible = true
     hero.motion.reset(false)
-    glaze = crossing(hero, young)
-    glow = glints(hero, young, quiet)
+    g.add(glow.root)
     text = captions(young, skip)
     text.update(0)
     last = -1
@@ -445,7 +501,7 @@ export function createTimeSlip({ hero, car, sound, finish }) {
       cam.camera.quaternion.copy(cam.quaternion)
       cam.camera.updateMatrixWorld()
     }
-    cam = point = text = glaze = glow = null
+    cam = point = text = null
     finish(young)
   }
   function frame(camera, elapsed) {
@@ -475,9 +531,9 @@ export function createTimeSlip({ hero, car, sound, finish }) {
       0.023 * smoothstep(t, 1.42, 2.71) +
       0.93 * smoothstep(t, 2.72, 4.67)
     if (t < 2.88 || !point) point = palm
-    if (t >= 2.63 && t < 4.74) glaze.update(r, point)
+    if (t >= 2.63 && t < 4.74) glaze.update(r, point, young)
     else if (t >= 4.74) glaze.close()
-    glow.update(t, point, r)
+    glow.update(t, point, r, young)
     shot(camera, g, mark, t, quiet)
     text.update(t)
     if (sound?.chime && !sound.muted) {
@@ -489,6 +545,7 @@ export function createTimeSlip({ hero, car, sound, finish }) {
     last = t
   }
   return {
+    prepare,
     start,
     frame,
     skip,

@@ -621,6 +621,25 @@ function cap(p) {
   bake(g)
 }
 
+let studentReady
+export function studentPortrait() {
+  const name = schoolPortrait[0]
+  if (!studentReady) {
+    studentReady = new Promise((resolve) => {
+      const map = new T.TextureLoader().load(
+        './' + name + '.webp',
+        resolve,
+        undefined,
+        () => resolve(null),
+      )
+      map.colorSpace = T.SRGBColorSpace
+      map.anisotropy = 4
+      maps[name] = map
+    })
+  }
+  return studentReady
+}
+
 let serial = 0
 export function mountHead(head, id, rider = false) {
   const name = portraits[id][0]
@@ -629,7 +648,8 @@ export function mountHead(head, id, rider = false) {
     maps.nape.colorSpace = T.SRGBColorSpace
     maps.nape.anisotropy = 4
   }
-  if (!maps[name]) {
+  if (id === student) studentPortrait()
+  else if (!maps[name]) {
     const map = new T.TextureLoader().load('./' + name + '.webp')
     map.colorSpace = T.SRGBColorSpace
     map.anisotropy = 4

@@ -105,6 +105,33 @@ await playTest(
       await keys('Escape')
       await tick(0.1)
     }
+    const ageMenu = async (age) => {
+      const before = await state()
+      if (touch) await page.locator('#pause').tap()
+      else await keys('Escape')
+      const button = page.getByRole('button', { name: /^(17|77)歳の姿に/ })
+      if (!age) {
+        assert.equal(await button.count(), 0)
+        return pause()
+      }
+      assert.equal(
+        await button.textContent(),
+        age === 17 ? '17歳の姿にする' : '77歳の姿に戻す',
+      )
+      if (touch) await button.tap()
+      else await button.click()
+      const after = await state()
+      assert.equal(after.mode, '')
+      assert.equal(after.young, age === 17)
+      assert.equal(after.money, before.money)
+      assert.deepEqual(after.here, before.here)
+      assert.deepEqual(after.tale, { ...before.tale, freeYoung: age === 17 })
+      await tick(0.18)
+      assert.equal(
+        await page.evaluate(() => game.hero.school.skirt.visible),
+        age === 17,
+      )
+    }
     const reload = async () => {
       const prev = await state()
       await page.reload({ waitUntil: 'networkidle' })
@@ -171,6 +198,7 @@ await playTest(
       await tick(0.33)
     }
     try {
+      await ageMenu(null)
       await checkAlbum(false)
       await page.evaluate(() => game.init())
       await use('清さん')
@@ -329,8 +357,20 @@ await playTest(
       await enter()
       await enter()
       await finish('time', true)
+      await ageMenu(17)
       if (!process.env.FAST) await reload()
+      await ageMenu(77)
+      await ageMenu(17)
       await replay()
+      await route('time', '千鳥')
+      assert.equal((await state()).young, false)
+      await ageMenu(null)
+      await diary()
+      for (let i = 0; i < 2; i++)
+        await page.getByRole('button', { name: '分かれ道に戻る' }).click()
+      await pause()
+      assert.equal((await state()).young, true)
+      await ageMenu(77)
       await route('night', '蓮')
       await checkAlbum(true, true)
       await arrive()

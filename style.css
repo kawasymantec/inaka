@@ -324,6 +324,55 @@ kbd {
   text-shadow: 0 2px 4px black;
   font-size: 25px;
 }
+/* Below the clock, clear of the wanted stars and the conversation button. */
+#fps {
+  position: fixed;
+  top: calc(var(--pad) + 50px);
+  right: calc(var(--pad) + 112px);
+  pointer-events: none;
+  min-width: 5.2em;
+  padding: 0 0.62em;
+  border-radius: 20px;
+  background: var(--glass);
+  color: #eaf3ee;
+  text-align: center;
+  font:
+    600 12px/22px Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+@media (max-width: 580px) {
+  #fps {
+    top: 48px;
+    right: calc(var(--pad) + 72px);
+    font-size: 11px;
+    line-height: 19px;
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #fps {
+    right: 298px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  @media (pointer: coarse), (max-width: 860px) {
+    #fps {
+      top: 49px;
+      right: 120px;
+    }
+  }
+}
+body.tale-film #fps {
+  left: max(var(--pad), env(safe-area-inset-left));
+  right: auto;
+  top: max(var(--pad), env(safe-area-inset-top));
+  z-index: 11;
+}
+#overlay:not([hidden]) ~ #fps,
+body.scenic #fps {
+  display: none;
+}
 #loading,
 #overlay {
   display: grid;

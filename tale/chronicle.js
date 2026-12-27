@@ -46,6 +46,7 @@ export function readTale(raw, step = 0) {
     route,
     stage: route ? stageOf(raw?.stage, chapters[route]) : 0,
     endings,
+    freeYoung: endings.includes('time') && raw?.freeYoung === true,
     // Older saves could go straight from Kiyo to Chinatsu. They may still
     // finish that evening and start the added chapters at their leisure.
     legacy: step === 5 && !route && (raw == null || raw.legacy === true),
@@ -59,8 +60,12 @@ export function readTale(raw, step = 0) {
 }
 export const ready = (s) =>
   s.legacy || (!!s.route && s.stage === chapters[s.route])
+// The mystery's dialogue and clues depend on the time slip, not the outfit.
 export const isYoung = (s) =>
   s?.route === 'time' && s.stage > 0 && s.stage < chapters.time
+export const canSwitchAge = (s) =>
+  s.route !== 'time' && s.endings.includes('time')
+export const looksYoung = (s) => isYoung(s) || (canSwitchAge(s) && s.freeYoung)
 export const lockedHour = (s) =>
   s.route === 'night' ? 1196 : s.route === 'time' ? 1087 : 0
 

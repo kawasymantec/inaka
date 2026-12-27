@@ -128,6 +128,60 @@ function screen(kind) {
   return glaze(new T.MeshLambertMaterial({ map }), 'smoked')
 }
 const curtains = [0, 1, 2, 3].map(screen)
+// A deep shutter casts a contact shadow on the right leaf. Its edge can
+// cross the bright part of a distant sash in a single pixel. Project the
+// front corner onto the glass so the penumbra follows the actual overlap
+// at oblique angles too. Keep the timber and its silhouette in 3D.
+const shutterWidth = 0.294
+const shutterX = 0.368
+const shutterDepth = 0.105
+const shutterZ = 0.204
+const paneZ = 0.134
+function shutterGlass() {
+  const mat = glaze(
+    new T.MeshLambertMaterial({ map: curtains[1].map }),
+    'smoked',
+  )
+  const compile = mat.onBeforeCompile
+  mat.customProgramCacheKey = () => 'imari-shutter'
+  mat.onBeforeCompile = (shader) => {
+    compile(shader)
+    shader.vertexShader =
+      'varying float shutterEdge;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        #ifdef USE_INSTANCING
+          mat4 opening=modelMatrix*instanceMatrix;
+        #else
+          mat4 opening=modelMatrix;
+        #endif
+        vec3 across=opening[0].xyz;
+        vec3 look=cameraPosition-opening[3].xyz;
+        float slope=dot(look,across)/(max(.1,dot(look,opening[2].xyz))*dot(across,across));
+        float reach=slope>0.? ${shutterZ + shutterDepth / 2 - paneZ} : ${shutterZ - shutterDepth / 2 - paneZ};
+        shutterEdge=${0.5 + shutterX - shutterWidth / 2}-clamp(slope*reach,-.1,.48);`,
+      )
+    shader.fragmentShader =
+      'varying float shutterEdge;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `float footprint=fwidth(vMapUv.x);
+        float distant=smoothstep(.021,.064,footprint);
+        float width=clamp(2.5*footprint,.025,.28);
+        float cover=smoothstep(shutterEdge-width,shutterEdge+.04*width,vMapUv.x);
+        // When the whole sash fits in a few pixels, include the
+        // shadow of the central stile in the coverage of the right leaf.
+        float small=smoothstep(.047,.17,footprint);
+        float stile=smoothstep(.28,.59,vMapUv.x);
+        cover=mix(cover,max(cover,stile*.92),small);
+        outgoingLight*=mix(1.-.25*small,.19,cover*distant);
+        #include <opaque_fragment>`,
+      )
+  }
+  return mat
+}
+const covered = shutterGlass()
 const shoji = new T.MeshLambertMaterial({
   map: curtains[1].map,
   color: 0xf2f2e7,
@@ -174,8 +228,10 @@ function windowBay(
   screen = curtains[seed % 4],
 ) {
   const frame = traditional ? dark : iron
+  const boxShutter = rich && traditional && seed % 4 === 1
+  if (boxShutter) screen = covered
   windowFrame(g, frame, x, y, 0.067, w, h, 0.059, 0.054, 0.128)
-  elevation(g, screen, x, y, 0.134, w, h)
+  elevation(g, screen, x, y, paneZ, w, h)
   box(g, frame, x, y, 0.159, 0.046, h, 0.051)
   box(
     g,
@@ -195,10 +251,10 @@ function windowBay(
         box(g, lattice, x + w * (i / bars - 0.5), y, 0.171, 0.027, h, 0.054)
     for (let j of [-1, 1])
       box(g, lattice, x, y + h * 0.251 * j, 0.166, w, 0.029, 0.046)
-    if (seed % 4 === 1) {
+    if (boxShutter) {
       // Deep shutter box at the end of a long timber sash.
-      const dx = x + w * 0.368
-      box(g, shutter, dx, y, 0.204, w * 0.294, h + 0.04, 0.105)
+      const dx = x + w * shutterX
+      box(g, shutter, dx, y, shutterZ, w * shutterWidth, h + 0.04, shutterDepth)
       for (let dy of [-1, 1])
         box(g, dark, dx, y + dy * h * 0.439, 0.266, w * 0.298, 0.045, 0.051)
     }

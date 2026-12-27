@@ -16,7 +16,7 @@ import { tracks, trackShader } from './farmLanes.js'
 import { streamVertex, recordStream, streamStep } from './riverSurface.js'
 import { bindWakes } from './ripples.js'
 import { rippleMap, streamMotion } from './stream.js'
-import { floodedBlock, paddyRadius, riceCover } from './irrigation.js'
+import { bedDepth, floodedBlock, paddyRadius, riceCover } from './irrigation.js'
 import {
   T,
   pi,
@@ -89,7 +89,7 @@ function forestShade() {
 let canopy
 const lanes = tracks(streetSections)
 const land = new T.MeshLambertMaterial()
-land.defaultAttributeValues = { laneProfile: [0, 0], riceBed: [0] }
+land.defaultAttributeValues = { laneProfile: [0, 0], riceBed: [0, 0] }
 const surface = loadSurface(renderer.capabilities?.maxTextureSize)
 const outcrop = photo('escarpment').map
 const maps = ['m0', 'land0', 'land1', 'land2', 'land3'].map((n) => photo(n).map)
@@ -100,14 +100,14 @@ land.onBeforeCompile = (shader) => {
   shader.uniforms.flagGrid = { value: flagstoneMap }
   maps.forEach((m, i) => (shader.uniforms['layer' + i] = { value: m }))
   shader.vertexShader =
-    'varying vec2 xz; varying float altitude; attribute vec3 road; varying vec3 pavingUV; attribute vec2 laneProfile; varying vec2 laneTrace; attribute float riceBed; varying float cropCover;\n' +
+    'varying vec2 xz; varying float altitude; attribute vec3 road; varying vec3 pavingUV; attribute vec2 laneProfile; varying vec2 laneTrace; attribute vec2 riceBed; varying vec2 cropCover;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nxz=position.xz;altitude=position.y; pavingUV=road;laneTrace=laneProfile/32.;cropCover=riceBed;',
     )
   shader.fragmentShader =
     `
-  varying vec2 xz; varying float altitude; varying vec3 pavingUV; varying vec2 laneTrace; varying float cropCover;
+  varying vec2 xz; varying float altitude; varying vec3 pavingUV; varying vec2 laneTrace; varying vec2 cropCover;
   uniform sampler2D surf,stonePatch,distantStone,layer0,layer1,layer2,layer3,layer4,canopy,flagGrid;
   uniform bool splitSurface;
   ${variedSurfaceShader}
@@ -151,9 +151,13 @@ land.onBeforeCompile = (shader) => {
     // Close to the camera the rice is actual foliage over dark silty earth.
     // Only the far hills need a green aerial image for the receding rows.
     vec3 bankSoil=mix(asphalt*vec3(.493,.425,.326),grass*vec3(.77,.88,.56),.39+.34*fine);
-    float cropZone=smoothstep(.31,.68,cropCover);
+    float cropZone=smoothstep(.31,.68,cropCover.x);
     vec3 fieldBed=mix(mix(grass*.82,bankSoil,.42+.58*cropZone),rice*vec3(.862,1.14,.86)*types.b,
                      cropZone*smoothstep(13.,63.,length(vViewPosition)));
+    // A thin moist strip follows the height of the local free surface,
+    // even when an internal terrace cuts across the OSM field boundary.
+    float wetLip=smoothstep(.452,.512,cropCover.y+.018*(fine-.5)+.041*(tufts.g-.21));
+    fieldBed=mix(fieldBed,bankSoil*vec3(.55,.51,.45),wetLip*(1.-smoothstep(12.,54.,rangeM)));
     vec3 base=mix(grass,fieldBed,smoothstep(.08,.61,types.b));
     float street=types.r+types.g;
     vec3 pavement=mix(asphalt,stone,types.r/max(street,.0001));
@@ -715,10 +719,18 @@ function terrainTile(x, z, lots) {
       }
     }
   const detailed = geometry(pos, indices, tex, 'road')
-  const cover = new Uint8Array(pos.length / 3)
-  for (let i = 0; i < cover.length; i++)
-    cover[i] = Math.round(255 * riceCover(pos[3 * i], pos[3 * i + 2]))
-  detailed.setAttribute('riceBed', new T.BufferAttribute(cover, 1, true))
+  const cover = new Uint8Array((pos.length / 3) * 2)
+  for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
+    const u = pos[i],
+      v = pos[i + 2]
+    cover[j] = Math.round(255 * riceCover(u, v))
+    // Signed depth in a 20 cm band, centred on the waterline.
+    if (hasPaddy)
+      cover[j + 1] = Math.round(
+        255 * T.MathUtils.clamp(0.5 + 5 * bedDepth(u, v, pos[i + 1]), 0, 1),
+      )
+  }
+  detailed.setAttribute('riceBed', new T.BufferAttribute(cover, 2, true))
   turf.attach(detailed)
   const lane = lanes.markers(pos)
   if (lane) detailed.setAttribute('laneProfile', new T.BufferAttribute(lane, 2))

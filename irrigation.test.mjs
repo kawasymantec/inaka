@@ -23,6 +23,7 @@ try {
   const {
     irrigate,
     paddyLevel,
+    bedDepth,
     waterDepth,
     floodedBlock,
     riceCover,
@@ -64,14 +65,36 @@ try {
       'moved road or tree at ' + [x, z],
     )
   assert.equal(paddyLevel(84.7, 61), undefined)
+  assert.equal(bedDepth(84.7, 61, 0), -1)
+  assert.equal(bedDepth(0, 0, 0), -1)
   const h = paddyLevel(59.61, -46.51)
   assert.ok(h > ground(59.61, -46.51))
+  // The roadside terrace has both diagonal directions. Sample between
+  // vertices too: every metre-wide stair used to pass a grid-only check.
+  for (const [start, z0, length, slope, inward] of [
+    [-325, -959.06, 19, 1 / 3, -1],
+    [-318, -962.94, 11, 1 / 3, 1],
+    [-326, -961.46, 5, -0.5, 1],
+  ]) {
+    const level = paddyLevel(start, z0 + 0.3 * inward)
+    for (let s = 0; s <= length; s += 0.125) {
+      const x = start + s,
+        z = z0 + s * slope
+      const inside = z + 0.18 * inward,
+        outside = z - 0.18 * inward
+      assert.equal(paddyLevel(x, inside), level)
+      assert.ok(bedDepth(x, inside, ground(x, inside)) > 0)
+      assert.ok(bedDepth(x, outside, ground(x, outside)) < 0)
+      assert.ok(riceCover(x, outside) < 0.57)
+    }
+  }
   // The bund between two levels, the roadside edge, and a long northern
   // terrace used to all have rice. Check roots, not just group centres.
   for (const [x, z] of [
     [60, -55.5],
     [63.55, -51],
     [-325, -986.5],
+    [-324, -958.6], // dry bank despite 60% interpolated planting coverage
   ]) {
     assert.ok(riceCover(x, z) < 0.57)
     assert.equal(riceMask(x, z, 1, 0) & (1 << 7), 0)
@@ -123,6 +146,10 @@ try {
           ne = y - ground(i + 1, z)
         const sw = y - ground(i, z + 1),
           se = y - ground(i + 1, z + 1)
+        // The soil shader must see the same signed depth as the walking
+        // surface, including the last grid point on the far edge of a sheet.
+        assert.equal(bedDepth(i, z, ground(i, z)), nw)
+        assert.equal(bedDepth(i + 1, z + 1, ground(i + 1, z + 1)), se)
         // No vertex in the raised rim can be used for rice, including
         // isolated corners along a diagonal.
         if (nw <= 0) assert.equal(riceCover(i, z), 0)
@@ -135,6 +162,7 @@ try {
         rim(a + 1, b, y, ne, se)
         wetArea += (wetFraction(nw, ne, sw) + wetFraction(ne, sw, se)) * 0.5
         const depth = y - ground(a, b)
+        assert.equal(bedDepth(a, b, ground(a, b)), depth)
         if (depth > 0) flooded++
         assert.ok(depth <= waterDepth + 0.001, 'deep water at ' + [a, b])
       }

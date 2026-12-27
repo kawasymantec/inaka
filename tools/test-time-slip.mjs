@@ -18,8 +18,19 @@ const harness = `
     const {createTimeSlip}=await import('./tale/timeSlip.js')
     const sceneInfo={ended:[],struck:0,start:player.clone(),angle,eye:camera.position.clone(),direction:camera.quaternion.clone()}
     this.info=sceneInfo
-    this.slip=createTimeSlip({hero,car,sound:{chime(){sceneInfo.struck++}},finish(flag){sceneInfo.ended.push(flag)}})
+    this.slip??=createTimeSlip({hero,car,sound:{chime:()=>this.info.struck++},finish:flag=>this.info.ended.push(flag)})
     this.at=0
+    const pending=this.slip.prepare()
+    if(pending!==this.slip.prepare())throw new Error('Duplicated time slip preparation')
+    await pending
+    const before=this.checkSlip()
+    if(before.active||before.faces!==1||before.materials||before.particles||before.shirt!==+!young)
+      throw new Error('Preparation changed the visible costume')
+    const ripples=renderer.info.programs.filter(p=>p.cacheKey.includes('summer-ripple-'))
+    if(!ripples.length)throw new Error('Missing precompiled ripple materials')
+    this.warm??=ripples
+    if(ripples.length!==this.warm.length||ripples.some(p=>!this.warm.includes(p)))
+      throw new Error('Time slip programs were discarded or duplicated')
     stopScene={frame:c=>this.slip.frame(c,this.at)}
     return [this.slip.start(young),this.slip.start(!young)]
   },
@@ -28,6 +39,8 @@ const harness = `
     this.at=at
     t+=.076
     render()
+    if(renderer.info.programs.some(p=>p.cacheKey.includes('summer-ripple-')&&!this.warm.includes(p)))
+      throw new Error('Compiling a ripple shader during the transition')
     return this.checkSlip()
   },
   checkSlip(){

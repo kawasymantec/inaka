@@ -4,7 +4,8 @@ import {
   study,
   collect,
   advance,
-  isYoung,
+  canSwitchAge,
+  looksYoung,
   lockedHour,
   resetEvening,
   chooseRoute,
@@ -100,8 +101,15 @@ export function createStory({
     title,
     visible,
     challenge = false
-  if (isYoung(s)) setSchoolDays(hero, car, true)
+  syncAge()
+  if (s.route === 'time' && s.stage < 5) slip.prepare()
   if (lockedHour(s)) save.minute = lockedHour(s)
+  function syncAge() {
+    const young = looksYoung(s)
+    if (!!hero.young === young) return
+    setSchoolDays(hero, car, young)
+    hero.motion.reset()
+  }
   function nextMotif() {
     if (s.focus && !s.motifs.includes(s.focus)) return s.focus
     if (s.motifs.length < 3) return patterns.find((m) => !s.motifs.includes(m))
@@ -173,10 +181,10 @@ export function createStory({
       notify('安全な場所で、歩ける状態にしてから手帳を開こう')
       return
     }
-    if (hero.young) setSchoolDays(hero, car, false)
     echo.stop()
     save.step = 5
     resetEvening(s)
+    syncAge()
     save.minute = 940
     resume()
     notes(
@@ -319,6 +327,8 @@ export function createStory({
   }
   function startRoute(route, name) {
     if (!chooseRoute(s, route, name)) return
+    syncAge()
+    if (route === 'time') slip.prepare()
     echo.stop()
     if (lockedHour(s)) save.minute = lockedHour(s)
     resume()
@@ -449,7 +459,15 @@ export function createStory({
         if (distance(mill) < 2.8) return ['フミに割印を見せる', turnPlates]
         return
       }
-      if (future.action) return [future.action, () => future.interact()]
+      if (future.action)
+        return [
+          future.action,
+          () => {
+            // Automatic resolution may have changed since route selection.
+            if (s.stage === 0 || s.stage === 4) slip.prepare()
+            future.interact()
+          },
+        ]
       return
     }
     if (s.route === 'hearth') {
@@ -526,6 +544,18 @@ export function createStory({
     skip,
     tick,
     status,
+    get canSwitchAge() {
+      return canSwitchAge(s)
+    },
+    switchAge() {
+      if (!canSwitchAge(s)) return
+      s.freeYoung = !s.freeYoung
+      syncAge()
+      close()
+      persist()
+      sound.chime()
+      notify(hero.young ? 'ハルは17歳の姿になった' : 'ハルは77歳の姿に戻った')
+    },
     get ready() {
       return ready(s)
     },
@@ -539,7 +569,9 @@ export function createStory({
       return save.step === 5 ? target() : undefined
     },
     hang() {
-      return hang(s)
+      const first = hang(s)
+      syncAge()
+      return first
     },
     finale() {
       if (s.display) startBell()

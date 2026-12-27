@@ -10,6 +10,8 @@ import {
   resetEvening,
   ready,
   isYoung,
+  canSwitchAge,
+  looksYoung,
   lockedHour,
 } from './chronicle.js'
 import { recordHunt } from '../hunt/record.js'
@@ -54,6 +56,47 @@ test('each route is gated by three distinct motifs, mountain trip optional', () 
   }
   assert.deepEqual(s.endings, ['time', 'night', 'hearth'])
   assert.equal(s.hunt.best, 200)
+})
+
+test('SF ending unlocks a saved appearance without changing story clues', () => {
+  const old = { motifs: ['楓', '千鳥', '蓮'], endings: ['time'], hung: true }
+  const cleared = readTale(old, 6)
+  assert.ok(canSwitchAge(cleared))
+  assert.equal(looksYoung(cleared), false)
+  for (const endings of [[], ['night', 'hearth']]) {
+    const s = readTale({ ...old, endings, freeYoung: true }, 6)
+    assert.equal(canSwitchAge(s), false)
+    assert.equal(s.freeYoung, false)
+  }
+  assert.equal(readTale({ ...old, freeYoung: 'yes' }, 6).freeYoung, false)
+  const young = readTale({ ...old, freeYoung: true }, 6)
+  assert.ok(looksYoung(young))
+  assert.equal(isYoung(young), false)
+  assert.ok(chooseRoute(young, 'night', '千鳥'))
+  assert.ok(canSwitchAge(young))
+  assert.ok(looksYoung(readTale(young, 5)))
+})
+
+test('SF replay temporarily overrides the saved choice, including on reload', () => {
+  for (const freeYoung of [true, false]) {
+    let s = readTale(
+      { motifs: ['楓', '千鳥', '蓮'], endings: ['time'], freeYoung },
+      6,
+    )
+    assert.ok(chooseRoute(s, 'time', '千鳥'))
+    for (let stage = 0; stage <= 5; stage++) {
+      if (stage) assert.ok(advance(s, 'time', stage))
+      s = readTale(s, 5)
+      assert.equal(canSwitchAge(s), false)
+      assert.equal(looksYoung(s), stage > 0 && stage < 5)
+      const abandoned = structuredClone(s)
+      resetEvening(abandoned)
+      assert.equal(looksYoung(abandoned), freeYoung)
+    }
+    assert.equal(hang(s), false)
+    assert.equal(looksYoung(s), freeYoung)
+    assert.ok(canSwitchAge(s))
+  }
 })
 
 test('a fourth motif found after choosing a design belongs to the next bell', () => {

@@ -18,6 +18,7 @@ import { createVergeWork } from './vergeWork.js'
 import { createAlbum } from './scrapbook.js'
 import './album.css'
 import { pictureLabel, nextPicture, tune } from './quality.js'
+import { createFpsMeter } from './fps.js'
 import { fair } from './festival.js'
 import { byCounter, games, snacksById, yen } from './fair/program.js'
 import { setHairpin } from './fair/hairpin.js'
@@ -123,6 +124,7 @@ import { town } from './conversations.js'
 import { storyVoices } from './voices.js'
 import { caught, dialogueShot } from './encounters.js'
 const $ = (id) => document.getElementById(id)
+const fps = createFpsMeter($('fps'))
 import { walkingSpeed, runningSpeed, teaSpeed } from './motion.js'
 const hero = person(84.7, 61, undefined, 'haru'),
   car = truck(),
@@ -764,6 +766,7 @@ function close() {
   release()
 }
 function panel(name, title, body, actions) {
+  fps.reset()
   holster()
   audio.silence()
   delete $('panel').dataset.resident
@@ -804,6 +807,9 @@ function complete() {
   if (album.point) album.select(null)
   const finale = save.step === 5
   if (finale && !story.ready) return close()
+  if (finale)
+    ageUnlocked =
+      save.tale.route === 'time' && !save.tale.endings.includes('time')
   const paid = finale ? story.hang() : true
   let step = steps[save.step++]
   hero.motion.act(save.step === 4 ? 'feed' : 'talk', step[0].position)
@@ -1169,6 +1175,22 @@ function menu() {
       '</div>',
     [
       ['続ける', close],
+      [
+        pictureLabel(),
+        (e) => {
+          nextPicture()
+          e.currentTarget.textContent = pictureLabel()
+        },
+      ],
+      [
+        fps.label(),
+        (e) => {
+          e.currentTarget.textContent = fps.toggle()
+        },
+      ],
+      ...(story.canSwitchAge && canEquip()
+        ? [[hero.young ? '77歳の姿に戻す' : '17歳の姿にする', story.switchAge]]
+        : []),
       ...(save.tale.hunt.rewarded && canEquip()
         ? [['猟銃を持つ（H）', equipRifle]]
         : []),
@@ -1200,13 +1222,6 @@ function menu() {
         weatherLabel(),
         (e) => {
           e.currentTarget.textContent = changeWeather()
-        },
-      ],
-      [
-        pictureLabel(),
-        (e) => {
-          nextPicture()
-          e.currentTarget.textContent = pictureLabel()
         },
       ],
       [
@@ -1866,7 +1881,8 @@ async function startHunt(practice) {
   }
 }
 
-let firstFinale = false
+let firstFinale = false,
+  ageUnlocked = false
 const story = createStory({
   save,
   hero,
@@ -1918,8 +1934,12 @@ const story = createStory({
     hud()
     interact()
     notify(
-      '物語完結　「ばあちゃんの夏休み」' + (firstFinale ? '　＋¥1500' : ''),
-      4300,
+      '物語完結　「ばあちゃんの夏休み」' +
+        (firstFinale ? '　＋¥1500' : '') +
+        (ageUnlocked
+          ? '　徒歩のときにメニューからハルの姿を切り替えられます'
+          : ''),
+      ageUnlocked ? 6500 : 4300,
     )
   },
 })
@@ -3408,6 +3428,8 @@ const landing = {
   '#fishing': fishingBank,
   '#bugs': { ...fishingBank, pitch: 0.15 },
   '#wildlife': wildSites[0],
+  '#rice': { x: 60, z: -49, yaw: 0, pitch: 0.61 },
+  '#paddies': { x: -325, z: -986.5, yaw: pi / 2, pitch: 0.45 },
   '#river': { x: 39.01, z: 261.23, yaw: 3.05, pitch: 0.347 },
   '#garden': { x: 83.3657, z: 65.9796, yaw: 1.82527, pitch: 0.609825 },
   '#bloom':
@@ -3509,6 +3531,7 @@ const schoolScene = createPortrait({
 })
 if (location.hash === '#haru17') schoolScene.open()
 document.addEventListener('visibilitychange', () => {
+  fps.reset()
   opening.visibility()
   if (document.hidden) {
     fishing?.blur()
@@ -3536,6 +3559,7 @@ renderer.setAnimationLoop((now) => {
     t += dt
     story.tick(dt)
     render()
+    fps.frame()
     return
   }
   if (
@@ -3543,8 +3567,10 @@ renderer.setAnimationLoop((now) => {
     !fishing &&
     !fields.machining &&
     !(mode === 'dialogue' && speaking)
-  )
+  ) {
+    fps.reset()
     return
+  }
   tune(renderer, dt)
   while (dt > 1e-7) {
     let s = min(0.025, dt)
@@ -3554,6 +3580,7 @@ renderer.setAnimationLoop((now) => {
     dt -= s
   }
   render()
+  fps.frame()
   if (!$('loading').hidden) {
     $('loading').hidden = true
     if (location.hash === '#fishing') startFishing()

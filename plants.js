@@ -3,10 +3,11 @@ import {
   paddyRows,
   paddyLevel,
   rowSpacing,
+  hillSpacing,
   rowInset,
   riceMask,
 } from './irrigation.js'
-import { nearRice } from './riceLeaves.js'
+import { nearRice, riceBlend } from './riceLeaves.js'
 import { bankFans } from './gardenBanks.js'
 import { closePlants, groundZoom, plantFocus } from './gardenFlowers.js'
 import { tracks, bindTracks, trackShader } from './wheelTracks.js'
@@ -139,30 +140,30 @@ function leaves() {
       a.rect(0, 0, w, h)
       a.clip()
       const roots = Array.from({ length: 5 }, (_, i) => ({
-        x: ((i + 0.5) * w) / 5 + (rand() - 0.5) * 9,
-        size: 0.871 + rand() * 0.136,
-        hue: 89 + rand() * 13 + 2 * variant,
+        x: ((i + 0.5) * w) / 5 + (rand() - 0.5) * 6,
+        size: 0.872 + rand() * 0.124,
+        hue: 85 + rand() * 15 + 1.5 * variant,
       }))
       for (let layer = 0; layer < 3; layer++) {
         for (const p of roots) {
-          for (let i = 0; i < 14; i++) {
+          for (let i = 0; i < 9; i++) {
             const side = rand() < 0.5 ? -1 : 1
             const spread = rand()
-            const x = p.x + (rand() - 0.5) * 16 + side * (3 + 6 * spread)
-            const dx = (10 + 104 * spread) * side + 7
+            const x = p.x + (rand() - 0.5) * 12 + side * (2 + 5 * spread)
+            const dx = (8 + 102 * spread) * side + 3
             const rise =
               h *
               p.size *
               (0.83 + rand() * 0.164 - spread * 0.21 - layer * 0.13)
             const droop = rise * spread * spread * (0.25 + 0.39 * rand())
-            const light = 24 + rand() * 16 + layer * 2
+            const light = 26 + rand() * 14 - layer
             blade(
               x,
               h + 5,
               dx,
               rise,
               droop,
-              3.3 + rand() * 3.9,
+              2.8 + rand() * 3.55,
               p.hue + rand() * 5,
               light,
             )
@@ -197,7 +198,7 @@ function leaves() {
             }
           }
           if (layer === 2) {
-            for (let n = 0; n < 6; n++) {
+            for (let n = 0; n < 3; n++) {
               const dx = (n % 2 ? -1 : 1) * (43 + rand() * 64)
               blade(
                 p.x + dx * 0.24,
@@ -219,6 +220,10 @@ function leaves() {
   map.anisotropy = 2
   return map
 }
+// Retire the extra cross sections first, then the two outer rows.
+// Keep a continuous canopy until the reflected field colour has taken over.
+const crossEnd = 32
+const outerEnd = 84
 const riceTufts = new T.MeshLambertMaterial({
   map: leaves(),
   side: T.DoubleSide,
@@ -230,23 +235,24 @@ riceTufts.onBeforeCompile = (shader) => {
   shader.uniforms.time = time
   shader.uniforms.observer = { value: camera.position }
   shader.vertexShader =
-    'uniform vec3 observer;uniform float time;attribute vec4 hill;attribute vec2 slope;attribute float row;attribute float planted;flat varying int keep;varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
+    'uniform vec3 observer;uniform float time;attribute vec4 hill;attribute vec2 slope;attribute float row;attribute float planted;flat varying int keep;varying vec4 crop;varying vec4 cell;varying vec4 drill;varying vec2 density;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
   #include <begin_vertex>
-  // Each atlas strip depicts five clumps. The transverse strip passes
-  // through the three centre clumps, so its end pairs share one bit.
+  // Each long strip spans five hills. Its three neighbours on each
+  // transverse strip are the middle three cells of the same atlas.
   int flags=int(planted);
+  int column=max(0,int(row)-3);
   keep=row<3. ? ((flags >> (5*int(row))) & 31) :
-      (3*((flags >> 2)&1) + 4*((flags >> 7)&1) + 24*((flags >> 12)&1));
+       (((flags >> column)&1)<<1 | ((flags >> (column+5))&1)<<2 | ((flags >> (column+10))&1)<<3);
   float c=cos(hill.w),s=sin(hill.w);
   drill=vec4(s,c,dot(hill.xz,vec2(s,c)),hill.y+.046);
   vec3 key=fract(vec3(hill.xzx)*vec3(.1873,.3763,.2187)+row*.3579);
   key+=dot(key,key.yzx+19.19);
   vec3 rnd=fract((key.xxy+key.yzz)*key.zyx);
   mat2 heading=mat2(c,-s,s,c);
-  vec2 root=heading*(position.xz+(rnd.xy-.5)*vec2(.054,.06));
+  vec2 root=heading*position.xz;
   vec2 p=hill.xz+root;
   // Successive gusts roll diagonally down the field, passing across several
   // rows. Colour and height follow the same bend, while roots stay planted.
@@ -255,21 +261,28 @@ riceTufts.onBeforeCompile = (shader) => {
   float sway=.39+.45*gust+.21*ripple;
   float leaf=position.y;
   float vigour=sin(p.x*.23+p.y*.16)+.53*sin(p.y*.69-p.x*.38);
-  float distant=smoothstep(77.,126.,distance(cameraPosition.xz,p));
-  // The outermost seedlings lie .68 m off the batch centre. Start to
-  // uncover the sheets before the very first detailed leaf recedes.
-  float canopy=smoothstep(5.04,6.19,distance(observer.xz,hill.xz));
-  float height=canopy*(.686+.041*vigour+.115*(rnd.z-.5)-.039*sway*sway)*(1.-.94*distant);
-  vec2 lean=vec2(.137*sway-.036,.059*sway+.032*ripple)+(rnd.xy-.5)*.059;
-  transformed=hill.xyz+vec3(root.x+leaf*lean.x,height*leaf+dot(slope,root)-.071-(1.-canopy)*.169,root.y+leaf*lean.y);
+  float range=distance(observer.xz,p);
+  float distant=smoothstep(77.,126.,range);
+  // Take over one leaf at a time, independently of the 37 m batches.
+  float extra=row<3. ? 1.-smoothstep(45.,${outerEnd}.,range)
+                      : 1.-smoothstep(15.,${crossEnd}.,range);
+  float weight=(row==1.||row==5.) ? 1. : extra;
+  density=vec2(${riceBlend},weight);
+  float height=(.854+.045*vigour+.103*(rnd.z-.5)-.04*sway*sway)*(1.-distant);
+  vec2 lean=vec2(.137*sway-.036,.059*sway+.032*ripple)+(rnd.xy-.5)*.036;
+  transformed=hill.xyz+vec3(root.x+leaf*lean.x,height*leaf+dot(slope,root)-.018,root.y+leaf*lean.y);
+  // Never shorten one end of a partly visible row.
+  float centre=distance(observer.xz,hill.xz);
+  float limit=row==1.||row==5.?126.:(row<3.?${outerEnd}.:${crossEnd}.);
+  if(centre<2.85 || centre>limit+.78)transformed=hill.xyz;
   float sun=.85+.151*gust+.077*ripple+.07*vigour+.149*(rnd.y-.5);
-  crop=vec4((.562+.46*leaf)*sun*(1.-.37*distant),.12*vigour+.22*(rnd.z-.5),dot(lean,heading[0]),step(.5,rnd.z));
+  crop=vec4((.577+.436*leaf)*sun*(1.-.245*distant),.12*vigour+.22*(rnd.z-.5),dot(lean,row<3.?heading[0]:heading[1]),step(.5,rnd.z));
   cell=vec4(step(vec2(.5),rnd.xy),rnd.xy);
 `,
     )
   shader.fragmentShader =
     trackShader +
-    'flat varying int keep;varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
+    'flat varying int keep;varying vec4 crop;varying vec4 cell;varying vec4 drill;varying vec2 density;\n' +
     shader.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -300,8 +313,11 @@ riceTufts.onBeforeCompile = (shader) => {
     float coverage=(1.-smoothstep(.14,.4,worldEye.y))*.12;
     float open=smoothstep(10.,22.,depth)*smoothstep(.038,.17,worldEye.y);
     open*=(1.-smoothstep(.36,1.38,pixel))*(1.-smoothstep(-.96,-.62+coverage,slit));
-    diffuseColor.a*=stem.a*(1.+.31*farField-.21*gaps)*(1.-.79*open);
-    // A 1.475 m strip can span both tracks. Trim the silhouette at the
+    diffuseColor.a*=stem.a*(1.+.37*farField-.067*gaps)*(1.-.79*open);
+    // Preserve silhouette height. Start with the dense cores, letting
+    // thinner leaf edges appear gradually under alpha-to-coverage.
+    diffuseColor.a*=mix(.976,1.12,farField)*sqrt(density.x*density.y);
+    // A five-hill strip can span both tracks. Trim the silhouette at the
     // actual fragment instead of pressing only the ends of the strip.
     if((trackArea.w>0. || browseArea.w>0.) && length(vViewPosition)<48.){
       vec2 pt=cameraPosition.xz-worldEye.xz*length(vViewPosition);
@@ -309,7 +325,7 @@ riceTufts.onBeforeCompile = (shader) => {
       diffuseColor.a*=1.-smoothstep(1.05,1.16,q.y+1.13*bent);
       diffuseColor.rgb*=1.-.28*bent;
     }
-    diffuseColor.rgb*=stem.rgb*crop.x*vec3(.871+crop.y,.958,.914-.22*crop.y);
+    diffuseColor.rgb*=stem.rgb*crop.x*vec3(.91+crop.y,.972,.914-.22*crop.y);
     // A shaded, blue-green base beneath the young sunlit tips. Let the
     // irregular height of neighbouring clumps break up the transition.
     float reach=smoothstep(.136, .92, q.y+.074*sin(crop.z*32.+cell.w*18.));
@@ -332,20 +348,23 @@ riceTufts.onBeforeCompile = (shader) => {
   )
 }
 function tuft() {
-  // Three rows at 33 cm intervals and a short transverse strip share each
-  // root. The atlas is selected independently for each draw within the patch.
+  // Put the centre pair first in the index buffer. Each transverse
+  // section crosses exactly three roots, even on a partly planted bank.
   const pos = [],
     uv = [],
     index = [],
     row = []
-  for (let i = 0; i < 4; i++) {
+  for (const i of [1, 5, 0, 2, 3, 4, 6, 7]) {
     const k = pos.length / 3
-    for (let y of [0, 1])
-      for (let u of [0, 1]) {
-        if (i < 3)
-          pos.push((u - 0.5) * 1.475 + (i - 1) * 0.028, y, (i - 1) * rowSpacing)
-        else pos.push((u - 0.5) * 0.131, y, (u - 0.5) * 1.06)
-        uv.push(u, y)
+    for (const y of [0, 1])
+      for (const u of [0, 1]) {
+        if (i < 3) {
+          pos.push((u - 0.5) * 5 * hillSpacing, y, (i - 1) * rowSpacing)
+          uv.push(u, y)
+        } else {
+          pos.push((i - 5) * hillSpacing, y, (u - 0.5) * 3 * rowSpacing)
+          uv.push(0.2 + 0.6 * u, y)
+        }
         row.push(i)
       }
     index.push(k, k + 2, k + 1, k + 2, k + 3, k + 1)
@@ -526,29 +545,50 @@ function wetMargins(mat, fans) {
     lastZ = Infinity,
     lastZoom = 0,
     count = 0
-  function lip(x, z, h, dx, dz) {
-    if (paddyLevel(x + dx, z + dz) === h) return
-    const seed = Math.sin(x * 73.164 + z * 15.17 + dx * 0.61 + dz * 2.91)
+  // Intersect the soil triangles with the level water. Each mixed
+  // triangle has one corner on its own side and two crossing edges.
+  function lip(x, z, h, step, a, b, c) {
+    if (a > 0 === b > 0 && a > 0 === c > 0) return
+    let u = 0,
+      v = 0,
+      U = 0,
+      V = 0
+    if (a > 0 !== b > 0) u = a / (a - b)
+    if (a > 0 !== c > 0) V = a / (a - c)
+    if (b > 0 !== c > 0) {
+      const t = b / (b - c)
+      if (u) {
+        U = 1 - t
+        V = t
+      } else {
+        u = 1 - t
+        v = t
+      }
+    }
+    const length = Math.hypot(U - u, V - v)
+    const slope = Math.hypot(b - a, c - a)
+    const seed = Math.sin(x * 73.164 + z * 15.17 + step * 2.91)
     const rand = randomSequence(Math.floor((seed + 1) * 1467113))
     const lush =
       0.54 +
       0.3 * Math.sin(0.91 * x + 0.37 * z) +
       0.16 * Math.cos(1.91 * z - 0.31 * x)
-    const tufts = Math.floor(rand() + 0.56 + 2.58 * lush)
+    const tufts = Math.floor(rand() + length * (1.31 + 3.25 * lush))
     for (let j = 0; j < tufts; j++) {
-      const along = (j + rand()) / tufts - 0.5
-      const inset = 0.32 + 0.237 * rand()
-      const a = x + inset * dx + along * dz
-      const b = z + inset * dz - along * dx
-      const y = ground(a, b)
-      if (y < h - 0.009 || y > h + 0.051 || plantRoom(a, b) < 0.31) continue
+      const t = (j + rand()) / tufts
+      // Scatter outwards onto the damp side of the actual shore.
+      const offset = (0.013 + 0.115 * rand()) / slope
+      const a0 = x + step * (u + (U - u) * t + offset * (b - a))
+      const b0 = z + step * (v + (V - v) * t + offset * (c - a))
+      const y = ground(a0, b0)
+      if (y < h - 0.001 || y > h + 0.045 || plantRoom(a0, b0) < 0.31) continue
       const width = 0.22 + 0.233 * rand()
       const height =
         (0.052 + 0.092 * lush + 0.068 * rand()) *
-        (1 - T.MathUtils.smoothstep(Math.hypot(lastX - a, lastZ - b), 12, 16))
+        (1 - T.MathUtils.smoothstep(Math.hypot(lastX - a0, lastZ - b0), 12, 16))
       if (height < 0.01) continue
       const angle = rand() * Math.PI
-      fans.tuft(a, b, width, height, angle, true)
+      fans.tuft(a0, b0, width, height, angle, true)
       for (let k = 0; k < 2 && count < limit; k++) {
         const r = angle + 1.46 * k,
           c = Math.cos(r),
@@ -557,8 +597,8 @@ function wetMargins(mat, fans) {
         const lean = (rand() - 0.5) * 0.076
         let i = count++ * 4
         for (let side = -1; side <= 1; side += 2) {
-          const u = a + c * side * width * 0.5
-          const v = b + s * side * width * 0.5
+          const u = a0 + c * side * width * 0.5
+          const v = b0 + s * side * width * 0.5
           const base = ground(u, v)
           pos.setXYZ(i, u, base - 0.014, v)
           pos.setXYZ(i + 1, u + s * lean, base + height, v - c * lean)
@@ -585,14 +625,14 @@ function wetMargins(mat, fans) {
     fans.begin(x, z)
     for (let i = Math.floor(x) - 16; i <= x + 16; i++)
       for (let j = Math.floor(z) - 16; j <= z + 16; j++) {
-        const a = i + 0.5,
-          b = j + 0.5,
-          h = paddyLevel(a, b)
+        const h = paddyLevel(i + 0.5, j + 0.5)
         if (h === undefined) continue
-        lip(a, b, h, 1, 0)
-        lip(a, b, h, -1, 0)
-        lip(a, b, h, 0, 1)
-        lip(a, b, h, 0, -1)
+        const a = ground(i, j) - h,
+          b = ground(i + 1, j) - h
+        const c = ground(i, j + 1) - h,
+          d = ground(i + 1, j + 1) - h
+        lip(i, j, h, 1, a, b, c)
+        lip(i + 1, j + 1, h, -1, d, c, b)
       }
     fans.finish()
     mesh.visible = count > 0
@@ -799,7 +839,11 @@ export function riceFields() {
       }
       hits.sort((a, b) => a - b)
       for (let j = 0; j < hits.length - 1; j += 2) {
-        for (let u = hits[j] + 0.77; u < hits[j + 1] - 0.689; u += 1.409) {
+        for (
+          let u = hits[j] + 0.77;
+          u < hits[j + 1] - 0.689;
+          u += 5 * hillSpacing
+        ) {
           const x = u * c + v * s,
             z = v * c - u * s
           if (
@@ -872,31 +916,23 @@ export function riceFields() {
     new T.Box3().setFromBufferAttribute(hill).getBoundingSphere(sphere)
     sphere.radius += 1.34
     geo.boundingSphere = sphere
-    // Beyond the nearest tiles two crossing rows retain the green canopy
-    // and its moving highlights. Both levels share the same instance data.
-    const far = new T.InstancedBufferGeometry()
-    for (const [name, attribute] of Object.entries(geo.attributes))
-      far.setAttribute(name, attribute)
-    far.setIndex([4, 6, 5, 6, 7, 5, 12, 14, 13, 14, 15, 13])
-    far.instanceCount = geo.instanceCount
-    far.boundingSphere = sphere
-    const patch = new T.LOD()
-    patch.position.copy(sphere.center)
-    for (const [data, range] of [
-      [geo, 0],
-      [far, 68],
-    ]) {
-      const part = new T.Mesh(data, riceTufts)
-      part.position.copy(sphere.center).negate()
-      part.receiveShadow = range === 0
-      part.updateMatrix()
-      part.matrixAutoUpdate = false
-      patch.addLevel(part, range, 0.061)
+    const patch = new T.Mesh(geo, riceTufts)
+    patch.receiveShadow = true
+    // Use the same eye for the main and reflection passes. Drop indices
+    // only once the nearest corner has passed the end of its fade.
+    patch.onBeforeRender = () => {
+      const dx = camera.position.x - sphere.center.x
+      const dz = camera.position.z - sphere.center.z
+      const nearest = Math.sqrt(dx * dx + dz * dz) - sphere.radius
+      geo.setDrawRange(
+        0,
+        nearest >= outerEnd ? 12 : nearest >= crossEnd ? 24 : 48,
+      )
     }
     patch.userData.tile = [
       sphere.center.x,
       sphere.center.z,
-      126 + sphere.radius,
+      138 + sphere.radius,
     ]
     scene.add(patch)
   }

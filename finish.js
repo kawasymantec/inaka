@@ -280,6 +280,64 @@ const finish = new T.ShaderMaterial({
 const quad = new T.Mesh(new T.PlaneGeometry(2, 2), finish)
 quad.frustumCulled = false
 const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+
+// Some drivers defer shader specialisation and buffer uploads until the
+// first draw. Warm the detached costume in small batches between frames.
+// A separate light and tiny shadow map keep the village's shadows intact.
+export async function prepareCostume(group, portrait, direct, playing) {
+  const stage = new T.Scene()
+  stage.fog = scene.fog
+  const shadows = []
+  scene.traverseVisible((o) => {
+    if (!o.isLight || !o.layers.test(camera.layers)) return
+    const light = o.clone()
+    if (light.castShadow) {
+      light.shadow.mapSize.set(8, 8)
+      shadows.push(light.shadow)
+    }
+    stage.add(light)
+  })
+  const lens = new T.PerspectiveCamera(55, 1, 0.05, 470)
+  lens.position.z = 1
+  lens.layers.mask = camera.layers.mask
+  const batch = new T.Group()
+  batch.scale.setScalar(0.003)
+  stage.add(batch)
+  const buffer = direct
+    ? null
+    : new T.WebGLRenderTarget(4, 4, {
+        depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType),
+        colorSpace: frame.texture.colorSpace,
+        samples: frame.samples,
+      })
+  // The low-memory path outputs sRGB directly. Compile its exact programs
+  // but never draw the preview onto the visible canvas.
+  function onTarget(run) {
+    const previous = renderer.getRenderTarget()
+    try {
+      renderer.setRenderTarget(buffer)
+      return run()
+    } finally {
+      renderer.setRenderTarget(previous)
+    }
+  }
+  try {
+    await onTarget(() => renderer.compileAsync(group, lens, stage))
+    if (direct) return
+    await portrait
+    const meshes = group.children.slice()
+    for (let i = 0; i < meshes.length; i += 4) {
+      await new Promise(requestAnimationFrame)
+      if (playing()) break
+      batch.clear().add(...meshes.slice(i, i + 4))
+      onTarget(() => renderer.render(stage, lens))
+    }
+  } finally {
+    buffer?.dispose()
+    for (const shadow of shadows) shadow.dispose()
+  }
+}
+
 export function develop(focus = 0) {
   lens.focus.value = focus
   renderer.getDrawingBufferSize(size)

@@ -6,11 +6,15 @@ import { hillSpacing, rowSpacing } from './irrigation.js'
 import { plantRoom } from './planting.js'
 import { bindTracks, trackShader } from './wheelTracks.js'
 const { sin, cos, floor, PI } = Math
+// Both the mesh and the atlas change density over the same stretch of
+// ground. The buffer includes the full stride between camera refreshes.
+export const riceBlend = 'smoothstep(3.65,7.0,range)'
 const reach = 7.42
 const size = 2600
 function sheaf() {
   const positions = [],
     tints = [],
+    ribbon = [],
     uv = [],
     tri = []
   let seed = 6825
@@ -40,11 +44,10 @@ function sheaf() {
         z = cos(a) * travel
       const base = positions.length / 3
       for (const s of [-1, 1]) {
-        positions.push(
-          x + s * width * 0.5 * cos(spin),
-          y,
-          z - s * width * 0.5 * sin(spin),
-        )
+        const dx = s * width * 0.5 * cos(spin)
+        const dz = -s * width * 0.5 * sin(spin)
+        ribbon.push(dx, dz)
+        positions.push(x + dx, y, z + dz)
         uv.push(s, t)
         color.setHSL(
           hue + 0.022 * (0.5 - t),
@@ -62,6 +65,7 @@ function sheaf() {
   const geo = new T.InstancedBufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geo.setAttribute('color', new T.Float32BufferAttribute(tints, 3))
+  geo.setAttribute('ribbon', new T.Float32BufferAttribute(ribbon, 2))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setIndex(tri)
   geo.computeVertexNormals()
@@ -79,6 +83,7 @@ function sheaf() {
 const attributes = `
 uniform float time;
 uniform vec3 observer;
+attribute vec2 ribbon;
 attribute vec4 rootPoint;
 attribute vec4 growth;
 varying vec4 curl;
@@ -86,12 +91,14 @@ varying vec4 curl;
 const blade = `
   vec2 p=rootPoint.xz;
   float range=distance(observer.xz,p);
-  float coverage=1.-smoothstep(5.97,6.93,range);
+  // Thin each ribbon around its own centre line. All tips keep their
+  // height and wind phase, including those in the depth pass.
+  float fade=${riceBlend};
   float gust=sin(dot(p,vec2(.538,.284))-time*1.86+.79*sin(p.y*.71-time*.694));
   float wave=sin(dot(p,vec2(1.41,-.636))-time*3.44+.39*sin(p.x*2.13+time));
   float wind=.39+.45*gust+.21*wave;
   float s=sin(rootPoint.w),c=cos(rootPoint.w);
-  vec2 wing=mat2(c,-s,s,c)*(position.xz*growth.x);
+  vec2 wing=mat2(c,-s,s,c)*((position.xz-ribbon*fade)*growth.x);
   float strength=uv.y*uv.y;
   float y=position.y*growth.x*(1.-.054*wind*wind)-.014;
   vec2 drift=vec2(.137*wind-.036,.059*wind+.032*wave);
@@ -113,7 +120,7 @@ const blade = `
     y=(y+.014)*(1.-.963*bent)-.014;
     offset+=strength*bent*vec2(.102,.037);
   }
-  transformed=rootPoint.xyz+vec3(offset.x,y,offset.y)*coverage;
+  transformed=rootPoint.xyz+vec3(offset.x,y,offset.y);
   curl=vec4(uv,wind,growth.y);
 `
 function leafProgram(shader, time) {

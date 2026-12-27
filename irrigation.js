@@ -62,9 +62,17 @@ export function riceCover(x, z) {
   if (!u && !v) return fieldCover[k]
   const a = fieldCover[k + east],
     b = fieldCover[k + south]
-  return u + v <= 1
-    ? fieldCover[k] * (1 - u - v) + a * u + b * v
-    : fieldCover[k + east + south] * (u + v - 1) + a * (1 - v) + b * (1 - u)
+  const cover =
+    u + v <= 1
+      ? fieldCover[k] * (1 - u - v) + a * u + b * v
+      : fieldCover[k + east + south] * (u + v - 1) + a * (1 - v) + b * (1 - u)
+  // A high outer corner can move the shoreline past the midpoint of a
+  // planting cell. Check just its mixed triangles against the graded bed.
+  if (cover >= 0.57 && cover < 0.9999 && levels[k]) {
+    const h = paddyLevel(x, z)
+    if (h !== undefined && ground(x, z) >= h - 0.002) return 0
+  }
+  return cover
 }
 
 // Mark an apron around even the narrow diagonal banks and the corners of
@@ -115,30 +123,72 @@ export function paddyLevel(x, z) {
   return h * 0.01
 }
 
+// Retain the height of the dry lip at grid vertices, even if the cell
+// beginning there lies outside the flooded sheet.
+export function bedDepth(x, z, y) {
+  if (!levels || x <= -799 || x >= 599 || z <= -1399 || z >= 599) return -1
+  const h =
+    Number.isInteger(x) && Number.isInteger(z)
+      ? levels[index(x, z)] * 0.01
+      : paddyLevel(x, z)
+  return h ? h - y : -1
+}
+
 // A vertex sits below water only if all four surrounding squares belong
 // to this pool. A different diagonal alone opens a corner of the sheet.
-// Keep that inside corner barely buried; round the exposed outer noses up.
+function insideBed(k, h) {
+  for (let i = k - south; i <= k + south; i += south)
+    if (levels[i - 1] !== h || levels[i] !== h || levels[i + 1] !== h)
+      return false
+  return true
+}
+
+// Fit one sloping bank through the metre steps. A binomial filter of the
+// wet vertices gives both the shoreline and its normal. Only sample this
+// terrace, never the pool above or below it. Weights sum to 256.
+const kernel = [1, 4, 6, 4, 1]
 function bedOffset(k, h, x, z) {
-  const sides =
-    Number(levels[k - east] !== h) +
-    Number(levels[k + east] !== h) +
-    Number(levels[k - south] !== h) +
-    Number(levels[k + south] !== h)
-  const corners =
-    Number(levels[k - south - east] !== h) +
-    Number(levels[k - south + east] !== h) +
-    Number(levels[k + south - east] !== h) +
-    Number(levels[k + south + east] !== h)
-  if (!sides && !corners) return -waterDepth
-  // Meandering contours on long, level banks. Leave a dry margin even
-  // after the walking mesh rounds each vertex correction to a millimetre.
-  const roll =
-    Math.sin(0.473 * x + 0.322 * z) +
-    0.64 * Math.sin(1.29 * z - 0.782 * x) +
-    0.41 * Math.sin(2.11 * x + 1.89 * z)
-  const lip = 0.007 + 0.0006 * roll
-  if (!sides) return lip
-  return max(lip, 0.002 + 0.004 * (sides + corners) + 0.007 * roll)
+  let wet = 0,
+    dx = 0,
+    dz = 0
+  for (let j = -2; j <= 2; j++) {
+    const row = k + j * south
+    for (let i = -2; i <= 2; i++) {
+      if (levels[row + i] !== h || !fieldCover[row + i]) continue
+      const w = kernel[i + 2] * kernel[j + 2]
+      wet += w
+      dx += i * w
+      dz += j * w
+    }
+  }
+  // A low cross-gradient indicates an axis-aligned bank. Preserve its
+  // overall line, with a few centimetres' lateral variation in the mud.
+  const short = min(abs(dx), abs(dz)),
+    long = max(abs(dx), abs(dz))
+  const base = fieldCover[k] ? -waterDepth : 0.006
+  if (short < 8 && long > 66 && !fieldCover[k])
+    return (
+      0.00725 +
+      0.0008 * Math.sin(0.473 * x + 0.322 * z) +
+      0.00045 * Math.sin(1.29 * z - 0.782 * x)
+    )
+  if (short <= 16) return base
+  // The NE–SW ground diagonal cuts one direction of steps between the
+  // sides and the other through the outer corner. Give each direction
+  // its own falloff so narrow terraces and landings retain their shape.
+  const across = dx * dz < 0
+  if (across && wet < 48 && short >= 32) return 0.028
+  const strength = across
+    ? min(1, (short - 16) / 4, (long - short - 24) / 4)
+    : min(1, (short - 20) / 8, (long - short - 28) / 10, (long - 60) / 12)
+  if (strength <= 0) return base
+  // Six millimetres over exposed edges leaves five after rounding the
+  // walking mesh corrections. Never reverse the wet/dry classification.
+  const slope = (118 - wet) * 0.00055
+  const target = fieldCover[k]
+    ? max(-waterDepth, min(across ? -0.013 : -0.019, slope))
+    : min(0.046, max(0.006, slope))
+  return base + strength * (target - base)
 }
 
 // Fill polygon interiors one horizontal scan line at a time. A steep side
@@ -226,6 +276,7 @@ export function irrigate(lots, trees = []) {
   for (const k of sites)
     for (const j of [k - south, k, k + south])
       fieldCover[j - 1] = fieldCover[j] = fieldCover[j + 1] = 0
+  for (const k of sites) if (insideBed(k, levels[k])) fieldCover[k] = 1
   let band = 0
   for (let i = 0; i < sites.length; i++) {
     if (i >= bands[band].end) band++
@@ -235,7 +286,6 @@ export function irrigate(lots, trees = []) {
       z = floor(k / stride) - 1400
     const target = h * 0.01 + bedOffset(k, h, x, z)
     adjustGround(x, z, target - ground(x, z))
-    if (target < h * 0.01) fieldCover[k] = 1
     if (
       h !== levels[k + east] ||
       h !== levels[k + south] ||
