@@ -277,10 +277,6 @@ body.hj-playing #hud #credit {
 .hj-pilot {
   z-index: 2;
 }
-.hj-pilot:not(.online) .hj-bank {
-  color: #debb87;
-  border-color: #ebc088;
-}
 .hj-pilot.online .hj-bank::before {
   content: '';
   height: 0.53em;
@@ -289,29 +285,75 @@ body.hj-playing #hud #credit {
   background: #75ffe2;
   box-shadow: 0 0 9px #5dffe7aa;
 }
-.hj-pilot:is([data-step='4'], [data-step='5']) :is(.hj-instruct, .hj-progress) {
+#hakuji .hj-pilot button.hj-contact {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  border-radius: 12%;
+  touch-action: none;
+  cursor: pointer;
+  box-shadow: none;
+}
+#hakuji .hj-pilot .hj-contact:focus-visible {
+  outline: 2px solid #98ffe8;
+  outline-offset: 2px;
+}
+#hakuji .hj-pilot .hj-contact:disabled {
+  cursor: default;
+}
+.hj-pilot .hj-progress {
   display: none;
 }
-.hj-pilot.aiming::after {
-  content: '';
-  position: absolute;
-  left: var(--switch-x);
-  top: var(--switch-y);
-  width: clamp(10px, 1.4vw, 17px);
-  height: clamp(10px, 1.4vw, 17px);
-  transform: translate(-50%, -50%) translateY(clamp(-98px, -11vh, -50px))
-    rotate(45deg);
-  border: solid #ffdc8e;
-  border-width: 0 3px 3px 0;
-  box-shadow: 2px 2px 2px #0007;
-  filter: drop-shadow(0 0 6px #fc7);
-  pointer-events: none;
+.hj-pilot[data-mode='switches'] .hj-progress {
+  display: block;
+  transition: width 0.16s ease-out;
 }
-.hj-pilot.aiming[data-step='1']::after {
-  border-color: #87d7ff;
-  filter: drop-shadow(0 0 6px #4ad4ff);
+.hj-pilot[data-mode='inspect'] {
+  background: none;
+}
+.hj-pilot .hj-bank {
+  color: #a2eafa;
+  border-color: #8becff;
+  font:
+    600 clamp(10px, 1.16vw, 15px)/1.1 ui-monospace,
+    monospace;
+  letter-spacing: 0.05em;
+  padding: 7px 10px;
+  background: linear-gradient(110deg, #051322e8, #081c2dcc);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    0 100%
+  );
+}
+.hj-pilot .hj-bank span {
+  color: #ddf8ff;
+  font:
+    700 clamp(12px, 1.34vw, 17px)/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+}
+.hj-pilot:not(.online) .hj-bank {
+  color: #8cf2f8;
+  border-color: #aeecf8;
+}
+.hj-pilot .hj-read p:empty,
+.hj-pilot .hj-instruct:empty {
+  display: none;
+}
+@media (max-width: 370px) {
+  .hj-pilot .hj-bank span {
+    display: none;
+  }
 }
 #hakuji .hj-controls button {
+  color: #e4f5ff;
   background: #05111ed9;
   border: 1px solid #a8d8df70;
   min-height: 36px;

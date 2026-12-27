@@ -14,8 +14,8 @@ export function buildPod() {
     camera = new T.PerspectiveCamera(62, 1, 0.014, 32)
   scene.background = null
   const moon = new T.HemisphereLight(0x9dbdfa, 0x975e44, 0.48)
-  const key = new T.DirectionalLight(0xffe2c5, 1.22)
-  key.position.set(-0.51, 0.509, -0.215)
+  const key = new T.DirectionalLight(0xf6fbff, 1.22)
+  key.position.set(-0.71, 0.384, -0.336)
   key.target.position.set(0, -0.506, -0.754)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
@@ -33,25 +33,25 @@ export function buildPod() {
   scene.add(key.target)
   const spill = new T.PointLight(0x26caff, 0.32, 2.6)
   spill.position.set(-0.305, -0.278, -0.453)
-  const amber = new T.PointLight(0xff8a30, 0.07, 1.6)
-  amber.position.set(0, -0.289, -0.491)
+  const consoleLight = new T.PointLight(0x82ccff, 0.07, 1.6)
+  consoleLight.position.set(0, -0.289, -0.491)
   const rim = new T.DirectionalLight(0x58adff, 1.1)
   rim.position.set(-1, 0.6, -0.9)
   rim.intensity = 1.14
-  scene.add(key, moon, rim, spill, amber)
+  scene.add(key, moon, rim, spill, consoleLight)
   const { root, box, cylinder, rod, ball, emit, done, bright, flat } = rig(
     porcelain(),
     '白磁一号・操縦席',
   )
   scene.add(root)
-  const ink = 0x141a28,
-    steel = 0x323949,
-    silver = 0x697282,
+  const ink = 0x0d1925,
+    steel = 0x293544,
+    silver = 0x63788f,
     rubber = 0x090f18,
-    copper = 0xa26334,
-    brass = 0xbf935c,
-    blue = -0x48ead5,
-    gold = -0xffbc56
+    copper = 0x63584d,
+    brass = 0xb3a189,
+    blue = -0x7edbff,
+    gold = -0xc9eeff
   const Z = [PI / 2, 0, 0]
   const panel = (g, c, x, y, z, w, h, d, r = 0.008, paint = 0) => {
     const geo = new RoundedBoxGeometry(w, h, d, 1, r)
@@ -135,7 +135,7 @@ export function buildPod() {
     scan = diagnostic(face)
   const lcd = screen(face, monitor.map, 0, 0, 0.127, 1, 0.5)
   for (const k of [-1, 1]) {
-    panel(face, 0xf1f0ee, k * 0.597, 0, 0.025, 0.066, 0.621, 0.147, 0.016, 3)
+    panel(face, silver, k * 0.597, 0, 0.025, 0.066, 0.621, 0.147, 0.016)
     for (let j = 0; j < 10; j++)
       box(
         face,
@@ -152,7 +152,7 @@ export function buildPod() {
   const standby = mesh(
     root,
     new T.BoxGeometry(0.087, 0.003, 0.006),
-    new T.MeshBasicMaterial({ color: 0xb43617 }),
+    new T.MeshBasicMaterial({ color: 0x3368aa }),
     0,
     -0.125,
     -0.787,
@@ -172,12 +172,11 @@ export function buildPod() {
     emit,
     box,
     cylinder,
-    rod,
     panel,
     ring,
     screen,
   })
-  const { fire, lever, grip, moving, powerKey } = deck
+  const { cameraBase, toggles, center, moving, powerKey, scanner } = deck
   const capFrame = canopy({
     root,
     box,
@@ -197,24 +196,24 @@ export function buildPod() {
     Z,
     emit,
   })
-  const brassGlow = capFrame.flare(
-    fire,
+  const cameraGlow = capFrame.flare(
+    cameraBase,
     0,
     0,
     0.132,
     0.47,
     0.38,
-    0xff8e14,
+    0x46bdff,
     0.29,
   )
-  const iceGlow = capFrame.flare(
+  const scannerGlow = capFrame.flare(
     moving,
     0,
     0,
     0.078,
     0.357,
     0.39,
-    0x48fcff,
+    0x55caff,
     0.21,
   )
   const aux = auxiliary({
@@ -235,7 +234,7 @@ export function buildPod() {
     gold,
     Z,
   })
-  const gem = group(fire, 0, 0, 0.08)
+  const gem = group(cameraBase, 0, 0, 0.091)
   const lens = pilotLens()
   const cap = mesh(
     gem,
@@ -246,14 +245,6 @@ export function buildPod() {
     0,
   )
   cap.scale.z = 0.54
-  const trail = mesh(
-    fire,
-    new T.RingGeometry(0.089, 0.092, 64),
-    new T.MeshBasicMaterial({ color: 0xffed90 }),
-    0,
-    0,
-    0.083,
-  )
   const beam = mesh(
     root,
     new T.TorusGeometry(1, 0.006, 6, 96),
@@ -268,12 +259,11 @@ export function buildPod() {
     0,
   )
   beam.renderOrder = 8
-  const point = group(lever, 0, 0, 0.169)
   const marks = [
     null,
-    group(moving, 0, 0, 0.062),
-    point,
-    group(gem, 0, 0, 0.039),
+    group(moving, 0, 0, 0.0605),
+    center,
+    group(gem, 0, 0, 0.042),
   ]
   const columns = []
   for (let s of [-1, 1]) {
@@ -405,7 +395,7 @@ export function buildPod() {
         )
     }
   }
-  const reach = reachControls({ root, emit, marks, grip })
+  const reach = reachControls({ root, emit, marks, toggles })
   done()
   const metals = new Set(),
     printed = []
@@ -417,11 +407,18 @@ export function buildPod() {
       o.material.map &&
       o !== lcd &&
       o !== powerKey &&
+      o !== scanner &&
       o !== capFrame.status
     )
       printed.push(o.material)
   })
-  function drive(stage, age, f, time, busy) {
+  // The brushed faces reflect the overhead strip lights at grazing angles.
+  // A broad dim highlight keeps the glass legible during a lateral glance.
+  for (const m of metals) {
+    m.specular.setHex(0x405875)
+    m.shininess = 54
+  }
+  function drive(stage, age, f, time, busy, mask = 15, selected = -1) {
     failure = false
     for (const col of columns) col.rotation.set(0, 0, 0)
     // Switch contact, illuminated bezels, voltage ramp and LCD in that
@@ -437,51 +434,59 @@ export function buildPod() {
     for (const mat of printed) mat.color.setScalar(0.018 + 0.92 * dials)
     lcd.material.color.setScalar(screens)
     powerKey.material.color.setScalar(
-      (stage === 1 ? 0.137 : 0.054) + 0.931 * bulbs,
+      (stage === 1 ? 0.58 : 0.084) + 0.886 * bulbs,
     )
     lens.live.value = bulbs
     capFrame.update(stage, time, bulbs)
     aux(stage, screens)
-    key.color.setHex(0xffe2c5)
+    key.color.setHex(0xf6fbff)
     rim.color.setHex(0x60bcff)
-    amber.color.setHex(0xff8b21)
-    spill.color.setHex(0x3fddff)
+    consoleLight.color.setHex(0x82ccff)
+    spill.color.setHex(0x65beff)
     for (const material of metals)
-      material.userData.hallLight.value = 0.071 + 0.431 * bulbs
-    reach(stage, age, f, time, busy, (press) => {
-      moving.position.z = -0.012 * (stage > 1 ? 1 : stage === 1 ? press : 0)
-      const travel = stage < 2 ? 0 : stage === 2 ? f * press : 1
-      lever.rotation.x = -0.79 + 1.59 * travel
-      deck.update(dials, travel)
-      gem.position.z = 0.08 - 0.019 * (stage > 3 ? 1 : stage === 3 ? press : 0)
-    })
-    lens.lamp.value = stage < 3 ? 0.025 : stage === 3 ? 0.63 + 0.43 * f : 0.83
-    trail.geometry.setDrawRange(
-      0,
-      6 * Math.floor(64 * (stage < 3 ? 0 : stage === 3 ? f : 1)),
-    )
-    const m = marks[stage]
-    if (m) m.getWorldPosition(beam.position)
+      material.userData.hallLight.value = 0.075 + 0.34 * bulbs
+    // Travel is derived from the interaction clock. A contact can be
+    // interrupted by pause, replayed or sampled at any frame.
+    const ease = (a, b) => T.MathUtils.smoothstep(f, a, b)
+    const contact = busy && stage === 1
+    const hold = contact ? ease(0.22, 0.25) - ease(0.75, 0.78) : 0
+    moving.position.z = -0.009 * hold
+    scanner.visible = contact && f >= 0.22 && f <= 0.78
+    scanner.position.y = -0.096 + 0.192 * ease(0.22, 0.78)
+    const active = stage === 2 && busy ? selected : -1
+    const connected = stage < 2 ? 0 : stage === 2 ? mask : 15
+    deck.update(dials, connected, active, ease(0.36, 0.62), time)
+    const press = busy && stage === 3 ? ease(0.36, 0.51) - ease(0.6, 0.68) : 0
+    gem.position.z = 0.091 - 0.015 * press
+    reach(stage, f, busy, active)
+    lens.lamp.value =
+      stage < 3
+        ? 0.021
+        : stage === 3
+          ? 0.56 + 0.14 * Math.sin(5 * time) + press * 0.31
+          : 0.37
+    const m = stage === 1 || stage === 3 ? marks[stage] : null
     beam.visible = !!m && !busy
-    if (m) {
+    if (beam.visible) {
+      m.getWorldPosition(beam.position)
       beam.quaternion.copy(camera.quaternion)
       beam.scale.setScalar(
-        (stage === 2 ? 0.138 : 0.102) + 0.005 * Math.sin(time * 5),
+        (stage === 1 ? 0.135 : 0.111) + 0.005 * Math.sin(time * 5),
       )
       beam.material.opacity = 0.43 + 0.25 * Math.sin(time * 5)
-      beam.material.color.setHex(stage === 1 ? 0x91fdff : 0xffd475)
+      beam.material.color.setHex(stage === 1 ? 0x91fdff : 0x70d9ff)
     }
-    spill.intensity = 0.0032 + 0.053 * bulbs
-    amber.intensity =
-      stage >= 3 ? 0.058 + 0.013 * Math.sin(time * 6) : 0.006 * bulbs
-    brassGlow.opacity =
-      stage < 3 ? 0.066 * bulbs : stage === 3 ? 0.19 + 0.17 * f : 0.26
-    iceGlow.opacity = 0.096 * bulbs
-    key.intensity = 0.19 + 1.25 * bulbs
-    moon.intensity = 0.146 + 0.52 * dials
-    rim.intensity = 0.155 + 1.2 * screens
-    scan(stage, age, time, screens)
-    monitor.draw(stage, age, f)
+    spill.intensity = 0.0032 + 0.039 * bulbs + 0.007 * hold
+    consoleLight.intensity =
+      stage >= 3 ? 0.036 + 0.009 * Math.sin(time * 6) : 0.006 * bulbs
+    cameraGlow.opacity =
+      stage < 3 ? 0.035 * bulbs : stage === 3 ? 0.16 + 0.11 * press : 0.22
+    scannerGlow.opacity = 0.075 * bulbs + 0.064 * hold
+    key.intensity = 0.28 + 1.15 * bulbs
+    moon.intensity = 0.205 + 0.55 * dials
+    rim.intensity = 0.164 + 1.21 * screens
+    scan(stage, age, time, screens, connected)
+    monitor.draw(stage, age, f, connected)
   }
   // C074. No input during the loss-of-control shot. The pilot yanks
   // twice against the dead hydraulics, then falls with the pitching hull.
@@ -496,7 +501,7 @@ export function buildPod() {
     const pulse = 0.5 + 0.5 * cos(t * 11)
     const level = 1 - 0.88 * step(0.83, 1)
     if (!failure) {
-      reach(5, t, 1, t, false)
+      reach(5, 1, false, -1)
       blackout.visible = true
       standby.visible = false
       lcd.material.color.setScalar(1)
@@ -507,8 +512,9 @@ export function buildPod() {
       moon.intensity = 0.49
       rim.intensity = 0.68
       beam.visible = false
-      moving.position.z = -0.012
-      gem.position.z = 0.061
+      scanner.visible = false
+      moving.position.z = 0
+      gem.position.z = 0.091
       failure = true
     }
     for (let i = 0; i < 2; i++) {
@@ -523,14 +529,13 @@ export function buildPod() {
     aux(6)
     scan(6, t, t)
     lens.lamp.value = 0.035 * pulse
-    brassGlow.opacity = iceGlow.opacity = 0.025
-    lever.rotation.x = 0.75 + 0.036 * sin(t * 29)
-    deck.update(level * (1 - step(0.1, 0.73)), 1, true)
+    cameraGlow.opacity = scannerGlow.opacity = 0.025
+    deck.update(level * (1 - step(0.1, 0.73)), 15, -1, 1, t, true)
     for (const m of metals) m.userData.hallLight.value = 0.29 * level
     key.color.setHex(0xff6044)
     key.intensity = (1.52 + 0.44 * pulse) * level
-    amber.color.setHex(0xff1f0c)
-    amber.intensity = (0.14 + 0.155 * pulse) * level
+    consoleLight.color.setHex(0xff1f0c)
+    consoleLight.intensity = (0.14 + 0.155 * pulse) * level
     spill.color.setHex(0xff2306)
     spill.intensity = (0.22 + 0.29 * pulse) * level
     rim.color.setHex(0xff4a29)
@@ -553,7 +558,8 @@ export function buildPod() {
   function dispose() {
     const mats = new Set(),
       geos = new Set(),
-      textures = new Set()
+      // The body atlas is shared with the exterior view and outlives it.
+      textures = new Set([flat.map])
     scene.traverse((m) => {
       if (m.isMesh || m.isSprite) {
         if (m.isMesh) geos.add(m.geometry)
@@ -561,6 +567,7 @@ export function buildPod() {
         if (m.material.map) textures.add(m.material.map)
       }
     })
+    mats.add(flat)
     for (const x of [...geos, ...mats, ...textures]) x.dispose()
     key.shadow.dispose()
     monitor.dispose()
@@ -573,8 +580,7 @@ export function buildPod() {
     emergency,
     marks,
     dispose,
-    lever,
-    gem,
+    toggles,
     monitor,
   }
 }

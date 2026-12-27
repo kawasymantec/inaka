@@ -16,7 +16,7 @@ const { sin, cos, abs, max } = Math
 const plates = [-PI, -2.08, -1.11, -0.409, 0.409, 1.11, 2.08, PI]
 const sides = [-1, 1]
 
-function armAssembly(ctx, s) {
+function armAssembly(ctx, s, articulated = false) {
   const { chest, block, glaze, ball, rod, cylinder, hinge, anchors } = ctx
   const arm = group(chest, s * 2.156, 3.22)
   const shoulder = group(arm)
@@ -156,6 +156,7 @@ function armAssembly(ctx, s) {
     0,
     0.026 * s,
   ])
+  if (articulated) return { arm, shoulder, fore, fist }
   for (let j = 0; j < 4; j++) {
     const z = (j - 1.5) * 0.247,
       reach = 1 - 0.063 * abs(j - 1.44)
@@ -417,6 +418,24 @@ export function inspectionArms(ctx) {
     ...armourer(ctx),
   }
   return sides.map((s) => ({ s, ...armAssembly(body, s) }))
+}
+
+// The exterior diagnostic cameras see only the right greave and the left
+// gauntlet. They share the standard wrist, with moving finger joints fitted
+// separately so combat can still batch the whole closed hand in one draw.
+export function inspectionLimbs(ctx) {
+  const body = {
+    ...ctx,
+    chest: group(ctx.root, 0, 4.41),
+    pelvis: group(ctx.root, 0, 4.888),
+    anchors: {},
+    hinge: jointAssembly(ctx.cylinder),
+    ...armourer(ctx),
+  }
+  return {
+    right: legAssembly(body, -1),
+    left: armAssembly(body, 1, true),
+  }
 }
 
 export function createMecha(map = porcelain()) {

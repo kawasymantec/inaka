@@ -35,7 +35,7 @@ export function canopy({
   panel(yoke, ink, 0, -0.257, 0, 1.536, 0.525, 0.141, 0.037)
   panel(yoke, steel, 0, -0.019, 0.045, 1.209, 0.041, 0.073, 0.009)
   panel(yoke, rubber, 0, -0.021, 0.078, 1.182, 0.036, 0.031, 0.008)
-  panel(yoke, 0xf4f6fc, 0, -0.005, 0.082, 0.926, 0.021, 0.063, 0.006, 3)
+  panel(yoke, silver, 0, -0.005, 0.082, 0.926, 0.021, 0.063, 0.006)
   panel(yoke, ink, 0, 0.007, 0.114, 0.447, 0.02, 0.073, 0.007)
   box(yoke, blue, 0, 0.007, 0.151, 0.293, 0.003, 0.002)
   panel(visor, ink, 0, 0, 0.007, 0.269, 0.036, 0.044, 0.009)
@@ -274,8 +274,8 @@ export function canopy({
     )
     cheek(
       k,
-      3,
-      0xe4e6eb,
+      0,
+      steel,
       [
         [0.219, -0.157],
         [0.257, -0.119],
@@ -289,8 +289,8 @@ export function canopy({
     )
     cheek(
       k,
-      3,
-      0xe3e5e8,
+      0,
+      steel,
       [
         [0.499, -0.174],
         [0.557, -0.153],
@@ -341,8 +341,8 @@ export function canopy({
     // Interlocking chevron at the change in angle at the window shoulder.
     cheek(
       k,
-      3,
-      0xf6f5f3,
+      0,
+      steel,
       [
         [0.503, -0.143],
         [0.571, -0.136],
@@ -377,30 +377,8 @@ export function canopy({
       0.0028,
     )
 
-    panel(
-      root,
-      0xeae8e6,
-      k * 0.765,
-      -0.127,
-      -0.269,
-      0.182,
-      0.035,
-      0.724,
-      0.011,
-      3,
-    )
-    panel(
-      root,
-      0xf0f4f6,
-      k * 0.698,
-      -0.197,
-      -0.251,
-      0.048,
-      0.158,
-      0.734,
-      0.012,
-      3,
-    )
+    panel(root, steel, k * 0.765, -0.127, -0.269, 0.182, 0.035, 0.724, 0.011)
+    panel(root, silver, k * 0.698, -0.197, -0.251, 0.048, 0.158, 0.734, 0.012)
     panel(root, rubber, k * 0.673, -0.151, -0.241, 0.009, 0.069, 0.481, 0.005)
     panel(root, steel, k * 0.663, -0.154, -0.269, 0.015, 0.033, 0.331)
     box(root, blue, k * 0.653, -0.153, -0.294, 0.015, 0.007, 0.192)
@@ -408,23 +386,12 @@ export function canopy({
     post.rotation.y = -k * 0.66
     panel(post, rubber, 0, 0, 0, 0.124, 0.094, 0.124, 0.018)
     panel(post, steel, 0, 0, 0.037, 0.122, 0.089, 0.079, 0.017)
-    panel(post, 0xfaf8f5, 0, 0.026, 0.072, 0.096, 0.017, 0.024, 0.008, 3)
+    panel(post, silver, 0, 0.026, 0.072, 0.096, 0.017, 0.024, 0.008)
     box(post, blue, 0, -0.004, 0.079, 0.072, 0.007, 0.004)
     bolts(post, 0, 0, 0.081, 0.091, 0.055, 0.004)
     panel(root, ink, k * 0.674, -0.249, -0.707, 0.169, 0.193, 0.206, 0.025)
     // Electrical feed for the two angled MFDs.
-    panel(
-      root,
-      0xf8f8f8,
-      k * 0.542,
-      -0.247,
-      -0.818,
-      0.067,
-      0.135,
-      0.084,
-      0.008,
-      3,
-    )
+    panel(root, steel, k * 0.542, -0.247, -0.818, 0.067, 0.135, 0.084, 0.008)
     for (let j = 0; j < 5; j++)
       box(
         root,
@@ -439,10 +406,10 @@ export function canopy({
       )
     box(root, blue, k * 0.357, -0.121, -0.852, 0.155, 0.003, 0.005)
     lights.push(
-      flare(root, k * 0.365, -0.13, -0.8, 0.371, 0.17, 0x65fff5, 0.211),
+      flare(root, k * 0.365, -0.13, -0.8, 0.371, 0.17, 0x55cbff, 0.211),
     )
     lights.push(
-      flare(root, k * 0.744, -0.148, -0.455, 0.271, 0.146, 0x53e5f9, 0.184),
+      flare(root, k * 0.744, -0.148, -0.455, 0.271, 0.146, 0x6aceff, 0.184),
     )
     // Indigo trousers on the articulated seat. Seen looking down.
     panel(
@@ -564,7 +531,7 @@ export function canopy({
     const fault = stage === 6
     warn.opacity = fault ? 0.22 + 0.13 * cos(t * 11) : 0
     for (const m of lights) {
-      m.color.setHex(fault ? 0xff3419 : 0x47ffe1)
+      m.color.setHex(fault ? 0xff3419 : 0x68d6ff)
       m.opacity = fault ? 0.26 + 0.16 * cos(11 * t) : 0.18 * power
     }
     if (previous === stage) return
@@ -574,15 +541,15 @@ export function canopy({
     draw.textAlign = 'center'
     draw.textBaseline = 'middle'
     for (let i = 0; i < 4; i++) {
-      const lit = stage > i
-      draw.fillStyle = fault ? '#f63d18' : lit ? '#64ecd9' : '#29292d'
+      const lit = stage > i + 1
+      draw.fillStyle = fault ? '#f63d18' : lit ? '#a4e5ff' : '#0a1a2a'
       draw.fillRect(3 + 224 * i, 5, 217, 118)
-      draw.fillStyle = fault ? '#fff7dd' : lit ? '#042333' : '#9b8c7a'
-      draw.font = 'bold 49px "Noto Sans CJK JP",sans-serif'
+      draw.fillStyle = fault ? '#fff7dd' : lit ? '#042333' : '#649ab2'
+      draw.font = 'bold 52px monospace'
       draw.fillText(
         (fault
-          ? ['主動力', '油圧低下', '回路断', '警報']
-          : ['主電源', '接続', '点火', '診断'])[i],
+          ? ['DRIVE', 'HYD', 'FAULT', 'ALERT']
+          : ['POWER', 'LIMBS', 'CAM', 'READY'])[i],
         112 + 224 * i,
         61,
         195,

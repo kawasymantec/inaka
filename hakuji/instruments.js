@@ -58,8 +58,8 @@ export function crt() {
   const g = map.image.getContext('2d')
   const grid = canvas(1024, 512, (a, w, h) => {
     const bg = a.createRadialGradient(495, 270, 72, 510, 260, 534)
-    bg.addColorStop(0, '#114b60')
-    bg.addColorStop(1, '#061425')
+    bg.addColorStop(0, '#103763')
+    bg.addColorStop(1, '#040d17')
     a.fillStyle = bg
     a.fillRect(0, 0, w, h)
     a.strokeStyle = '#85edde23'
@@ -84,14 +84,16 @@ export function crt() {
   }
   function txt(t, x, y, s, color = '#adfbff', align = 'left') {
     g.textAlign = align
-    g.font = '600 ' + s + 'px "Noto Sans CJK JP",monospace'
+    g.font = '700 ' + s + 'px monospace'
     g.fillStyle = color
     g.fillText(t, x, y)
   }
-  let frame = -1
-  function draw(mode, time, value) {
+  let frame = -1,
+    previousMask = -1
+  function draw(mode, time, value, mask = 15) {
     const k = mode < 2 ? 0 : mode * 10000000 + Math.floor(time * 15)
-    if (k === frame) return
+    if (k === frame && mask === previousMask) return
+    previousMask = mask
     frame = k
     g.drawImage(grid.image, 0, 0)
     if (mode === 6) {
@@ -111,11 +113,11 @@ export function crt() {
         g.fillRect(k, 465, 32, 11)
       }
       txt('HAKUJI    /    01', 54, 106, 23, '#f58166')
-      txt('駆動系統　・　圧力低下', 970, 106, 26, '#ff9473', 'right')
+      txt('LOW HYDRAULIC PRESSURE', 970, 106, 26, '#ff9473', 'right')
       g.fillStyle = 'rgba(255,49,25,' + (0.57 + flash * 0.37) + ')'
       g.fillRect(44, 139, 936, 153)
       txt(
-        value < 0.47 ? '緊 急 警 報' : '操 縦 不 能',
+        value < 0.47 ? 'EMERGENCY' : 'CONTROL LOST',
         512,
         246,
         82,
@@ -123,7 +125,7 @@ export function crt() {
         'center',
       )
       for (let j = 0; j < 3; j++) {
-        txt(['左脚', '右脚', '主動力'][j], 47, 351 + j * 44, 24, '#ff9270')
+        txt(['L LEG', 'R LEG', 'DRIVE'][j], 47, 351 + j * 44, 24, '#ff9270')
         const fraction = j === 0 ? 0 : j === 1 ? Math.max(0, f - 0.64) : f
         for (let i = 0; i < 64; i++) {
           g.fillStyle = i < 64 * fraction ? '#ff7841' : '#5e1813'
@@ -160,29 +162,19 @@ export function crt() {
       g.fillRect(0, 0, 1024, 512)
     } else {
       const ready = mode >= 4
-      const line = ready ? '#80fff0' : '#59c6de'
+      const line = ready ? '#aeeaff' : '#79cfff'
       border(27, 24, 970, 464, '#a0edff78')
-      txt('白 磁 一 号', 54, 86, 35)
-      txt('IMARI    /    01', 55, 124, 21, '#76cadf')
-      txt('第一格納庫', 967, 79, 27, line, 'right')
-      txt(ready ? '機体診断' : '動力系統', 967, 118, 21, '#ffcb7f', 'right')
-      const p = mode === 4 ? Math.min(1, time / 2.3) : mode > 4 ? 1 : value
+      txt('HAKUJI 01', 54, 102, 38)
+      txt(ready ? 'CAM 01' : 'LIMB POWER', 967, 102, 33, '#99ddff', 'right')
+      const count =
+        (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1) + ((mask >> 3) & 1)
+      const p = mode === 4 ? Math.min(1, time / 2.3) : mode > 4 ? 1 : count / 4
       for (let i = 0; i < 4; i++) {
-        txt(
-          ['主電源', '動力接続', '炉心出力', '冷却系'][i],
-          55,
-          199 + i * 61,
-          20,
-        )
-        const f = [
-          1,
-          mode > 2 ? 1 : value,
-          mode > 3 ? 1 : value,
-          ready ? 1 : 0,
-        ][i]
+        txt(['L ARM', 'R ARM', 'L LEG', 'R LEG'][i], 55, 184 + i * 65, 32)
+        const f = mask & (1 << i) ? 1 : 0
         for (let j = 0; j < 14; j++) {
-          g.fillStyle = j < 14 * f ? (i === 2 ? '#ffc161' : line) : '#267586'
-          g.fillRect(171 + 8 * j, 184 + i * 61, 6, 16)
+          g.fillStyle = j < 14 * f ? '#9ceaff' : '#203755'
+          g.fillRect(174 + 9 * j, 165 + i * 65, 7, 19)
         }
       }
       g.strokeStyle = line
@@ -211,7 +203,7 @@ export function crt() {
       g.translate(519, 245)
       for (let i = 0; i < 100; i++) {
         g.rotate(tau / 100)
-        g.fillStyle = i / 100 < p ? '#adfff3' : '#428694'
+        g.fillStyle = i / 100 < p ? '#d3faff' : '#428694'
         g.fillRect(0, -191, i % 5 ? 2 : 4, i % 5 ? 6 : 14)
       }
       g.restore()
@@ -219,15 +211,15 @@ export function crt() {
         [
           '',
           '',
-          '電源安定　／　動力待機',
-          '動力接続　／　点火待機',
-          '全身診断中',
-          '全系統正常　　発進許可',
+          'ONLINE   ' + count + ' / 4',
+          'CAMERA STANDBY',
+          'CAMERA SYNC',
+          'LAUNCH READY',
         ][mode] || '',
         512,
-        462,
-        26,
-        ready ? line : '#ffc781',
+        468,
+        29,
+        ready ? line : '#83dcff',
         'center',
       )
     }

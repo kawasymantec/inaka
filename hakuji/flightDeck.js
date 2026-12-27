@@ -1,18 +1,16 @@
-// The controls have the same three physical pick points as the pilot's hands.
-// Build the stamped outer rim and inlaid switch guards in millimetres, then
-// batch fixed parts with their carrier. Only the key and lever articulate.
+// Cockpit dimensions in metres. Extruded panel outlines are drawn in mm.
+// Pick points travel with the controls so the fingertip tracks the real key.
 import * as T from 'three'
 import { group, PI, tau } from './modelParts.js'
 import { canvas } from './instruments.js'
 import { glassPower } from './consoleParts.js'
 
-const porcelain = 0xf5f6fc,
+const satin = 0x566f88,
   graphite = 0x101927,
-  alloy = 0x5c6b81,
+  alloy = 0x65849a,
   seal = 0x070b12,
-  bronze = 0xbb8045,
-  aqua = -0x47f6de,
-  amber = -0xffc236
+  bronze = 0xd2b089,
+  aqua = -0x89daff
 const Z = [PI / 2, 0, 0],
   X = [0, 0, PI / 2],
   sides = [-1, 1]
@@ -28,12 +26,24 @@ function inset(w, h, c) {
     [-w, h - c],
   ]
 }
+export const limbNames = ['左腕', '右腕', '左脚', '右脚']
+function legend(text) {
+  return canvas(256, 112, (g, w, h) => {
+    g.fillStyle = '#090f16'
+    g.fillRect(0, 0, w, h)
+    g.font = 'bold 92px "Noto Sans CJK JP",sans-serif'
+    g.fillStyle = '#efffff'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(text, w / 2, h / 2, w * 0.94)
+  })
+}
 function label(s) {
   return canvas(640, 104, (g, w, h) => {
     const i = s + 1
     g.fillStyle = '#071319'
     g.fillRect(0, 0, w, h)
-    g.fillStyle = '#86fce4'
+    g.fillStyle = '#9edfff'
     g.beginPath()
     g.moveTo(0, 0)
     g.lineTo(106, 0)
@@ -43,16 +53,21 @@ function label(s) {
     g.fill()
     g.fillStyle = '#07131f'
     g.font = 'bold 66px monospace'
-    g.fillText(['01', '03', '02'][i], 12, 77)
+    g.fillText(['01', '02', '03'][i], 12, 77)
     g.font = 'bold 57px "Noto Sans CJK JP",sans-serif'
     g.fillStyle = '#eafffb'
-    g.fillText(['主電源', '炉点火', '動力接続'][i], 144, 74)
-    g.fillStyle = '#86eee3'
+    g.fillText(
+      ['主電源', '四肢駆動', 'メインカメラ'][i],
+      138,
+      74,
+      s === 1 ? 349 : 297,
+    )
+    g.fillStyle = '#77caff'
     g.font = 'bold 27px monospace'
     g.textAlign = 'right'
-    g.fillText(['POWER', 'IGNITION', 'COUPLING'][i], 632, 53)
-    g.fillRect(461, 71, 172, 3)
-    for (let j = 0; j < 3; j++) g.fillRect(461 + 12 * j, 80, 7, 8)
+    g.fillText(['POWER', 'ACTUATORS', 'CAM'][i], 632, 53)
+    g.fillRect(508, 71, 124, 3)
+    for (let j = 0; j < 3; j++) g.fillRect(508 + 12 * j, 80, 7, 8)
   })
 }
 function voltage() {
@@ -63,9 +78,9 @@ function voltage() {
     const value = Math.round(level * 96)
     if (previous === value + (fault ? 100 : 0)) return
     previous = value + (fault ? 100 : 0)
-    const line = fault ? '#ff5035' : '#58f2d4'
+    const line = fault ? '#ff5035' : '#87dfff'
     const bg = g.createLinearGradient(0, 0, 256, 368)
-    bg.addColorStop(0, '#06353d')
+    bg.addColorStop(0, '#0a2237')
     bg.addColorStop(1, '#020e1a')
     g.fillStyle = bg
     g.fillRect(0, 0, 256, 368)
@@ -80,11 +95,11 @@ function voltage() {
     g.font = 'bold 47px monospace'
     g.fillText('V', 175, 149)
     for (let k = 0; k < 21; k++) {
-      g.fillStyle = k < 21 * level ? line : '#1c535e'
+      g.fillStyle = k < 21 * level ? line : '#163147'
       g.fillRect(21 + k * 10, 177, 7, 24)
     }
     g.lineWidth = 1
-    g.strokeStyle = '#74ede84c'
+    g.strokeStyle = '#82cfff4c'
     g.beginPath()
     for (let i = 0; i < 6; i++) {
       g.moveTo(21, 232 + i * 16)
@@ -109,16 +124,7 @@ function voltage() {
   }
   return { map, update }
 }
-export function flightDeck({
-  root,
-  emit,
-  box,
-  cylinder,
-  rod,
-  panel,
-  ring,
-  screen,
-}) {
+export function flightDeck({ root, emit, box, cylinder, panel, ring, screen }) {
   function tile(p, m, points, z, d, b = 1.8, x = 0, y = 0, k = 1) {
     const shape = new T.Shape()
     points.forEach(([u, v], i) =>
@@ -132,24 +138,7 @@ export function flightDeck({
       bevelThickness: b,
       bevelSegments: 1,
     })
-    if (m === porcelain) {
-      const a = geo.attributes.uv
-      for (let i = 0; i < a.count; i++)
-        a.setXY(i, 0.5 + a.getX(i) * 0.001, 0.5 + a.getY(i) * 0.0014)
-    }
-    emit(
-      p,
-      geo,
-      m,
-      x * 0.001,
-      y * 0.001,
-      z * 0.001,
-      0.001,
-      0.001,
-      0.001,
-      null,
-      m === porcelain ? 1 : 0,
-    )
+    emit(p, geo, m, x * 0.001, y * 0.001, z * 0.001, 0.001, 0.001, 0.001)
     geo.dispose()
   }
   function pin(p, x, y, z) {
@@ -158,8 +147,8 @@ export function flightDeck({
     cylinder(p, graphite, x, y, z + 0.003, 0.0023, 0.001, 0.0023, Z, 6)
   }
   const bus = voltage(),
-    pointers = []
-  let powerKey, switchPanel, lever, moving, fire, grip
+    handles = []
+  let scanner, powerKey, switchPanel, center, moving, cameraBase
   for (const s of [-1, 0, 1]) {
     const deck = group(root, s * 0.43, -0.494, s ? -0.61 : -0.728)
     deck.rotation.order = 'YXZ'
@@ -190,7 +179,7 @@ export function flightDeck({
     for (const k of sides) {
       tile(
         deck,
-        porcelain,
+        satin,
         [
           [135, 219],
           [165, 219],
@@ -268,6 +257,38 @@ export function flightDeck({
           0.003,
           0.003,
         )
+      // Recessed optical guides trace the stepped corners of each module.
+      for (const side of [-1, 1]) {
+        const y = side * 0.187
+        box(deck, aqua, k * 0.164, y, 0.046, 0.003, 0.068, 0.003, [
+          0,
+          0,
+          k * side * 0.73,
+        ])
+      }
+      for (let i = 0; i < 3; i++) {
+        box(
+          deck,
+          aqua,
+          k * 0.184,
+          0.114 + 0.009 * i,
+          0.056,
+          0.006,
+          0.004,
+          0.002,
+        )
+        box(
+          deck,
+          aqua,
+          k * (0.114 + 0.009 * i),
+          -0.201,
+          0.048,
+          0.003,
+          0.012,
+          0.003,
+          [0, 0, -k * 0.42],
+        )
+      }
       pin(deck, k * 0.194, 0.164, 0.044)
       pin(deck, k * 0.178, -0.158, 0.044)
       tile(
@@ -314,7 +335,8 @@ export function flightDeck({
         0.002,
       )
     if (s < 0) {
-      const rack = group(deck, -0.083, 0, 0.034)
+      const rack = group(deck, -0.101, -0.01, 0.034)
+      rack.scale.x = 0.79
       tile(rack, seal, inset(72, 139, 19), 0, 11, 3)
       tile(rack, alloy, inset(66, 133, 13), 11, 6)
       tile(rack, graphite, inset(63, 130, 12), 17, 6)
@@ -327,275 +349,242 @@ export function flightDeck({
         for (let j = 0; j < 3; j++)
           box(rack, alloy, x, -0.102 - j * 0.004, 0.038, 0.019, 0.001, 0.002)
       }
-      const key = group(deck, 0.084, 0.004, 0.043)
-      tile(key, seal, inset(78, 135, 25), -10, 18, 3)
-      tile(
-        key,
-        porcelain,
-        [
-          [-72, 89],
-          [-72, 107],
-          [-50, 131],
-          [43, 131],
-          [70, 104],
-          [70, 76],
-          [45, 101],
-          [-54, 101],
-        ],
-        3,
-        26,
-        2,
-      )
-      tile(
-        key,
-        porcelain,
-        [
-          [-72, -89],
-          [-72, -107],
-          [-50, -131],
-          [43, -131],
-          [70, -104],
-          [70, -76],
-          [45, -101],
-          [-54, -101],
-        ],
-        3,
-        26,
-        2,
-      )
-      tile(key, alloy, inset(72, 88, 17), 6, 21, 3)
-      tile(key, graphite, inset(69, 85, 15), 28, 9, 2)
-      tile(key, seal, inset(63, 77, 10), 36, 6, 1)
+      const key = group(deck, 0.064, -0.01, 0.043)
+      tile(key, seal, inset(99, 146, 24), -10, 18, 3)
+      tile(key, satin, inset(95, 140, 19), 7, 16, 3)
+      tile(key, graphite, inset(91, 135, 17), 25, 8, 2)
+      tile(key, seal, inset(86, 123, 12), 33, 8, 2)
       moving = group(key)
-      tile(moving, 0x035077, inset(59, 67, 8), 25, 32, 2)
+      tile(moving, 0x035077, inset(78, 117, 9), 28, 29, 2)
       powerKey = screen(
         moving,
-        canvas(256, 256, glassPower),
+        canvas(320, 480, glassPower),
+        0,
+        0,
+        0.06,
+        0.15,
+        0.222,
+      )
+      for (const k of sides) {
+        box(key, aqua, 0, k * 0.13, 0.036, 0.061, 0.004, 0.002)
+        for (const y of [-0.126, 0.126]) pin(key, k * 0.072, y, 0.036)
+      }
+      scanner = screen(
+        moving,
+        canvas(8, 128, (g, w, h) => {
+          const pulse = g.createLinearGradient(0, 0, 0, h)
+          pulse.addColorStop(0, '#46bfff00')
+          pulse.addColorStop(0.36, '#58cfff57')
+          pulse.addColorStop(0.48, '#f0ffff')
+          pulse.addColorStop(0.52, '#f0ffff')
+          pulse.addColorStop(0.64, '#58cfff57')
+          pulse.addColorStop(1, '#46bfff00')
+          g.fillStyle = pulse
+          g.fillRect(0, 0, w, h)
+        }),
         0,
         0,
         0.061,
-        0.108,
-        0.121,
+        0.15,
+        0.03,
       )
-      for (const k of sides)
-        box(key, aqua, 0, k * 0.082, 0.041, 0.045, 0.003, 0.002)
-    } else if (!s) {
-      fire = group(deck, 0, -0.012, 0)
-      // The pressure cap and the orange hold arc are protected by two
-      // separate ceramic guards. The cut-outs expose the turn-lock teeth.
-      tile(fire, seal, inset(153, 147, 64), 31, 10, 3)
-      cylinder(fire, alloy, 0, 0, 0.048, 0.125, 0.022, 0.129, Z, 12)
-      cylinder(fire, seal, 0, 0, 0.059, 0.116, 0.012, 0.121, Z, 48)
-      cylinder(fire, graphite, 0, 0, 0.065, 0.11, 0.01, 0.11, Z, 48)
-      for (const k of sides) {
-        tile(
-          fire,
-          porcelain,
-          [
-            [34, 144],
-            [97, 144],
-            [154, 82],
-            [154, -84],
-            [89, -143],
-            [31, -143],
-            [31, -127],
-            [78, -114],
-            [126, -62],
-            [126, 56],
-            [87, 103],
-            [34, 124],
-          ],
-          39,
-          28,
-          3,
-          0,
-          0,
-          k,
-        )
-        tile(
-          fire,
-          graphite,
-          [
-            [126, 53],
-            [156, 70],
-            [156, -60],
-            [126, -45],
-          ],
-          59,
-          16,
-          3,
-          0,
-          0,
-          k,
-        )
-        tile(
-          fire,
-          bronze,
-          [
-            [131, 44],
-            [138, 49],
-            [138, -37],
-            [131, -34],
-          ],
-          77,
-          2,
-          1,
-          0,
-          0,
-          k,
-        )
-        for (let i = -2; i <= 2; i++)
-          box(
-            fire,
-            i === 0 ? amber : alloy,
-            k * 0.148,
-            i * 0.017,
-            0.08,
-            0.011,
-            0.006,
-            0.003,
-          )
-        pin(fire, k * 0.093, 0.124, 0.071)
-        pin(fire, k * 0.091, -0.121, 0.071)
-      }
-      ring(fire, bronze, 0, 0, 0.07, 0.108, 0.002)
-      ring(fire, seal, 0, 0, 0.068, 0.084, 0.009)
-      ring(fire, alloy, 0, 0, 0.075, 0.08, 0.003)
-      for (let j = 0; j < 12; j++) {
-        const a = (tau * j) / 12
-        emit(
-          fire,
-          new T.RingGeometry(0.097, 0.102, 10, 1, a + 0.043, 0.432),
-          amber,
-          0,
-          0,
-          0.072,
-        )
-        for (let i = 0; i < 3; i++)
-          emit(
-            fire,
-            new T.RingGeometry(
-              0.104,
-              0.106,
-              3,
-              1,
-              a + i * 0.145 + 0.048,
-              0.064,
-            ),
-            -0xffeed2,
-            0,
-            0,
-            0.072,
-          )
-      }
-    } else {
-      // Paired selector tracks with a mechanically linked position indicator.
-      tile(deck, seal, inset(155, 153, 24), 33, 11, 3)
-      tile(deck, graphite, inset(71, 143, 19), 44, 7, 3)
-      for (let j = -10; j <= 10; j++)
-        box(deck, 0x253348, 0, j * 0.012, 0.055, 0.105, 0.005, 0.007)
-      for (const k of sides) {
-        tile(
+      scanner.material.transparent = true
+      scanner.material.depthWrite = false
+      scanner.material.blending = T.AdditiveBlending
+    } else if (s === 0) {
+      // The legend stays on the fixed bezel. Only the handle and its contact
+      // point rotate about the transverse pin, independently for each limb.
+      center = group(deck, 0, -0.013, 0.098)
+      tile(deck, seal, inset(164, 159, 18), 32, 8, 2, 0, -14)
+      for (const [i, name] of limbNames.entries()) {
+        const x = i % 2 ? 0.082 : -0.082
+        const y = i < 2 ? 0.064 : -0.092
+        tile(deck, 0x4a607a, inset(76, 74, 12), 40, 4, 1, x * 1000, y * 1000)
+        tile(deck, graphite, inset(73, 71, 10), 45, 4, 1, x * 1000, y * 1000)
+        tile(deck, seal, inset(68, 20, 4), 49, 28, 1, x * 1000, y * 1000 + 50)
+        screen(deck, legend(name), x - 0.018, y + 0.05, 0.079, 0.095, 0.041)
+        cylinder(
           deck,
-          porcelain,
-          [
-            [74, 145],
-            [122, 145],
-            [144, 121],
-            [119, 121],
-            [119, -122],
-            [145, -122],
-            [121, -149],
-            [74, -149],
-          ],
-          44,
-          17,
-          3,
-          0,
-          0,
-          k,
-        )
-        box(deck, seal, k * 0.096, 0, 0.064, 0.029, 0.243, 0.007)
-        rod(
-          deck,
-          alloy,
-          [k * 0.096, -0.122, 0.071],
-          [k * 0.096, 0.122, 0.071],
+          seal,
+          x + 0.048,
+          y + 0.05,
+          0.079,
+          0.019,
           0.006,
+          0.019,
+          Z,
+          16,
         )
-        cylinder(deck, alloy, k * 0.056, 0, 0.066, 0.036, 0.04, 0.036, X)
-        cylinder(deck, bronze, k * 0.079, 0, 0.066, 0.024, 0.009, 0.024, X)
-        for (let j = -8; j <= 8; j++) {
-          box(
+        cylinder(
+          deck,
+          bronze,
+          x + 0.048,
+          y + 0.05,
+          0.084,
+          0.016,
+          0.007,
+          0.016,
+          Z,
+          12,
+        )
+        const lamp = new T.Mesh(
+          new T.SphereGeometry(0.0135, 16, 8),
+          new T.MeshBasicMaterial(),
+        )
+        lamp.scale.z = 0.58
+        lamp.position.set(x + 0.048, y + 0.05, 0.088)
+        deck.add(lamp)
+        const axis = y - 0.026
+        tile(deck, seal, inset(49, 40, 6), 49, 4, 1, x * 1000, axis * 1000)
+        tile(deck, 0x313d4a, inset(43, 36, 4), 54, 2, 1, x * 1000, axis * 1000)
+        tile(deck, seal, inset(31, 36, 6), 57, 2, 1, x * 1000, axis * 1000)
+        for (const side of sides) {
+          const edge = x + side * 0.058
+          panel(deck, alloy, edge, axis, 0.065, 0.014, 0.083, 0.031, 0.005)
+          pin(deck, edge, axis - 0.025, 0.081)
+          pin(deck, edge, axis + 0.025, 0.081)
+          cylinder(
             deck,
-            j % 4 === 0 ? aqua : alloy,
-            k * 0.136,
-            j * 0.014,
-            0.05,
-            j % 4 === 0 ? 0.025 : 0.013,
-            0.002,
-            0.005,
+            bronze,
+            x + side * 0.03,
+            axis,
+            0.066,
+            0.013,
+            0.023,
+            0.013,
+            X,
+            16,
           )
         }
-        const runner = group(deck, k * 0.096, 0, 0.076)
-        pointers.push(runner)
-        panel(runner, graphite, 0, 0, 0, 0.05, 0.028, 0.022, 0.005)
-        box(runner, amber, 0, 0, 0.012, 0.037, 0.007, 0.003)
-      }
-      lever = group(deck, 0, 0, 0.07)
-      cylinder(lever, graphite, 0, 0, 0, 0.029, 0.103, 0.03, X, 24)
-      for (const k of sides) {
-        rod(lever, alloy, [k * 0.017, 0, 0], [k * 0.036, 0, 0.176], 0.013)
-        rod(lever, graphite, [k * 0.017, 0, 0], [k * 0.025, 0, 0.078], 0.017)
-      }
-      grip = group(lever, 0, 0, 0.169)
-      tile(grip, graphite, inset(108, 32, 12), -22, 41, 5)
-      for (const k of sides) {
-        panel(grip, seal, k * 0.073, 0, 0, 0.061, 0.066, 0.058, 0.015, 'skin')
-        for (let j = 0; j < 5; j++)
-          panel(
-            grip,
-            graphite,
-            k * (0.054 + j * 0.009),
+        const hinge = group(deck, x, axis, 0.065)
+        cylinder(hinge, alloy, 0, 0, 0, 0.015, 0.05, 0.015, X, 20)
+        box(hinge, 0xa7b6c3, 0, 0, 0.023, 0.03, 0.014, 0.046)
+        box(hinge, graphite, 0, 0, 0.024, 0.016, 0.016, 0.042)
+        cylinder(hinge, 0x94a5bd, 0, 0, 0.048, 0.0165, 0.094, 0.0165, X, 16)
+        cylinder(hinge, 0x8997a8, 0, 0, 0.048, 0.015, 0.098, 0.015, X, 24)
+        for (const side of sides) {
+          cylinder(
+            hinge,
+            bronze,
+            side * 0.041,
             0,
-            0.001,
+            0.048,
+            0.016,
+            0.005,
+            0.016,
+            X,
+            16,
+          )
+          for (let j = 1; j < 6; j++)
+            cylinder(
+              hinge,
+              0x303b45,
+              side * (0.012 + j * 0.0045),
+              0,
+              0.048,
+              0.0174,
+              0.002,
+              0.0174,
+              X,
+            )
+        }
+        box(hinge, aqua, 0, 0, 0.064, 0.028, 0.004, 0.003)
+        const point = group(hinge, 0, -0.009, 0.062)
+        point.name = name
+        handles.push({ hinge, point, lamp })
+      }
+    } else {
+      // A separate spring-loaded camera key with a lens symbol in the glass.
+      cameraBase = group(deck, 0, -0.009, 0)
+      tile(cameraBase, seal, inset(159, 150, 34), 32, 11, 2)
+      tile(cameraBase, 0x324153, inset(149, 141, 36), 44, 4, 2)
+      tile(cameraBase, graphite, inset(144, 138, 36), 50, 5, 2)
+      for (const k of sides) {
+        for (let j = 0; j < 3; j++) {
+          box(
+            cameraBase,
+            alloy,
+            k * (0.078 + j * 0.014),
+            0.119,
+            0.058,
+            0.009,
             0.004,
-            0.064,
-            0.06,
             0.002,
           )
-        tile(grip, porcelain, inset(9, 38, 6), -32, 61, 2, k * 114)
-        tile(grip, bronze, inset(3, 32, 2), -28, 53, 1, k * 101)
+          box(
+            cameraBase,
+            aqua,
+            k * (0.078 + j * 0.014),
+            -0.119,
+            0.058,
+            0.009,
+            0.004,
+            0.002,
+          )
+        }
       }
-      tile(grip, alloy, inset(47, 39, 10), -26, 57, 3)
-      tile(grip, seal, inset(43, 35, 8), 32, 3, 1.5)
-      panel(grip, seal, 0, 0, 0.035, 0.082, 0.066, 0.005, 0.002, 'skin')
-      for (const y of [11, -7]) {
-        tile(
-          grip,
-          amber,
-          [
-            [-29, 10],
-            [0, -3],
-            [29, 10],
-            [29, 0],
-            [0, -14],
-            [-29, 0],
-          ],
-          38,
-          2,
-          0.5,
-          0,
-          y,
+      for (const k of sides) {
+        for (const y of [-0.095, 0.095]) pin(cameraBase, k * 0.122, y, 0.058)
+        for (let j = -3; j <= 3; j++)
+          box(
+            cameraBase,
+            j === 0 ? aqua : alloy,
+            k * 0.132,
+            j * 0.019,
+            0.057,
+            0.012,
+            0.003,
+            0.003,
+          )
+      }
+      cylinder(cameraBase, seal, 0, 0, 0.061, 0.124, 0.014, 0.125, Z, 24)
+      cylinder(cameraBase, alloy, 0, 0, 0.073, 0.115, 0.014, 0.121, Z, 16)
+      cylinder(cameraBase, graphite, 0, 0, 0.081, 0.104, 0.016, 0.11, Z, 48)
+      ring(cameraBase, bronze, 0, 0, 0.089, 0.102, 0.003)
+      ring(cameraBase, aqua, 0, 0, 0.087, 0.108, 0.0016)
+      ring(cameraBase, alloy, 0, 0, 0.08, 0.114, 0.002)
+      ring(cameraBase, seal, 0, 0, 0.089, 0.091, 0.006)
+      for (let i = 0; i < 16; i++) {
+        const a = (tau * i) / 16
+        box(
+          cameraBase,
+          alloy,
+          0.097 * Math.cos(a),
+          0.097 * Math.sin(a),
+          0.091,
+          0.005,
+          0.002,
+          0.002,
+          [0, 0, a],
         )
       }
     }
   }
-  function update(level, position, fault = false) {
+  const on = new T.Color(0x71eaff),
+    off = new T.Color(0xffc075),
+    alarm = new T.Color(0xff2406)
+  function update(level, mask, selected, travel, clock, fault = false) {
     bus.update(level, fault)
     switchPanel.material.color.setScalar(fault ? 0.78 : level)
-    grip.rotation.x = -lever.rotation.x + 0.16
-    for (const p of pointers) p.position.y = 0.105 - 0.21 * position
+    for (const [i, { hinge, point, lamp }] of handles.entries()) {
+      const closed = !!(mask & (1 << i))
+      const angle = 0.55 - 0.99 * (i === selected ? travel : Number(closed))
+      hinge.rotation.x = angle
+      // The pilot lifts from under the handle without twisting the wrist.
+      point.rotation.x = -angle
+      const pulse = 0.68 + 0.24 * Math.cos(5 * clock)
+      lamp.material.color
+        .copy(fault ? alarm : closed ? on : off)
+        .multiplyScalar(level * (fault ? pulse : closed ? 1 : pulse))
+    }
   }
-  return { fire, lever, grip, moving, powerKey, update }
+  return {
+    scanner,
+    center,
+    toggles: handles.map((h) => h.point),
+    cameraBase,
+    moving,
+    powerKey,
+    update,
+  }
 }

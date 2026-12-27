@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { V, tau, random, group, clamp } from './modelParts.js'
+import { V, PI, tau, random, group, clamp } from './modelParts.js'
 
 // Local metres relative to the column pivot. Z runs towards the pilot.
 // A common wrist ring keeps the back of the hand continuous with the arm.
@@ -386,105 +386,124 @@ function pointingHand(root, s, emit) {
     }
 }
 
-// A horizontal power handle needs a different grip from the upright sticks.
-// The palm spans its top face, the four pads hook around the far edge and
-// the thumb opposes them below the centre plate. Coordinates are grip-local.
-function leverHand(root, emit) {
-  const { loft, digit, dot, ink, skin, rand } = handTools(root, 1, emit)
-  const palm = [
-    // height, lateral centre, depth, width, thickness
-    [0.033, 0.063, 0.048, 0.022, 0.005],
-    [0.026, 0.065, 0.048, 0.035, 0.01],
-    [0.015, 0.067, 0.048, 0.039, 0.014],
-    [0.003, 0.068, 0.049, 0.04, 0.016],
-    [-0.014, 0.069, 0.051, 0.039, 0.018],
-    [-0.032, 0.071, 0.055, 0.037, 0.021],
-    [-0.049, 0.074, 0.062, 0.033, 0.023],
-    [-0.064, 0.077, 0.071, 0.029, 0.023],
-    [-0.075, 0.079, 0.079, 0.028, 0.024],
-    [-0.084, 0.081, 0.086, 0.029, 0.024],
-    [-0.103, 0.085, 0.101, 0.03, 0.026],
-    [-0.137, 0.092, 0.128, 0.034, 0.031],
-    [-0.175, 0.1, 0.158, 0.039, 0.036],
-    [-0.209, 0.107, 0.185, 0.04, 0.037],
+// Local +Y follows the fingers up the glass. The back of the left hand
+// faces the pilot. Keep the heel, knuckles and pads just above z=0.
+function openPalm(root, emit) {
+  const { loft, digit, ball, skin, nail, ink, dot, rand } = handTools(
+    root,
+    1,
+    emit,
+  )
+  const rows = [
+    [-0.34, 0.025, 0.172, 0.041, 0.038],
+    [-0.25, 0.017, 0.106, 0.039, 0.034],
+    [-0.186, 0.011, 0.068, 0.034, 0.031],
+    [-0.129, 0.005, 0.036, 0.028, 0.022],
+    [-0.102, 0.001, 0.024, 0.026, 0.018],
+    [-0.089, -0.002, 0.02, 0.025, 0.017],
+    [-0.078, -0.004, 0.017, 0.027, 0.016],
+    [-0.065, -0.006, 0.017, 0.032, 0.016],
+    [-0.05, -0.008, 0.018, 0.036, 0.017],
+    [-0.03, -0.011, 0.017, 0.038, 0.016],
+    [-0.017, -0.012, 0.014, 0.038, 0.013],
+    [-0.009, -0.011, 0.013, 0.036, 0.012],
+    [-0.002, -0.011, 0.012, 0.032, 0.009],
+    [0.004, -0.01, 0.011, 0.021, 0.003],
   ]
-  loft(skin, palm.length, 32, (j, c, b) => {
-    const [y, x, z, w, r] = palm[j]
-    const ridge = Math.max(b, 0) * Math.max(1 - j / 6, 0) * Math.cos(12 * c)
-    const a = 0.67 * T.MathUtils.smoothstep(j, 3, 8)
-    return [
-      x + c * w,
-      y + b * r * Math.sin(a),
-      z + b * r * Math.cos(a) - 0.0045 * c + 0.0015 * ridge,
-      0.95 + rand() * 0.074,
-    ]
-  })
-  for (let i = 0; i < 4; i++) {
-    const x = 0.036 + 0.019 * i
-    const offset = i === 0 ? 0.007 : 0
-    const tip = [0.022, 0.04, 0.038, 0.025][i]
+  const at = (j, c, b) => {
+    const [y, x, z, w, h] = rows[j]
+    const ridge =
+      Math.sin(4 * PI * c) *
+      0.0015 *
+      Math.max(0, -b) *
+      clamp((y + 0.066) / 0.05)
+    return [x + c * w, y, z - b * h + ridge, 0.959 + 0.074 * rand()]
+  }
+  loft(skin, rows.length, 32, at)
+  // Palm centres and pads align to the outline on the 15 x 22 cm reader.
+  for (const [i, x] of [-0.039, -0.021, -0.002, 0.016].entries()) {
+    const dx = [-0.024, -0.022, -0.016, -0.007][i],
+      tip = [0.044, 0.075, 0.088, 0.077][i]
+    const r = [0.0079, 0.00865, 0.00935, 0.0091][i]
     digit(
       [
-        [0.063 + (x - 0.063) * 0.72, -0.004, 0.048 - i * 0.001],
-        [x, 0.024, 0.046 + offset],
-        [x, 0.041 + offset, 0.037 + offset],
-        [x, 0.044 + offset, 0.021],
-        [x, 0.045 + offset, -0.005],
-        [x, 0.045 + offset, -0.021],
-        [x, 0.04 + offset * 1.6, -tip],
+        [x, -0.033, 0.015],
+        [x, -0.014, 0.012],
+        [x + dx * 0.13, 0.001, 0.011],
+        [x + dx * 0.57, tip * 0.52, r + 0.0018],
+        [x + dx * 0.86, tip * 0.81, r + 0.0007],
+        [x + dx, tip, 0.9 * r],
       ],
-      [0.0096, 0.0099, 0.0094, 0.0086][i],
+      r,
+    )
+    ball(
+      root,
+      nail,
+      x + 0.93 * dx,
+      tip - 0.01,
+      0.9 * r + 0.0074,
+      0.0053,
+      0.0067,
+      0.00125,
+      [-0.079, 0, -dx / tip],
     )
   }
+  ball(root, skin, 0.018, -0.05, 0.015, 0.015, 0.027, 0.014, [0, 0, -0.29])
   digit(
     [
-      [0.054, -0.05, 0.067],
-      [0.039, -0.042, 0.059],
-      [0.028, -0.046, 0.051],
-      [0.023, -0.052, 0.037],
-      [0.023, -0.055, 0.02],
-      [0.03, -0.056, 0.003],
-      [0.04, -0.053, -0.011],
+      [0.012, -0.065, 0.019],
+      [0.021, -0.05, 0.017],
+      [0.033, -0.032, 0.013],
+      [0.049, -0.016, 0.0106],
+      [0.062, 0.006, 0.0101],
     ],
-    0.0116,
-    true,
+    0.0107,
   )
-  const cuff = (j, c, b) => {
-    const y = [0.171, 0.171, 0.176, 0.188, 0.193, 0.205, 0.21, 0.235, 0.34][j]
-    const r = [0.029, 0.042, 0.047, 0.047, 0.045, 0.048, 0.046, 0.05, 0.058][j]
-    return [
-      0.064 + 0.205 * y + c * r,
-      -y + b * r * 0.619,
-      0.02 + 0.79 * y + b * r * 0.785,
-    ]
+  ball(
+    root,
+    nail,
+    0.055,
+    -0.003,
+    0.018,
+    0.006,
+    0.0069,
+    0.0017,
+    [-0.1, 0.2, -0.64],
+  )
+  for (let i = 0; i < 28; i++) {
+    const j = 4 + Math.floor(rand() * 7),
+      a = -0.44 - rand() * 2.1
+    const [x, y, z] = at(j, Math.cos(a), Math.sin(a))
+    const r = 0.00048 + 0.00064 * rand()
+    emit(root, dot, 0xb7795e, x, y, z, r, r, 0.00064, null, 'skin')
   }
-  loft(ink, 9, 22, cuff)
-  for (const j of [2, 5, 7])
-    for (let i = 0; i < 16; i++) {
-      const a = ((i + j * 0.5) * tau) / 16
-      const [x, y, z] = cuff(j, Math.cos(a), Math.sin(a))
-      emit(
-        root,
-        dot,
-        0xc8c5be,
-        x,
-        y,
-        z,
-        0.00154,
-        0.00154,
-        0.00154,
-        null,
-        'skin',
-      )
-    }
+  const cuff = [
+    [0.147, 0.032],
+    [0.147, 0.041],
+    [0.158, 0.043],
+    [0.166, 0.042],
+    [0.171, 0.046],
+    [0.185, 0.046],
+    [0.193, 0.043],
+    [0.241, 0.05],
+    [0.34, 0.06],
+  ]
+  loft(ink, cuff.length, 24, (j, c, b) => {
+    const [d, r] = cuff[j]
+    return [
+      0.009 + 0.076 * (d - 0.15) + r * c,
+      -d + b * r * 0.37,
+      0.045 + 0.63 * (d - 0.15) + r * b * 0.95,
+    ]
+  })
 }
 
-export function reachControls({ root, marks, grip, emit }) {
+export function reachControls({ root, marks, toggles, emit }) {
   const grips = [-1, 1].map((s) => root.getObjectByName('hakuji-grip-' + s))
   const pointer = group(root)
   pointingHand(pointer, 1, emit)
-  const puller = group(root)
-  leverHand(puller, emit)
+  const palm = group(root)
+  openPalm(palm, emit)
   // A pilot can look sideways while reaching. Keep the cuff attached to
   // the moving elbow and the other end of the sleeve against the seat.
   const upper = group(root)
@@ -512,79 +531,61 @@ export function reachControls({ root, marks, grip, emit }) {
     delta = new V(),
     orient = new T.Quaternion(),
     angle = new T.Euler()
-  const smooth = (x) => {
-    x = clamp(x)
-    return x * x * (3 - 2 * x)
-  }
-  let engaged = 0,
-    released,
-    previous,
-    lastTime
-  return (stage, age, f, time, busy, press) => {
-    const left = stage === 1,
-      pull = stage === 2,
-      active = left || pull || stage === 3
+  return (stage, f, busy, selected) => {
+    const authenticate = stage === 1
+    const toggle = stage === 2 && busy && selected >= 0
+    const pointing = toggle || stage === 3
+    const left = authenticate || (toggle && selected % 2 === 0)
     const s = left ? -1 : 1
-    grips[0].visible = !left && stage !== 4
-    grips[1].visible = !pull && stage !== 3 && stage !== 4
-    pointer.visible = active && !pull
-    puller.visible = pull
-    upper.visible = active
-    // Contact precedes switch travel. On an interrupted hold ease the
-    // hand back from its current position, including a partially closed grip.
-    if (previous !== stage) engaged = 0
-    else {
-      const dt = Math.max(0, time - lastTime)
-      engaged = clamp(engaged + dt * (busy || f > 0 ? 1 / 0.133 : -1 / 0.168))
-    }
-    lastTime = time
-    const down = smooth(engaged)
-    press?.(smooth((engaged - 0.81) / 0.19))
-    if (!active) return
-    if (previous !== stage || !busy) released = undefined
-    if (released === undefined && busy) released = time
-    previous = stage
-    const away = busy
-      ? smooth(
-          (time - released - (pull ? 1.051 : left ? 0.406 : 0.372)) / 0.309,
-        )
-      : 0
-    const rise = (1 - smooth((age - 0.146) / 0.418)) * (1 - down) + away
-    const rest = 1 - down
-    const marker = marks[stage]
+    grips[0].visible = !left
+    grips[1].visible = !pointing || left
+    palm.visible = authenticate
+    pointer.visible = pointing
+    upper.visible = authenticate || pointing
+    if (!upper.visible) return
+    const marker = toggle ? toggles[selected] : marks[stage]
     marker.getWorldPosition(target)
-    if (pull) {
-      // Clear both end flanges before moving sideways. The grip counter-
-      // rotates against its stem as the linkage comes down.
-      grip.getWorldQuaternion(orient)
-      const lift = Math.min(1, rest + away)
-      const slide = smooth((lift - 0.62) / 0.38)
+    marker.getWorldQuaternion(orient)
+    const elbow = upper.position
+    const ease = T.MathUtils.smoothstep
+    if (authenticate) {
+      const back = 1 - ease(f, 0, 0.22) + ease(f, 0.78, 1)
+      const retreat = ease(f, 0.78, 1)
       delta.set(
-        0.041 * slide + 0.064 * rise,
-        -0.046 * slide - 0.12 * rise,
-        0.089 * lift + 0.112 * rise,
+        -0.116 * back,
+        -0.108 * back - 0.128 * retreat,
+        0.102 * back + 0.059 * retreat,
       )
-      puller.position.copy(target).add(delta.applyQuaternion(orient))
-      puller.quaternion.copy(orient)
-      puller.rotateX(-0.11 * lift)
+      palm.position.copy(target).add(delta.applyQuaternion(orient))
+      palm.quaternion.copy(orient)
+      palm.rotateZ(-0.22 * back)
+      palm.rotateX(0.25 * back)
+      palm.localToWorld(elbow.set(0.024, -0.322, 0.157))
     } else {
-      marker.getWorldQuaternion(orient)
-      const sway = (1 - down) * Math.sin(time * 2.715)
+      const back = 1 - ease(f, 0, 0.35) + ease(f, 0.68, 1)
+      const travel = toggle
+        ? 1 - ease(f, 0, 0.29) + ease(f, 0.71, 1)
+        : ease(f, 0.7, 1)
       delta.set(
-        s * (0.018 + 0.063 * rest + 0.146 * rise),
-        -0.013 - 0.051 * rest - 0.131 * rise + 0.002 * sway,
-        (left ? -0.0014 : -0.0005) + 0.047 * rest + 0.097 * rise,
+        s * ((toggle ? 0.048 : 0.046) * back + 0.059 * travel),
+        -(toggle ? 0.037 : 0.074) * back - 0.161 * travel,
+        0.066 * back + 0.082 * travel,
       )
       pointer.position.copy(target).add(delta.applyQuaternion(orient))
       pointer.scale.x = s
       pointer.quaternion.copy(orient)
       pointer.quaternion.multiply(
-        orient.setFromEuler(angle.set(0.5, s * 0.483, s * 0.5, 'YXZ')),
+        orient.setFromEuler(
+          angle.set(
+            toggle ? 0.45 : 0.693,
+            s * (toggle ? 0.36 : 0.26),
+            s * 0.34,
+            'YXZ',
+          ),
+        ),
       )
+      pointer.localToWorld(elbow.set(0.029, -0.024, 0.467))
     }
-    const elbow = upper.position
-    if (pull) puller.localToWorld(elbow.set(0.133, -0.332, 0.282))
-    else pointer.localToWorld(elbow.set(0.029, -0.024, 0.467))
     root.worldToLocal(elbow)
     toward.set(s * 0.174, -0.26, 0.137).sub(elbow)
     upper.scale.z = toward.length()

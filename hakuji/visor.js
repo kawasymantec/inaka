@@ -101,7 +101,7 @@ function symbology(host, mode) {
         : clamp(h * (fight ? 0.147 : 0.118), fight ? 81 : 63, 108)
     const sill = h * top
     const cy = clamp(sill * 0.57, band + 28, h * 0.408)
-    const link = stage === 2 ? smoothstep(elapsed, 0.55, 1.11) : 1
+    const link = boot && stage === 4 ? smoothstep(elapsed, 0.03, 0.52) : 1
     const ink = alert ? hot : mint
     camera.getWorldDirection(forward)
     const heading = (radToDeg(Math.atan2(forward.x, -forward.z)) + 360) % 360
@@ -165,7 +165,7 @@ function symbology(host, mode) {
     const gaugeY = cy
     const edge = w * (phone ? 0.065 : 0.097)
     const width = phone ? 54 : 78 * scale
-    const power = stage === 2 ? 0 : stage === 3 ? load : 1
+    const power = load
     const travel = mode === 'up' || fight
     const underground = mode === 'up' && depth > 0
     for (const k of [-1, 1]) {
@@ -179,7 +179,7 @@ function symbology(host, mode) {
           : fight
             ? 'ARMOR'
             : underground
-              ? '深度   M'
+              ? 'DEPTH   M'
               : 'PITCH'
       const reading =
         k < 0
@@ -226,43 +226,25 @@ function symbology(host, mode) {
       }
     }
     if (boot) {
-      const scanning = stage === 4
-      if (scanning || stage === 5) {
-        const f = stage === 5 ? 1 : clamp(elapsed / 2.3, 0, 1)
-        const tw = phone ? 154 : 207 * scale
-        type(
-          f < 1 ? '機体診断  ' + pad(round(f * 100)) + '%' : '発進準備完了',
-          half,
-          cy + r + 24,
-          13 * scale,
-          f < 1 ? amber : mint,
-        )
-        line(
-          half - tw * 0.5,
-          cy + r + 37,
-          half + tw * 0.5,
-          cy + r + 37,
-          '#081721b2',
-          4,
-        )
-        line(
-          half - tw * 0.5,
-          cy + r + 37,
-          half + tw * (f - 0.5),
-          cy + r + 37,
-          ink,
-          2.5,
-        )
-      } else if (stage === 2 && elapsed < 2.25) {
-        type('MAIN CAMERA   •   ON', half, cy + r + 23, 12 * scale)
-        const rise = smoothstep(elapsed, 0.43, 1.42)
-        if (rise < 1) {
-          const yy = sill * rise
-          line(0, yy, w, yy, '#84fffa96', 1.6)
-          g.fillStyle = '#06121c'
-          g.fillRect(0, yy, w, sill - yy)
+      const online = stage === 5
+      const separation = online ? 0 : 1 - smoothstep(elapsed, 0, 0.79)
+      // Two floating optical gates converge on the camera's boresight.
+      const size = (r + 12) * (1 + separation)
+      const tick = scale * 7
+      for (const u of [-1, 1])
+        for (const v of [-1, 1]) {
+          const x = half + size * u,
+            y = cy + size * v
+          line(x, y, x - tick * u, y, ink)
+          line(x, y, x, y - tick * v, ink)
         }
-      }
+      type(
+        online ? 'LAUNCH READY' : 'MAIN CAMERA  /  ONLINE',
+        half,
+        cy + r + 32,
+        12 * scale,
+        frost,
+      )
     }
     if (target) {
       vec.copy(target).project(camera)
