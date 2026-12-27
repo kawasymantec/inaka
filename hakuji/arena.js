@@ -219,7 +219,7 @@ function rice(scene, launch, rng, clock) {
   return plants
 }
 
-export function createArena(scene, { launch = false } = {}) {
+export function createArena(scene, { launch = false, invasion = false } = {}) {
   let seed = 997
   const rnd = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -628,6 +628,10 @@ export function createArena(scene, { launch = false } = {}) {
   house(-16, -5, 1, true)
   house(19, 24, 1)
   house(-21, 22, 1)
+  // A second row along the eastern lane frames the invasion march.
+  if (invasion) {
+    for (const z of [-1, 9, 16, 32]) house(22, z, z === 9 ? 2 : 1, z === 16)
+  }
   const rock = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial({ map: load('shop0') }),
@@ -769,6 +773,47 @@ export function createArena(scene, { launch = false } = {}) {
     }
     return count
   }
+  // A scrubbed piece follows the same trajectory as its playable counterpart.
+  // Keep the exact original transform at frame zero, including pitched rafters.
+  const origin = new T.Vector3(),
+    attitude = new T.Quaternion(),
+    extent = new T.Vector3()
+  function debris(b, progress) {
+    if ((b.collapse ?? 0) === progress) return
+    b.collapse = progress
+    for (let i = b.start; i < b.end; i++) {
+      const { matrix } = blocks[i]
+      const k = T.MathUtils.clamp(
+        progress * 1.19 - 0.095 * (1 + sin(i * 71)),
+        0,
+        1,
+      )
+      if (k === 0) {
+        rock.setMatrixAt(i, matrix)
+        continue
+      }
+      matrix.decompose(origin, attitude, extent)
+      blank.position.set(
+        origin.x + sin(i * 13) * k * 1.8,
+        origin.y * (1 - k * k) + sin(PI * k) * (0.7 + 0.72 * cos(i)) + 0.28 * k,
+        origin.z + cos(i * 5) * k * 1.7,
+      )
+      blank.rotation.set(
+        k * 1.34 * sin(i * 0.62),
+        k * 1.57 * cos(i * 0.47),
+        k * 0.49 * sin(i * 1.8),
+      )
+      blank.quaternion.multiply(attitude)
+      blank.scale.set(
+        extent.x * (1 - k * 0.69),
+        extent.y * (1 - k * 0.87),
+        extent.z * (1 - k * 0.69),
+      )
+      blank.updateMatrix()
+      rock.setMatrixAt(i, blank.matrix)
+    }
+    rock.instanceMatrix.needsUpdate = true
+  }
   function update(dt, camera) {
     sky.position.copy(camera.position)
     clock.value += dt
@@ -776,29 +821,8 @@ export function createArena(scene, { launch = false } = {}) {
     for (const b of homes) {
       if (b.age < 0 || b.age >= 1) continue
       b.age = Math.min(1, b.age + dt * 1.75)
-      for (let i = b.start; i < b.end; i++) {
-        const e = blocks[i].matrix.elements,
-          k = b.age
-        blank.position.set(
-          e[12] + sin(i * 13) * k * 1.8,
-          e[13] * (1 - k * k) + sin(PI * k) * (0.7 + 0.72 * cos(i)) + 0.28 * k,
-          e[14] + cos(i * 5) * k * 1.7,
-        )
-        blank.rotation.set(
-          k * 1.34 * sin(i * 0.62),
-          k * 1.57 * cos(i * 0.47),
-          k * 0.49 * sin(i * 1.8),
-        )
-        blank.scale.set(
-          Math.abs(e[0]) * (1 - k * 0.69),
-          Math.abs(e[5]) * (1 - k * 0.87),
-          Math.abs(e[10]) * (1 - k * 0.69),
-        )
-        blank.updateMatrix()
-        rock.setMatrixAt(i, blank.matrix)
-      }
-      rock.instanceMatrix.needsUpdate = true
+      debris(b, b.age)
     }
   }
-  return { update, smash, homes, crops, water }
+  return { update, smash, homes, crops, water, debris, sky }
 }

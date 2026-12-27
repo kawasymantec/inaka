@@ -1,20 +1,21 @@
 import * as T from 'three'
-import { group, PI, tau } from './modelParts.js'
-import { canvas, gauge } from './instruments.js'
+import { group, tau } from './modelParts.js'
+import { canvas } from './instruments.js'
 
 // Glass retains the curved reflection of the lighting rigs, even before
 // ignition. A second layer underneath is the honeycomb of the bulb's diffuser.
 export function pilotLens() {
-  const lamp = { value: 0 }
+  const lamp = { value: 0 },
+    live = { value: 0 }
   const material = new T.ShaderMaterial({
-    uniforms: { lamp },
+    uniforms: { lamp, live },
     vertexShader: `varying vec3 n,at;
     void main(){
       vec4 p=modelViewMatrix*vec4(position,1.);
       n=normalMatrix*normal;at=-p.xyz;
       gl_Position=projectionMatrix*p;
     }`,
-    fragmentShader: `uniform float lamp;
+    fragmentShader: `uniform float lamp,live;
    varying vec3 n,at;
    float line(float d,float w){return 1.-smoothstep(w*.58,w,abs(d));}
    void main(){
@@ -34,11 +35,11 @@ export function pilotLens() {
     float side=line(abs(R.x)-.826,.035)*line(R.y-.18,.34);
     base+=vec3(1.,.92,.83)*glint+side*vec3(.6,.7,.94);
     base+=vec3(.29,.24,.21)*smoothstep(.55,.97,R.y);
-    gl_FragColor=vec4(base,1.);
+    gl_FragColor=vec4(base*mix(.018,1.,live),1.);
     #include <colorspace_fragment>
    }`,
   })
-  return { material, lamp }
+  return { material, lamp, live }
 }
 
 export function glassPower(a, w, h) {
@@ -92,9 +93,7 @@ export function auxiliary({
   panel,
   cylinder,
   screen,
-  ring,
   bolts,
-  mesh,
   emit,
   ink,
   rubber,
@@ -102,15 +101,16 @@ export function auxiliary({
   silver,
   steel,
   gold,
-  blue,
   Z,
-  X,
 }) {
-  const wire = 0x663025
+  const wire = 0x663025,
+    displays = []
   for (const k of [-1, 1]) {
-    const panelGroup = group(root, k * 0.636, -0.018, -0.814)
-    panelGroup.rotation.y = -k * 0.61
-    const p = group(panelGroup, 0, 0.107, 0.097)
+    const panelGroup = group(root, k * 0.349, -0.233, -0.839)
+    panelGroup.scale.set(1.102, 0.82, 0.796)
+    panelGroup.rotation.y = -k * 0.114
+    panelGroup.rotation.x = -0.125
+    const p = panelGroup
     panel(p, ink, 0, 0, 0, 0.197, 0.183, 0.039, 0.013)
     panel(p, steel, 0, 0, 0.017, 0.175, 0.164, 0.028, 0.013)
     panel(p, rubber, 0, 0, 0.028, 0.164, 0.145, 0.019, 0.012)
@@ -168,7 +168,7 @@ export function auxiliary({
       }
       for (let j = 0; j < 12; j++) a.fillRect(20 + j * 23, 225, 17, 8)
     })
-    screen(p, face, 0, 0.002, 0.039, 0.147, 0.127)
+    displays.push(screen(p, face, 0, 0.002, 0.039, 0.147, 0.127).material)
     bolts(p, 0, 0, 0.039, 0.168, 0.143, 0.004)
     for (let j = 0; j < 5; j++)
       box(
@@ -181,36 +181,30 @@ export function auxiliary({
         0.008,
         0.006,
       )
-    const side = group(root, k * 0.697, -0.328, -0.455)
+    const side = group(root, k * 0.697, -0.501, -0.455)
     side.rotation.y = -k * 1.13
     side.rotation.x = -0.36
     panel(side, ink, 0, 0, 0, 0.24, 0.56, 0.112, 0.025)
     panel(side, steel, 0, 0, 0.052, 0.208, 0.522, 0.043, 0.012)
     panel(side, rubber, 0, 0, 0.073, 0.191, 0.506, 0.014, 0.012)
-    for (let j = 0; j < 2; j++) {
-      const x = (j - 0.5) * 0.085
-      cylinder(side, silver, x, 0.18, 0.089, 0.037, 0.024, 0.037, Z, 32)
-      mesh(
-        side,
-        new T.CircleGeometry(0.032, 32),
-        new T.MeshBasicMaterial({ map: gauge() }),
-        x,
-        0.18,
-        0.102,
-      )
-      box(
-        side,
-        ink,
-        x + 0.006,
-        0.182,
-        0.103,
-        0.0016,
-        0.027,
-        0.003,
-        [0, 0, -0.46],
-      )
-      ring(side, brass, x, 0.18, 0.104, 0.033, 0.002)
-    }
+    const feed = canvas(384, 160, (g, w, h) => {
+      g.fillStyle = '#061925'
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#82ffec'
+      g.font = 'bold 21px monospace'
+      g.fillText(k < 0 ? 'THERMAL  /  LOOP A' : 'HYDRAULIC  /  RH', 12, 32)
+      g.fillRect(12, 45, 355, 2)
+      g.fillStyle = '#edfffb'
+      g.font = 'bold 44px monospace'
+      g.fillText(k < 0 ? '24.8 °C' : '17.2 MPa', 12, 100)
+      for (let j = 0; j < 29; j++) {
+        g.fillStyle = j > (k < 0 ? 14 : 21) ? '#214254' : '#53f1d0'
+        g.fillRect(12 + j * 12, 116, 9, 27)
+      }
+    })
+    panel(side, steel, 0, 0.178, 0.091, 0.176, 0.088, 0.018, 0.008)
+    panel(side, ink, 0, 0.178, 0.099, 0.169, 0.083, 0.011, 0.005)
+    displays.push(screen(side, feed, 0, 0.178, 0.106, 0.155, 0.069).material)
     for (let j = -1; j <= 1; j++) {
       const x = j * 0.057
       cylinder(side, steel, x, 0.099, 0.092, 0.019, 0.017, 0.016, Z, 12)
@@ -221,6 +215,34 @@ export function auxiliary({
       cylinder(side, ink, x, -0.037, 0.106, 0.019, 0.031, 0.02, Z, 24)
       box(side, 0xd3c5a6, x, -0.025, 0.122, 0.003, 0.012, 0.002)
       box(side, steel, x, 0.014, 0.085, 0.051, 0.005, 0.003)
+      for (let i = 0; i < 9; i++) {
+        const a = (i - 4) * 0.49
+        box(
+          side,
+          i === 8 ? gold : silver,
+          x + 0.026 * Math.sin(a),
+          -0.037 + 0.026 * Math.cos(a),
+          0.087,
+          0.0018,
+          i % 2 ? 0.004 : 0.007,
+          0.002,
+          [0, 0, -a],
+        )
+      }
+      for (let i = 0; i < 14; i++) {
+        const a = (i * tau) / 14
+        box(
+          side,
+          steel,
+          x + 0.019 * Math.sin(a),
+          -0.037 + 0.019 * Math.cos(a),
+          0.106,
+          0.002,
+          0.002,
+          0.022,
+          [0, 0, -a],
+        )
+      }
       cylinder(side, brass, x, -0.121, 0.096, 0.018, 0.03, 0.018, Z, 12)
       rod(
         side,
@@ -229,60 +251,27 @@ export function auxiliary({
         [x, -0.154, 0.167],
         0.012,
       )
-      rod(
-        side,
-        j === -1 ? wire : rubber,
-        [x, -0.154, 0.167],
-        [x, -0.385, 0.167],
-        0.012,
-      )
-    }
-    bolts(side, 0, 0, 0.078, 0.192, 0.497, 0.006)
-    for (let j = 0; j < 3; j++) {
-      const x = k * (0.807 + j * 0.043)
-      const nodes = [
-        [x, -0.37, -0.514],
-        [x, 0.14, -0.575],
-        [x, 0.274, -0.62],
-        [k * 0.58, 0.454, -0.802],
-        [k * 0.421, 0.525, -0.861],
-      ]
-      const curve = new T.CatmullRomCurve3(
-        nodes.map((v) => new T.Vector3(...v)),
-      )
+      const cord = new T.CatmullRomCurve3([
+        new T.Vector3(x, -0.154, 0.167),
+        new T.Vector3(x, -0.255, 0.173),
+        new T.Vector3(x * 0.92, -0.343, 0.163),
+        new T.Vector3(x * 0.85, -0.411, -0.117),
+      ])
       emit(
-        root,
-        new T.TubeGeometry(curve, 24, 0.019, 12, false),
-        j === 0 ? wire : j === 1 ? rubber : steel,
+        side,
+        new T.TubeGeometry(cord, 12, 0.012, 8),
+        j === -1 ? wire : rubber,
         0,
         0,
         0,
       )
-      for (const v of [0.04, 0.26, 0.41, 0.68, 0.91])
-        rod(
-          root,
-          silver,
-          curve.getPoint(v).toArray(),
-          curve.getPoint(v + 0.025).toArray(),
-          0.024,
-        )
+      cylinder(side, steel, x, -0.16, 0.167, 0.014, 0.016, 0.014)
     }
-    // Heavy bolted viewport framing, with inset louvres and strip lighting.
-    for (let i = 0; i < 3; i++) {
-      const holder = group(
-        root,
-        k * (0.333 + 0.138 * i),
-        0.412 - 0.048 * i,
-        -0.854,
-      )
-      holder.rotation.z = -k * (0.16 + 0.271 * i)
-      panel(holder, steel, 0, 0.006, 0, 0.172, 0.082, 0.102, 0.009)
-      panel(holder, rubber, 0, 0.003, 0.049, 0.156, 0.062, 0.024, 0.007)
-      panel(holder, brass, 0, 0, 0.064, 0.144, 0.047, 0.009, 0.004)
-      box(holder, gold, 0, 0.003, 0.07, 0.127, 0.028, 0.008)
-      box(holder, -0xfff4cb, 0, 0.003, 0.075, 0.094, 0.012, 0.002)
-      for (let h = -2; h <= 2; h++)
-        box(holder, ink, h * 0.027, 0, 0.076, 0.003, 0.033, 0.005)
-    }
+    panel(side, ink, 0, -0.408, -0.166, 0.204, 0.075, 0.192)
+    bolts(side, 0, 0, 0.078, 0.192, 0.497, 0.006)
+  }
+
+  return (stage, power = 1) => {
+    for (const mat of displays) mat.color.setScalar(stage === 6 ? 0.07 : power)
   }
 }

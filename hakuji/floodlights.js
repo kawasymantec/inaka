@@ -59,7 +59,7 @@ export function deckLights({ scene, root, cylinder, box, lamp, mecha }) {
     head.add(mist)
     const direction = new T.Vector3()
     return (t) => {
-      casing.visible = t >= 7 && t < 15
+      casing.visible = t >= 7 && t < 21.48
       if (!casing.visible) {
         spot.intensity = 0
         return
@@ -100,7 +100,7 @@ export function deckLights({ scene, root, cylinder, box, lamp, mecha }) {
     }
     for (const light of mounts) light(t)
     const rise = smoothstep(t, 8.1, 11)
-    const inside = t >= 7 && t < 15
+    const inside = t >= 7 && t < 21.48
     for (const u of hall) u.value = inside ? 0.05 + 0.083 * rise : 1
     for (const u of suit) u.value = inside ? 0.1 + 0.44 * rise : 1
   }

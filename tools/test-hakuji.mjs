@@ -34,8 +34,13 @@ await playTest(
     transform(code, id) {
       if (id.endsWith('/hakuji/episode.js'))
         return code.replace(
-          /renderer\.render\(stage.scene,\s*stage.camera\)/,
-          'dt<=.0011 && renderer.render(stage.scene,stage.camera)',
+          /drawStage\(renderer,\s*stage\)/,
+          'dt<=.0011 && drawStage(renderer,stage)',
+        )
+      if (id.endsWith('/hakuji/shots.js'))
+        return code.replace(
+          /const key\s*=\s*setFor\(n\)/,
+          'if(dt>.0011)return; const key=setFor(n)',
         )
       if (id.endsWith('/hakuji/room.js'))
         return code.replace(
@@ -45,10 +50,11 @@ await playTest(
     },
   },
   async ({ page, shot }) => {
-    const tap = async (sel) => page.locator(sel).first().tap({ timeout: 60000 })
+    const tap = async (sel) =>
+      page.locator(sel).first().tap({ timeout: 155000 })
     const wait = async (stage) =>
       page.waitForSelector('#hakuji[data-phase="' + stage + '"]', {
-        timeout: 60000,
+        timeout: 155000,
       })
     const snap = async (f) => {
       if (process.env.SHOTS) {
@@ -76,7 +82,8 @@ await playTest(
     const start = async () => {
       await tap('#panel .primary')
       await wait('news')
-      await page.locator('.hj-mat img').evaluate((im) => im.decode())
+      await page.locator('.hj-reel[data-cut]').waitFor()
+      assert.equal(await page.locator('.hj-reel img').count(), 0)
     }
     const sit = async () => {
       await tap('.hj-skip')
@@ -88,7 +95,8 @@ await playTest(
       await snap('sit')
       assert.match(await page.locator('.hj-seat').textContent(), /^座る/)
       await tap('.hj-seat')
-      await page.locator('.hj-mat img').evaluate((im) => im.decode())
+      await page.locator('.hj-reel[data-cut]').waitFor()
+      assert.equal(await page.locator('.hj-reel img').count(), 0)
       await at(1.61)
       await phase('button')
       await snap('button')
@@ -102,7 +110,13 @@ await playTest(
     await sit()
     await at(10.43)
     await snap('hangar')
-    await at(6.61)
+    await at(5.45)
+    await snap('drop')
+    await at(1.55)
+    await snap('chair')
+    await at(2.62)
+    await snap('seal')
+    await at(2.12)
     await phase('cockpit')
     await step(0)
     await at(4.91)
@@ -119,26 +133,34 @@ await playTest(
         touchPoints: x ? [{ x, y }] : [],
       })
     const fingerUp = () => event('End')
-    await page.touchscreen.tap(235, 349)
-    await at(1.92)
+    const visor = async (live) =>
+      assert.equal(await page.locator('.hj-visor').isVisible(), live)
+    await visor(false)
+    await page.touchscreen.tap(178, 534)
+    await at(0.99)
+    await step(2)
+    await visor(false)
+    await snap('electrical')
+    await at(1.9)
+    await visor(true)
     await step(2)
     await snap('grip')
-    await event('Start', 170, 280)
-    await event('Move', 165, 315)
+    await event('Start', 259, 462)
+    await event('Move', 255, 497)
     await fingerUp()
     await at(0.2)
     await step(2)
-    await event('Start', 170, 280)
-    await event('Move', 175, 447)
+    await event('Start', 259, 462)
+    await event('Move', 259, 610)
     await fingerUp()
     await at(2.37)
     await step(3)
     await snap('fire')
-    await event('Start', 190, 386)
+    await event('Start', 195, 532)
     await at(0.6)
     await fingerUp()
     await step(3)
-    await event('Start', 190, 386)
+    await event('Start', 195, 532)
     await page.waitForTimeout(2040)
     await fingerUp()
     await at(1.8)
@@ -149,10 +171,18 @@ await playTest(
     await tap('.hj-skip')
     await phase('up')
     await at(7.38)
+    await visor(true)
     await snap('up')
     await at(3.16)
     await phase('fight')
     await snap('battle')
+    await tap('.hk-view')
+    await at(0.11)
+    await visor(true)
+    await snap('in-seat')
+    await press('v')
+    await at(0.11)
+    await visor(false)
     await at(110)
     await phase('broken')
     await tap('.hj-skip')

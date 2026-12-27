@@ -54,10 +54,11 @@ function instructions(s, near) {
     : '攻撃で体勢を崩し、連携する'
 }
 
-export function battleHud(host, sim, orbit) {
+export function battleHud(host, sim, orbit, switchView) {
   const root = document.createElement('div')
   root.className = 'hk-duel'
   root.innerHTML =
+    '<button class="hk-view" type="button" aria-keyshortcuts="V"><span>操縦席</span><kbd>V</kbd></button>' +
     '<div class="hk-readout">' +
     '<div class="hk-health"><div><strong>白磁一号</strong><span data-ui="hp"></span><i><b data-ui="life"></b></i></div>' +
     '<div><strong>ヨイバミ</strong><span data-ui="p"></span><i><b data-ui="bar"></b></i></div></div>' +
@@ -90,6 +91,20 @@ export function battleHud(host, sim, orbit) {
     thumb = q('.hk-stick i'),
     special = q('[data-act=special]'),
     dodge = q('[data-act=dodge]')
+  const view = q('.hk-view')
+  function toggleView() {
+    if (sim.mode !== 'fight' || document.body.classList.contains('hj-paused'))
+      return
+    const cockpit = switchView()
+    text(view.firstChild, cockpit ? '外部視点' : '操縦席')
+    root.classList.toggle('hk-cockpit', cockpit)
+    drag = null
+  }
+  // A second thumb can switch the camera while the first holds the stick.
+  // Reserve synthesized clicks for keyboard and assistive activation.
+  view.addEventListener('click', (e) => {
+    if (!e.detail) toggleView()
+  })
   const stickPos = { x: 0, z: 0 }
   const queue = new Set(),
     held = new Set(),
@@ -113,6 +128,12 @@ export function battleHud(host, sim, orbit) {
       e.metaKey
     )
       return
+    if (e.code === 'KeyV') {
+      e.preventDefault()
+      if (down && !e.repeat) toggleView()
+      return
+    }
+    if (e.code === 'Space' && e.target === view) return
     const act = attackKeys[e.code]
     if (
       !act &&
@@ -158,6 +179,7 @@ export function battleHud(host, sim, orbit) {
     if (e.button !== 0) return
     const act = e.target.closest('[data-act]')
     e.preventDefault()
+    if (view.contains(e.target)) return toggleView()
     if (act) {
       queue.add(act.dataset.act)
       return
@@ -179,7 +201,7 @@ export function battleHud(host, sim, orbit) {
     })
   root.addEventListener('pointermove', move)
   root.addEventListener('contextmenu', (e) => e.preventDefault())
-  for (const el of root.querySelectorAll('button'))
+  for (const el of root.querySelectorAll('[data-act]'))
     el.addEventListener('click', (e) => {
       if (!e.detail) queue.add(el.dataset.act)
     })

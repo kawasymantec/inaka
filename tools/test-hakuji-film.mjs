@@ -1,0 +1,137 @@
+// Exercise even the short losing branch that is skipped in the controls test.
+// Use a small drawing buffer and real WebGL programs. The village shots use
+// the game camera and its two actors without loading the whole OSM map.
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+import { mkdir, writeFile, access } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+const shots = process.env.SHOTS
+if (shots) await mkdir(shots, { recursive: true })
+const vite = await createServer({
+  cacheDir: 'node_modules/.vite-film',
+  server: { host: '127.0.0.1', port: 0, hmr: false },
+})
+await vite.listen()
+const errors = []
+let browser
+try {
+  const executablePath =
+    process.env.CHROMIUM ||
+    (await access('/usr/bin/chromium').then(
+      () => '/usr/bin/chromium',
+      () => undefined,
+    ))
+  browser = await chromium.launch({
+    executablePath,
+    args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+  })
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 } })
+  page.on('pageerror', (e) => errors.push(e.stack))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 500))
+  })
+  await page.route('**/index.html', (r) =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><html lang="ja"><meta charset="UTF-8"></html>',
+    }),
+  )
+  await page.goto(vite.resolvedUrls.local[0] + 'index.html')
+  const count = await page.evaluate(async (save) => {
+    const { createReel, reels } = await import('/hakuji/shots.js')
+    const { scene, camera, T, renderer } = await import('/engine.js')
+    const host = document.createElement('section')
+    document.body.append(host)
+    const hero = { g: new T.Group() }
+    scene.add(hero.g, new T.AmbientLight(0xffffff, 1.7))
+    const before = scene.children.length
+    const oldFov = camera.fov
+    const fx = { ambience() {} }
+    let set, end
+    const render = () => renderer.render(scene, camera)
+    window.draw = (name, n) => {
+      const portrait = n % 2 === 0
+      // Exercise each orientation independently of the physical monitor.
+      renderer.setPixelRatio(save ? 0.79 : 0.34)
+      renderer.setSize(portrait ? 325 : 640, portrait ? 645 : 360)
+      if (!set) {
+        end = false
+        set = createReel({
+          host,
+          name,
+          hero,
+          camera,
+          render,
+          renderer,
+          fx,
+          sfx() {},
+          finish() {
+            end = true
+          },
+        })
+      }
+      if (
+        host.querySelector('img') ||
+        Number(host.firstElementChild?.dataset.cut) !== n
+      )
+        throw Error('Wrong cut ' + n)
+      let calls = 0
+      let pixels
+      for (const dt of [0.19, 0.97]) {
+        set.update(dt)
+        const lens = set.camera ?? camera
+        if (set.scene) renderer.render(set.scene, lens)
+        if (
+          !lens.matrixWorld.elements.every(Number.isFinite) ||
+          !lens.projectionMatrix.elements.every(Number.isFinite)
+        )
+          throw Error('Camera ' + n)
+        calls = renderer.info.render.calls
+        if (calls < 1) throw Error('Blank cut ' + n)
+        if (save)
+          pixels = renderer.domElement
+            .toDataURL('image/jpeg', 0.84)
+            .split(',')[1]
+      }
+      set.next()
+      if (end) {
+        set.dispose()
+        set = null
+        if (
+          !hero.g.visible ||
+          host.childElementCount ||
+          scene.children.length !== before ||
+          camera.fov !== oldFov
+        )
+          throw Error('Leaked stage ' + name)
+      }
+      return { pixels, calls }
+    }
+    return reels
+  }, !!shots)
+  const ids = new Set()
+  for (const [name, cuts] of Object.entries(count)) {
+    for (const n of cuts) {
+      ids.add(n)
+      await page.setViewportSize(
+        n % 2 === 0 ? { width: 325, height: 645 } : { width: 640, height: 360 },
+      )
+      const { pixels, calls } = await page.evaluate(
+        ([name, n]) => window.draw(name, n),
+        [name, n],
+      )
+      if (shots)
+        await writeFile(
+          shots + '/cut-' + n + '.jpg',
+          Buffer.from(pixels, 'base64'),
+        )
+      console.log(name, n, calls)
+      assert.deepEqual(errors, [])
+    }
+  }
+  assert.equal(ids.size, 41)
+  assert.deepEqual(errors, [])
+} finally {
+  await browser?.close()
+  await vite.close()
+}

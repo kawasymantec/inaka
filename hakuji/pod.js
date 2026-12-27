@@ -1,28 +1,45 @@
 import { pilotHands, reachControls } from './pilotHands.js'
-import { pilotLens, glassPower, auxiliary } from './consoleParts.js'
-import { finish } from './finishes.js'
+import { pilotLens, auxiliary } from './consoleParts.js'
+import { diagnostic } from './diagnostic.js'
+import { canopy } from './canopy.js'
+import { flightDeck } from './flightDeck.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { rig, group, porcelain, PI, tau, V } from './modelParts.js'
-import { canvas, plaque, gauge, crt } from './instruments.js'
+import { rig, group, porcelain, PI, V } from './modelParts.js'
+import { crt } from './instruments.js'
 
 // Pilot's eye at (0,0,0), nose along -Z. The banks curve back towards the seat.
 export function buildPod() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(62, 1, 0.014, 32)
-  scene.background = new T.Color(0x041020)
-  const moon = new T.HemisphereLight(0xc8daff, 0x795648, 0.7)
-  const key = new T.DirectionalLight(0xffdfb4, 2.35)
-  key.position.set(-0.33, 0.94, 0.5)
-  const spill = new T.PointLight(0x58dfff, 0.32, 2.6)
-  spill.position.set(0.06, 0.09, -0.58)
+  scene.background = null
+  const moon = new T.HemisphereLight(0x9dbdfa, 0x975e44, 0.48)
+  const key = new T.DirectionalLight(0xffe2c5, 1.22)
+  key.position.set(-0.51, 0.509, -0.215)
+  key.target.position.set(0, -0.506, -0.754)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024, 1024)
+  Object.assign(key.shadow.camera, {
+    left: -0.98,
+    right: 0.98,
+    bottom: -0.76,
+    top: 0.76,
+    near: 0.32,
+    far: 2.74,
+  })
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.bias = -0.00021
+  key.shadow.normalBias = 0.0017
+  scene.add(key.target)
+  const spill = new T.PointLight(0x26caff, 0.32, 2.6)
+  spill.position.set(-0.305, -0.278, -0.453)
   const amber = new T.PointLight(0xff8a30, 0.07, 1.6)
-  amber.position.set(0, -0.118, -0.39)
-  const rim = new T.DirectionalLight(0x9cc9ff, 1.1)
+  amber.position.set(0, -0.289, -0.491)
+  const rim = new T.DirectionalLight(0x58adff, 1.1)
   rim.position.set(-1, 0.6, -0.9)
-  rim.intensity = 0.76
+  rim.intensity = 1.14
   scene.add(key, moon, rim, spill, amber)
-  const { root, box, cylinder, rod, ball, emit, done } = rig(
+  const { root, box, cylinder, rod, ball, emit, done, bright, flat } = rig(
     porcelain(),
     '白磁一号・操縦席',
   )
@@ -31,12 +48,11 @@ export function buildPod() {
     steel = 0x323949,
     silver = 0x697282,
     rubber = 0x090f18,
-    copper = 0xbc7539,
-    brass = 0xe0ae59,
-    blue = -0x45e7f5,
+    copper = 0xa26334,
+    brass = 0xbf935c,
+    blue = -0x48ead5,
     gold = -0xffbc56
-  const Z = [PI / 2, 0, 0],
-    X = [0, 0, PI / 2]
+  const Z = [PI / 2, 0, 0]
   const panel = (g, c, x, y, z, w, h, d, r = 0.008, paint = 0) => {
     const geo = new RoundedBoxGeometry(w, h, d, 1, r)
     emit(g, geo, c, x, y, z, 1, 1, 1, null, paint)
@@ -100,92 +116,108 @@ export function buildPod() {
         )
       }
   }
-  const arch = (radius, z, color, width, sides) => {
-    const nodes = []
-    for (let i = 0; i <= sides; i++) {
-      const a = (i * tau) / sides + PI / sides
-      nodes.push([Math.sin(a) * radius, Math.cos(a) * radius * 0.79, z])
-    }
-    for (let i = 0; i < sides; i++)
-      rod(root, color, nodes[i], nodes[i + 1], width, width, 8)
-  }
-  for (let j = 0; j < 7; j++) {
-    const z = 0.68 - 0.356 * j
-    arch(1.17, z, ink, 0.244, 12)
-    arch(1.013, z, steel, 0.066, 12)
-    arch(1.009, z - 0.068, copper, 0.018, 12)
-    arch(0.991, z - 0.106, rubber, 0.035, 12)
-    for (let s of [-1, 1]) {
-      const brace = group(root, s * 0.691, 0.489, z)
-      brace.rotation.z = -s * 0.68
-      box(brace, ink, 0, 0, 0, 0.28, 0.09, 0.26)
-      box(brace, brass, 0, -0.046, 0, 0.213, 0.004, 0.19)
-      box(brace, j % 2 ? gold : blue, 0, -0.051, 0, 0.178, 0.008, 0.059)
-      for (let i = 0; i < 5; i++)
-        box(brace, steel, (i - 2) * 0.041, -0.061, 0, 0.009, 0.022, 0.167)
-      for (let y of [-0.14, 0.21])
-        rod(root, copper, [s * 0.912, y, z], [s * 0.912, y, z - 0.351], 0.026)
-    }
-  }
   box(root, rubber, 0, -1.08, -0.44, 2, 0.21, 3)
-  box(root, ink, 0, 0, -1.46, 2.5, 2, 0.12)
-  const face = group(root, 0, 0.047, -1.074)
+  box(root, ink, 0, -0.829, -1.146, 2.4, 1.015, 0.226)
+  box(root, ink, 0, -0.78, 1.02, 2.26, 1.51, 0.23)
+  for (const k of [-1, 1]) {
+    box(root, ink, k * 1.113, -0.696, -0.039, 0.323, 1.117, 1.866)
+    panel(root, ink, k * 0.787, -0.504, -0.613, 0.309, 0.594, 0.42, 0.051)
+    panel(root, steel, k * 0.86, -0.599, 0.739, 0.228, 1.169, 0.562, 0.074)
+  }
+  const face = group(root, 0, -0.229, -0.943)
+  face.scale.set(0.35, 0.35, 0.35)
+  face.rotation.x = -0.231
   panel(face, steel, 0, 0, 0, 1.19, 0.626, 0.134, 0.061)
   panel(face, ink, 0, 0, 0.051, 1.132, 0.594, 0.105, 0.05)
   panel(face, rubber, 0, 0, 0.089, 1.062, 0.548, 0.072, 0.04)
   bolts(face, 0, 0, 0.106, 1.079, 0.527, 0.01)
-  const monitor = crt()
-  screen(face, monitor.map, 0, 0, 0.127, 1, 0.5)
-  for (let s of [-1, 1]) {
-    box(face, silver, 0, 0.285 * s, 0.113, 0.89, 0.014, 0.009)
-    box(face, blue, 0, 0.285 * s, 0.119, 0.51, 0.005, 0.006)
-    for (let j = 0; j < 7; j++)
+  const monitor = crt(),
+    scan = diagnostic(face)
+  const lcd = screen(face, monitor.map, 0, 0, 0.127, 1, 0.5)
+  for (const k of [-1, 1]) {
+    panel(face, 0xf1f0ee, k * 0.597, 0, 0.025, 0.066, 0.621, 0.147, 0.016, 3)
+    for (let j = 0; j < 10; j++)
       box(
         face,
-        j < 5 ? gold : copper,
-        s * (0.542 - 0.031 * j),
-        -0.302,
-        0.086,
-        0.019,
-        0.011,
-        0.012,
-      )
-    const pod = group(root, s * 0.665, 0.001, -0.849)
-    pod.rotation.y = -s * 0.61
-    panel(pod, steel, 0, 0, 0, 0.225, 0.64, 0.134, 0.024)
-    panel(pod, ink, 0, 0, 0.068, 0.2, 0.59, 0.035, 0.016)
-    panel(pod, 0xffffff, 0, 0.216, 0.091, 0.169, 0.126, 0.035, 0.012, 2)
-    for (let j = 0; j < 8; j++) {
-      box(pod, rubber, 0, -0.049 - j * 0.029, 0.09, 0.173, 0.018, 0.013)
-      box(
-        pod,
-        j % 3 === 0 ? gold : steel,
-        0,
-        -0.049 - j * 0.029,
+        j === 9 ? gold : j < 8 ? blue : steel,
+        k * 0.588,
+        0.21 - j * 0.047,
         0.099,
-        0.15,
+        0.024,
+        0.018,
         0.003,
-        0.005,
       )
-    }
-    bolts(pod, 0, 0, 0.086, 0.168, 0.55)
   }
+  // Direct standby circuit stays independent of the switched instrument bus.
+  const standby = mesh(
+    root,
+    new T.BoxGeometry(0.087, 0.003, 0.006),
+    new T.MeshBasicMaterial({ color: 0xb43617 }),
+    0,
+    -0.125,
+    -0.787,
+  )
+  const blackout = mesh(
+    root,
+    new T.SphereGeometry(4, 24, 16),
+    new T.MeshBasicMaterial({ color: 0x020409, side: T.BackSide }),
+    0,
+    0,
+    0,
+  )
+  blackout.visible = false
   // Active instruments stay on their moving carriers when static details merge.
-  const power = group(root),
-    lever = group(root),
-    fire = group(root)
-  const moving = group(root),
-    meters = []
-  const dial = gauge()
-  const glassMat = new T.MeshPhongMaterial({
-    color: 0x7acaff,
-    opacity: 0.116,
-    transparent: true,
-    shininess: 105,
-    specular: 0xffffff,
-    depthWrite: false,
+  const deck = flightDeck({
+    root,
+    emit,
+    box,
+    cylinder,
+    rod,
+    panel,
+    ring,
+    screen,
   })
-  auxiliary({
+  const { fire, lever, moving, powerKey } = deck
+  const capFrame = canopy({
+    root,
+    box,
+    rod,
+    cylinder,
+    panel,
+    bolts,
+    screen,
+    steel,
+    ink,
+    silver,
+    rubber,
+    copper,
+    brass,
+    blue,
+    gold,
+    Z,
+    emit,
+  })
+  const brassGlow = capFrame.flare(
+    fire,
+    0,
+    0,
+    0.132,
+    0.47,
+    0.38,
+    0xff8e14,
+    0.29,
+  )
+  const iceGlow = capFrame.flare(
+    moving,
+    0,
+    0,
+    0.078,
+    0.357,
+    0.39,
+    0x48fcff,
+    0.21,
+  )
+  const aux = auxiliary({
     root,
     box,
     ball,
@@ -193,9 +225,7 @@ export function buildPod() {
     panel,
     cylinder,
     screen,
-    ring,
     bolts,
-    mesh,
     emit,
     ink,
     rubber,
@@ -203,215 +233,8 @@ export function buildPod() {
     silver,
     steel,
     gold,
-    blue,
     Z,
-    X,
   })
-  for (const s of [-1, 0, 1]) {
-    const deck = group(root, s * 0.43, -0.354, s ? -0.61 : -0.728)
-    deck.rotation.order = 'YXZ'
-    deck.rotation.y = -s * 0.52
-    deck.rotation.x = -0.82
-    panel(deck, rubber, 0, 0, -0.084, 0.461, 0.516, 0.146, 0.027)
-    panel(deck, steel, 0, 0, -0.021, 0.443, 0.501, 0.046, 0.015)
-    panel(deck, ink, 0, 0, 0.001, 0.427, 0.486, 0.021, 0.013)
-    panel(deck, steel, 0, -0.016, 0.015, 0.396, 0.322, 0.019, 0.019)
-    panel(deck, ink, 0, -0.016, 0.025, 0.371, 0.302, 0.017, 0.013)
-    bolts(deck, 0, 0, 0.013, 0.388, 0.445)
-    bolts(deck, 0, -0.016, 0.037, 0.344, 0.265, 0.01)
-    panel(deck, 0xfaf6ea, 0.098, 0.192, 0.016, 0.125, 0.066, 0.011, 0.005, 2)
-    screen(
-      deck,
-      plaque(['01    主  電  源', '03    炉  点  火', '02    動力接続'][s + 1]),
-      -0.066,
-      0.19,
-      0.017,
-      0.198,
-      0.046,
-    )
-    for (let j = 0; j < 9; j++) {
-      const x = -0.15 + 0.0375 * j
-      box(deck, rubber, x, -0.208, 0.014, 0.032, 0.032, 0.021)
-      box(
-        deck,
-        j % 3 === 1 ? copper : steel,
-        x,
-        -0.209,
-        0.027,
-        0.023,
-        0.026,
-        0.012,
-      )
-      box(deck, j === 4 ? gold : steel, x, -0.202, 0.035, 0.013, 0.003, 0.003)
-    }
-    if (s <= 0) {
-      const x = s === -1 ? -0.093 : 0,
-        y = s === -1 ? 0.026 : -0.012,
-        r = s === -1 ? 0.068 : 0.126
-      cylinder(deck, rubber, x, y, 0.038, r, 0.035, r, Z, 56)
-      ring(deck, silver, x, y, 0.057, r - 0.006, 0.007)
-      if (s === -1) {
-        mesh(
-          deck,
-          new T.CircleGeometry(0.055, 48),
-          new T.MeshBasicMaterial({ map: dial }),
-          x,
-          y,
-          0.058,
-        )
-        const needle = group(deck, x, y - 0.014, 0.06)
-        meters.push(needle)
-        box(needle, 0x98240d, 0, 0.026, 0, 0.003, 0.064, 0.001)
-        cylinder(needle, ink, 0, 0, 0.002, 0.006, 0.004, 0.006, Z)
-        mesh(
-          deck,
-          new T.SphereGeometry(0.055, 24, 14),
-          glassMat,
-          x,
-          y,
-          0.059,
-        ).scale.z = 0.189
-        for (let j = 0; j < 3; j++) {
-          const x = -0.148 + j * 0.055
-          panel(deck, rubber, x, -0.096, 0.043, 0.043, 0.061, 0.034, 0.004)
-          panel(deck, silver, x, -0.096, 0.061, 0.03, 0.046, 0.009, 0.004)
-          rod(deck, brass, [x, -0.097, 0.062], [x, -0.11, 0.085], 0.005)
-          ball(deck, steel, x, -0.11, 0.085, 0.008)
-        }
-        deck.add(power)
-        power.position.set(0.084, 0.004, 0.043)
-        panel(deck, rubber, 0.084, 0.004, 0.042, 0.158, 0.188, 0.035, 0.014)
-        panel(deck, silver, 0.084, 0.004, 0.059, 0.145, 0.173, 0.02, 0.013)
-        panel(deck, ink, 0.084, 0.004, 0.068, 0.134, 0.162, 0.023, 0.012)
-        power.add(moving)
-        const print = canvas(256, 256, glassPower)
-        bolts(deck, 0.084, 0.004, 0.081, 0.129, 0.149, 0.0075)
-        panel(moving, 0x056f8b, 0, 0, 0.041, 0.118, 0.143, 0.039, 0.009)
-        screen(moving, print, 0, 0, 0.061, 0.109, 0.134)
-        screen(
-          deck,
-          plaque('MAIN BUS', '#a3dcff'),
-          0.084,
-          -0.112,
-          0.031,
-          0.132,
-          0.029,
-        )
-      } else {
-        deck.add(fire)
-        fire.position.set(0, y, 0)
-        // Machined steel flange, captive screws and recessed amber segments.
-        cylinder(fire, steel, 0, 0, 0.046, 0.132, 0.032, 0.129, Z, 64)
-        cylinder(fire, silver, 0, 0, 0.062, 0.125, 0.007, 0.126, Z, 64)
-        cylinder(fire, ink, 0, 0, 0.067, 0.11, 0.008, 0.114, Z, 64)
-        ring(fire, rubber, 0, 0, 0.068, 0.085, 0.011)
-        ring(fire, silver, 0, 0, 0.075, 0.081, 0.003)
-        ring(fire, brass, 0, 0, 0.067, 0.108, 0.0016)
-        for (let j = 0; j < 8; j++) {
-          const a = (tau * j) / 8,
-            x = Math.sin(a) * 0.118,
-            y = Math.cos(a) * 0.118
-          cylinder(fire, rubber, x, y, 0.066, 0.008, 0.003, 0.008, Z, 20)
-          cylinder(fire, silver, x, y, 0.068, 0.0068, 0.004, 0.0068, Z, 20)
-          box(fire, ink, x, y, 0.0705, 0.012, 0.0014, 0.001, [0, 0, a + 0.5])
-          emit(
-            fire,
-            new T.RingGeometry(0.094, 0.103, 14, 1, a + 0.14, 0.492),
-            gold,
-            0,
-            0,
-            0.072,
-          )
-          emit(
-            fire,
-            new T.RingGeometry(0.096, 0.1, 14, 1, a + 0.173, 0.427),
-            -0xffedaa,
-            0,
-            0,
-            0.0725,
-          )
-        }
-        for (const k of [-1, 1]) {
-          const x = 0.154 * k
-          for (let j = -1; j <= 1; j++) {
-            const y = j * 0.067 - 0.013
-            cylinder(deck, rubber, x, y, 0.042, 0.023, 0.015, 0.023, Z, 26)
-            cylinder(deck, steel, x, y, 0.052, 0.016, 0.034, 0.019, Z, 24)
-            cylinder(deck, brass, x, y, 0.071, 0.013, 0.008, 0.014, Z, 24)
-            box(
-              deck,
-              ink,
-              x,
-              y + 0.005,
-              0.075,
-              0.0018,
-              0.012,
-              0.002,
-              [0, 0, -0.38],
-            )
-          }
-        }
-      }
-    } else {
-      panel(deck, rubber, 0, 0, 0.031, 0.135, 0.276, 0.022)
-      for (let j = 0; j < 21; j++)
-        box(deck, steel, 0, -0.124 + j * 0.012, 0.044, 0.074, 0.006, 0.007)
-      for (const k of [-1, 1]) {
-        cylinder(deck, silver, k * 0.06, 0, 0.063, 0.035, 0.038, 0.036, X)
-        cylinder(deck, brass, k * 0.082, 0, 0.063, 0.024, 0.012, 0.024, X)
-        box(deck, steel, k * 0.094, 0, 0.048, 0.009, 0.249, 0.015)
-        for (let j = 0; j < 8; j++)
-          box(
-            deck,
-            j > 4 ? gold : 0x272133,
-            k * 0.131,
-            -0.104 + j * 0.029,
-            0.034,
-            0.019,
-            0.012,
-            0.008,
-          )
-      }
-      deck.add(lever)
-      lever.position.set(0, 0, 0.07)
-      cylinder(lever, ink, 0, 0, 0, 0.028, 0.103, 0.029, X, 24)
-      cylinder(lever, silver, 0, 0, 0.072, 0.016, 0.15, 0.019, Z, 20)
-      cylinder(lever, ink, 0, 0, 0.121, 0.024, 0.027, 0.021, Z, 20)
-      cylinder(lever, copper, 0, 0, 0.139, 0.024, 0.007, 0.024, Z, 20)
-      const stripe = canvas(512, 128, (a, w, h) => {
-        a.fillStyle = '#141318'
-        a.fillRect(0, 0, w, h)
-        a.fillStyle = '#ffb825'
-        for (let i = -2; i < 12; i++) {
-          a.beginPath()
-          a.moveTo(0, i * 32)
-          a.lineTo(w, i * 32 - 64)
-          a.lineTo(w, i * 32 - 48)
-          a.lineTo(0, i * 32 + 16)
-          a.fill()
-        }
-      })
-      const grip = mesh(
-        lever,
-        new T.CylinderGeometry(0.032, 0.032, 0.195, 40),
-        new T.MeshPhongMaterial({
-          map: stripe,
-          shininess: 36,
-          specular: 0x999589,
-        }),
-        0,
-        0,
-        0.169,
-      )
-      grip.rotation.z = PI / 2
-      finish(grip.material, false, 4.1)
-      for (let k of [-1, 1]) {
-        cylinder(lever, rubber, k * 0.105, 0, 0.169, 0.035, 0.015, 0.035, X, 28)
-        cylinder(lever, silver, k * 0.114, 0, 0.169, 0.032, 0.005, 0.032, X, 28)
-        cylinder(lever, brass, k * 0.119, 0, 0.169, 0.019, 0.007, 0.019, X, 20)
-      }
-    }
-  }
   const gem = group(fire, 0, 0, 0.08)
   const lens = pilotLens()
   const cap = mesh(
@@ -452,12 +275,74 @@ export function buildPod() {
     point,
     group(gem, 0, 0, 0.039),
   ]
+  const columns = []
   for (let s of [-1, 1]) {
     // Two control columns, throttle, flexible conduits and guarded triggers.
-    const stick = group(root, s * 0.2, -0.637, -0.365)
-    panel(root, ink, s * 0.203, -0.586, -0.349, 0.358, 0.106, 0.274, 0.033)
-    panel(root, steel, s * 0.203, -0.531, -0.349, 0.301, 0.017, 0.239, 0.006)
+    const stick = group(root, s * 0.171, -0.794, -0.365)
+    columns.push(stick)
+    panel(stick, steel, 0, 0.385, 0.031, 0.078, 0.061, 0.083, 0.025)
+    panel(stick, ink, 0.003 * s, 0.414, 0.033, 0.077, 0.035, 0.084, 0.017)
+    panel(stick, brass, 0.008 * s, 0.429, 0.038, 0.053, 0.014, 0.067, 0.007)
+    panel(stick, rubber, 0.008 * s, 0.434, 0.038, 0.049, 0.014, 0.061, 0.007)
+    for (let q = 0; q < 4; q++)
+      box(
+        stick,
+        q === 0 ? blue : q === 1 ? gold : steel,
+        0.008 * s,
+        0.443,
+        0.02 + 0.012 * q,
+        0.031,
+        0.004,
+        0.005,
+      )
+    panel(stick, rubber, s * 0.017, 0.409, 0.072, 0.041, 0.043, 0.029, 0.009)
+    cylinder(stick, steel, s * 0.017, 0.407, 0.089, 0.014, 0.009, 0.014, Z, 16)
+    for (let q = 0; q < 7; q++)
+      box(stick, ink, s * 0.017, 0.397 + 0.0035 * q, 0.094, 0.017, 0.002, 0.003)
+    rod(
+      stick,
+      brass,
+      [s * 0.028, 0.365, 0.013],
+      [s * 0.04, 0.385, 0.035],
+      0.006,
+    )
+    rod(stick, brass, [s * 0.04, 0.385, 0.035], [s * 0.04, 0.403, 0.061], 0.006)
     pilotHands({ root: stick, side: s, ball, rod, emit })
+    const sleeve = stick.getObjectByName('hakuji-grip-' + s)
+    panel(
+      sleeve,
+      0x181e36,
+      s * 0.047,
+      0.165,
+      0.41,
+      0.117,
+      0.121,
+      0.118,
+      0.054,
+      'skin',
+    )
+    const upperArm = new T.CatmullRomCurve3([
+      new V(s * 0.047, 0.153, 0.399),
+      new V(s * 0.049, 0.182, 0.491),
+      new V(s * 0.032, 0.245, 0.587),
+      new V(-s * 0.022, 0.34, 0.743),
+      new V(-s * 0.068, 0.41, 0.823),
+    ])
+    emit(
+      sleeve,
+      new T.TubeGeometry(upperArm, 10, 0.069, 16),
+      0x181e36,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      null,
+      'skin',
+    )
+    cylinder(stick, rubber, 0, 0.167, 0, 0.052, 0.039, 0.064, null, 18)
+    cylinder(stick, steel, 0, 0.182, 0, 0.046, 0.009, 0.05, null, 18)
     cylinder(stick, ink, 0, 0, 0, 0.084, 0.163, 0.091, undefined, 32)
     for (let j = 0; j < 7; j++)
       cylinder(
@@ -498,8 +383,8 @@ export function buildPod() {
         [s * (0.08 + j * 0.034), -0.565, -0.35],
         [s * (0.35 + j * 0.044), -0.76, -0.32],
         [s * (0.802 + j * 0.038), -0.501, -0.32],
-        [s * (0.81 + j * 0.026), -0.12, -0.65],
-        [s * 0.776, -0.1, -0.94],
+        [s * (0.81 + j * 0.026), -0.29, -0.65],
+        [s * 0.776, -0.306, -0.94],
       ]
       const curve = new T.CatmullRomCurve3(pts.map((p) => new V(...p)))
       emit(
@@ -520,24 +405,53 @@ export function buildPod() {
         )
     }
   }
-  const reach = reachControls({
-    root,
-    rod,
-    emit,
-    marks,
-    lever,
-    ball,
-    cylinder,
-    box,
-  })
+  const reach = reachControls({ root, rod, emit, marks, lever })
   done()
+  const metals = new Set(),
+    printed = []
+  root.traverse((o) => {
+    if (o.material?.userData.hallLight) metals.add(o.material)
+    if (
+      o.isMesh &&
+      o.material?.isMeshBasicMaterial &&
+      o.material.map &&
+      o !== lcd &&
+      o !== powerKey &&
+      o !== capFrame.status
+    )
+      printed.push(o.material)
+  })
   function drive(stage, age, f, time, busy) {
+    failure = false
+    for (const col of columns) col.rotation.set(0, 0, 0)
+    // Switch contact, illuminated bezels, voltage ramp and LCD in that
+    // order. A cool reflection identifies the unpowered switch in the dark.
+    blackout.visible = false
+    const ramp = (start, end) =>
+      stage < 2 ? 0 : stage > 2 ? 1 : T.MathUtils.smoothstep(age, start, end)
+    const bulbs = ramp(0.03, 0.24),
+      dials = ramp(0.15, 0.52),
+      screens = ramp(0.28, 0.65)
+    standby.visible = stage < 2
+    bright.color.setScalar(0.0009 + 0.92 * bulbs)
+    for (const mat of printed) mat.color.setScalar(0.018 + 0.92 * dials)
+    lcd.material.color.setScalar(screens)
+    powerKey.material.color.setScalar(
+      (stage === 1 ? 0.137 : 0.054) + 0.931 * bulbs,
+    )
+    lens.live.value = bulbs
+    capFrame.update(stage, time, bulbs)
+    aux(stage, screens)
+    key.color.setHex(0xffe2c5)
+    rim.color.setHex(0x60bcff)
+    amber.color.setHex(0xff8b21)
+    spill.color.setHex(0x3fddff)
+    for (const material of metals)
+      material.userData.hallLight.value = 0.071 + 0.431 * bulbs
     moving.position.z = stage > 1 || (stage === 1 && busy) ? -0.012 : 0
-    meters[0].rotation.z =
-      stage > 1 || (stage === 1 && busy)
-        ? -0.755 + 0.027 * Math.cos(time * 13)
-        : 1.05
-    lever.rotation.x = -0.79 + 1.59 * (stage < 2 ? 0 : stage === 2 ? f : 1)
+    const travel = stage < 2 ? 0 : stage === 2 ? f : 1
+    lever.rotation.x = -0.79 + 1.59 * travel
+    deck.update(dials, travel)
     gem.position.z = 0.08 - (stage > 3 || (stage === 3 && f > 0) ? 0.019 : 0)
     lens.lamp.value = stage < 3 ? 0.025 : stage === 3 ? 0.63 + 0.43 * f : 0.83
     reach(stage, age, f, time, busy)
@@ -556,25 +470,110 @@ export function buildPod() {
       beam.material.opacity = 0.43 + 0.25 * Math.sin(time * 5)
       beam.material.color.setHex(stage === 1 ? 0x91fdff : 0xffd475)
     }
-    const light = stage > 1 || (stage === 1 && busy)
-    spill.intensity = light ? 0.19 : 0.042
-    amber.intensity = stage >= 3 ? 0.082 + 0.029 * Math.sin(time * 6) : 0.016
-    key.intensity = stage === 0 ? 1.03 : 1.17
+    spill.intensity = 0.0032 + 0.053 * bulbs
+    amber.intensity =
+      stage >= 3 ? 0.058 + 0.013 * Math.sin(time * 6) : 0.006 * bulbs
+    brassGlow.opacity =
+      stage < 3 ? 0.066 * bulbs : stage === 3 ? 0.19 + 0.17 * f : 0.26
+    iceGlow.opacity = 0.096 * bulbs
+    key.intensity = 0.19 + 1.25 * bulbs
+    moon.intensity = 0.146 + 0.52 * dials
+    rim.intensity = 0.155 + 1.2 * screens
+    scan(stage, age, time, screens)
     monitor.draw(stage, age, f)
+  }
+  // C074. No input during the loss-of-control shot. The pilot yanks
+  // twice against the dead hydraulics, then falls with the pitching hull.
+  let failure = false
+  function emergency(t, u) {
+    const { sin, cos } = Math
+    const step = (a, b) => T.MathUtils.smoothstep(u, a, b)
+    const tug = (a, b, c, d) => step(a, b) - step(c, d)
+    const pull = tug(0.03, 0.23, 0.31, 0.47) + tug(0.45, 0.64, 0.72, 0.89)
+    const drop = step(0.64, 0.995)
+    const tremor = 0.22 + 0.54 * pull + 0.81 * drop
+    const pulse = 0.5 + 0.5 * cos(t * 11)
+    const level = 1 - 0.88 * step(0.83, 1)
+    if (!failure) {
+      reach(5, t, 1, t, false)
+      blackout.visible = true
+      standby.visible = false
+      lcd.material.color.setScalar(1)
+      lens.live.value = 0.55
+      bright.color.setScalar(0.33)
+      powerKey.material.color.setScalar(0.18)
+      for (const m of printed) m.color.setScalar(0.63)
+      moon.intensity = 0.49
+      rim.intensity = 0.68
+      beam.visible = false
+      moving.position.z = -0.012
+      gem.position.z = 0.061
+      failure = true
+    }
+    for (let i = 0; i < 2; i++) {
+      const k = i * 2 - 1
+      columns[i].rotation.set(
+        (0.224 + 0.037 * k) * pull + 0.021 * sin(t * 37 + k) * tremor,
+        0,
+        k * (0.051 * pull + 0.039 * sin(19 * t + k) * tremor),
+      )
+    }
+    capFrame.update(6, t)
+    aux(6)
+    scan(6, t, t)
+    lens.lamp.value = 0.035 * pulse
+    brassGlow.opacity = iceGlow.opacity = 0.025
+    lever.rotation.x = 0.75 + 0.036 * sin(t * 29)
+    deck.update(level * (1 - step(0.1, 0.73)), 1, true)
+    for (const m of metals) m.userData.hallLight.value = 0.29 * level
+    key.color.setHex(0xff6044)
+    key.intensity = (1.52 + 0.44 * pulse) * level
+    amber.color.setHex(0xff1f0c)
+    amber.intensity = (0.14 + 0.155 * pulse) * level
+    spill.color.setHex(0xff2306)
+    spill.intensity = (0.22 + 0.29 * pulse) * level
+    rim.color.setHex(0xff4a29)
+    monitor.draw(6, t, u)
+    camera.position.set(
+      0.027 * sin(19 * t) * tremor,
+      -0.238 + 0.017 * sin(38 * t) * tremor - 0.073 * drop,
+      0.371 + 0.069 * pull - 0.086 * drop,
+    )
+    camera.fov = camera.aspect < 0.95 ? 79 : 43
+    camera.lookAt(
+      0.038 * sin(13 * t) * tremor,
+      -0.447 - 0.036 * pull + 0.122 * drop,
+      -0.93,
+    )
+    camera.rotateZ(0.047 * sin(t * 12) * tremor + 0.255 * drop)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
   }
   function dispose() {
     const mats = new Set(),
       geos = new Set(),
       textures = new Set()
     scene.traverse((m) => {
-      if (m.isMesh) {
-        geos.add(m.geometry)
+      if (m.isMesh || m.isSprite) {
+        if (m.isMesh) geos.add(m.geometry)
         mats.add(m.material)
         if (m.material.map) textures.add(m.material.map)
       }
     })
     for (const x of [...geos, ...mats, ...textures]) x.dispose()
+    key.shadow.dispose()
     monitor.dispose()
   }
-  return { scene, camera, drive, marks, dispose, lever, gem, monitor }
+  return {
+    scene,
+    camera,
+    map: flat.map,
+    drive,
+    emergency,
+    marks,
+    dispose,
+    lever,
+    gem,
+    monitor,
+  }
 }

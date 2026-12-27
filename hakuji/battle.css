@@ -287,3 +287,75 @@
     height: 5px;
   }
 }
+/* Leave the flight deck's compass and projected target unobstructed. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hk-duel.hk-cockpit .hk-readout {
+    width: clamp(116px, calc(25vw - var(--pad) - 12px), 220px);
+  }
+  .hk-duel.hk-cockpit .hk-health {
+    display: block;
+  }
+  .hk-duel.hk-cockpit .hk-health > div {
+    gap: 0.17em;
+    padding-bottom: 0.32em;
+  }
+  .hk-duel.hk-cockpit .hk-meter {
+    font-size: 11px;
+    gap: 0.35em;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 360px) {
+  .hk-duel .hk-health {
+    font-size: 11px;
+    gap: 0.42em;
+  }
+}
+/* Keep the camera toggle next to Pause, clear of both thumb controls. */
+#hakuji .hk-duel .hk-view {
+  position: absolute;
+  top: var(--hj-top);
+  right: calc(var(--hj-edge) + 40px + 4 * clamp(13px, 1vw, 17px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-width: 7em;
+  min-height: 42px;
+  color: var(--cyan);
+  background: #091a2ccf;
+  border-color: #8ae6f285;
+  backdrop-filter: blur(9px);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+#hakuji .hk-duel:not([data-mode='fight']) .hk-view {
+  display: none;
+}
+.hk-view kbd {
+  padding: 0.09em 0.38em;
+  font: 650 0.85em/1.35 monospace;
+  color: white;
+  border: 1px solid #ffffff6b;
+  border-radius: 3px;
+}
+#hakuji .hk-duel .hk-view:active {
+  background: #215472;
+}
+@media (pointer: coarse) {
+  .hk-view kbd {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait), (max-width: 505px) {
+  #hakuji .hk-duel .hk-view {
+    top: calc(var(--hj-top) + 50px);
+    right: var(--hj-edge);
+    min-width: 84px;
+    padding: 8px;
+  }
+  .hk-view kbd {
+    display: none;
+  }
+}

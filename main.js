@@ -3472,6 +3472,13 @@ function render(shot = null) {
       ),
     )
   lighting(shot?.minute)
+  // The comet trips the festival lighting. The next normal draw restores
+  // the exact brightness for its time of day, even after a skip or a quit.
+  if (shot?.blackout) {
+    glow.opacity *= 1 - shot.blackout
+    lights.forEach((m) => (m.emissiveIntensity *= 1 - shot.blackout))
+    previous = -1
+  }
   counterGlow(inside)
   haruHome.update(time, p, night, counterLight, shot?.minute ?? save.minute)
   solar.sunRay.value.subVectors(sun.position, sun.target.position).normalize()

@@ -1,9 +1,12 @@
 // Two continuous spaces connected by the cradle track. All lengths in metres.
 // The pilot is a second pose of the walking rig, not a second game actor.
+import { createFlightDeck } from './visor.js'
+import { createVisorView } from './visorView.js'
 import * as T from 'three'
 import { rig, random } from './modelParts.js'
 import { createMecha, createBeast } from './models.js'
 import { createArena } from './arena.js'
+import { drop, touchdown, seal, closed, docked } from './boarding.js'
 import { buildRoute } from './liftRoute.js'
 import { buildSilo } from './liftSilo.js'
 
@@ -96,22 +99,66 @@ function pilot(seat, hero) {
   const arms = hero.arms.map(dupe),
     elbows = hero.elbows.map(dupe),
     knot = dupe(hero.knot)
+  const legs = hero.legs.map(dupe),
+    knees = hero.knees.map(dupe),
+    feet = hero.feet.map(dupe)
+  const hip = pivot.position.y
   function pose(t) {
     const wind = smoothstep(t, 3.25, 3.9) * (1 - smoothstep(t, 6.7, 7.8))
-    const reach = smoothstep(t, 15.24, 16.45)
-    const bow = -0.06 + 0.09 * wind - 0.09 * reach + 0.013 * sin(4.4 * t)
+    const air =
+      smoothstep(t, drop, 15.49) * (1 - smoothstep(t, 16.03, touchdown))
+    const reach = smoothstep(t, 15.36, 16.49)
+    const bend = smoothstep(t, 14.96, 15.92)
+    const unfold = smoothstep(t, 15.13, 16.33)
+    const brace = smoothstep(t, 17.5, 17.96) * (1 - smoothstep(t, 18.69, 19.34))
+    const impact = Math.max(0, t - touchdown)
+    const dip = sin(impact * 13) * Math.exp(-impact * 5.4)
+    const bow =
+      -0.06 +
+      0.09 * wind +
+      0.097 * reach -
+      0.21 * air -
+      0.31 * dip +
+      0.048 * brace +
+      0.013 * sin(4.4 * t)
+    pivot.position.y = hip - 0.182 * reach
+    pivot.position.z = 0.115 * (1 - reach)
     trunk.rotation.set(bow, 0, 0)
     head.rotation.set(
-      -bow + 0.045 + 0.18 * smoothstep(t, 7.2, 8.7),
+      -bow +
+        0.045 +
+        0.18 * smoothstep(t, 7.2, 8.7) -
+        0.48 * smoothstep(t, 13.6, 14.59) +
+        0.268 * reach -
+        0.124 * dip,
       -0.07 * sin(2 * t),
       0,
     )
     for (const [j, k] of sides.entries()) {
-      arms[j].rotation.set(0.19 + 0.18 * reach, 0, k * 0.1)
-      elbows[j].rotation.set(0.73 + 0.55 * reach, k * (0.37 - 0.25 * reach), 0)
+      legs[j].rotation.set(1.205 + 0.342 * bend + 0.226 * air, 0.025 * k, 0)
+      knees[j].rotation.x = -2.81 + 1.184 * unfold
+      feet[j].rotation.set(
+        0.12 - 0.084 * reach - 0.29 * air,
+        k * (0.11 - 0.073 * reach),
+        0,
+      )
+      arms[j].rotation.set(
+        0.19 + 0.037 * reach + 0.62 * air - 0.14 * dip,
+        0,
+        k * (0.1 + 0.67 * air + 0.09 * reach),
+      )
+      elbows[j].rotation.set(
+        0.73 + 0.64 * reach - 0.41 * air,
+        k * (0.37 - 0.32 * reach),
+        0,
+      )
     }
     if (!hero.young)
-      knot.rotation.set(-wind * 1.3, 0, 0.12 * wind * sin(t * 17))
+      knot.rotation.set(
+        -wind * 1.3 + air * 0.94,
+        0,
+        0.12 * (wind + air) * sin(t * 17),
+      )
   }
   pose(0)
   return pose
@@ -119,6 +166,7 @@ function pilot(seat, hero) {
 
 export function createLift({
   mode,
+  host,
   hero,
   sfx = () => {},
   caption = () => {},
@@ -178,14 +226,20 @@ export function createLift({
     setCamera,
     random: random(57),
   }
+  const beast = up ? createBeast() : null
   const stage = up
     ? buildSilo({
         ...props,
         arena: createArena(scene, { launch: true }),
-        beast: createBeast(),
+        beast,
       })
     : buildRoute(props)
   context.done()
+  const feed =
+    up && host ? createVisorView({ mode: 'up', mecha, scene, beast }) : null
+  const destination = new T.Vector3()
+  let deck = null,
+    onboard = false
   const cues = up
     ? [
         [0, 'lock', 'ハル「田んぼ、開けてよかよ！」'],
@@ -196,7 +250,8 @@ export function createLift({
         [5.39, 'bell'],
         [5.93, 'engine', 'ハル「白磁一号、発進！」'],
         [6.48, 'hiss'],
-        [8.49, 'smash', ''],
+        [6.97, 'splash'],
+        [8.49, 'shock', ''],
       ]
     : [
         [0, 'lock'],
@@ -207,22 +262,40 @@ export function createLift({
         [3.53, 'engine'],
         [6.57, 'bell'],
         [7.08, 'hiss'],
-        [7.63, 'smash'],
+        [7.63, 'gate'],
         [8.09, 'lock'],
         [8.73, 'lock'],
         [8.81, '', 'ハル「白磁一号……あんたの出番が来たばい」'],
         [10.69, 'click'],
         [12.52, 'hiss', ''],
         [13.3, 'lock'],
-        [13.52, 'engine'],
-        [14.92, 'lock'],
-        [15.87, 'hiss'],
-        [16.56, 'lock'],
+        [13.59, 'servo'],
+        [14.08, 'lock'],
+        [14.41, 'hiss'],
+        [drop - 0.1, 'switch'],
+        [drop, 'fall'],
+        [15.82, 'servo'],
+        [touchdown, 'hit'],
+        [touchdown + 0.09, 'hiss'],
+        [17.38, 'lock'],
+        [17.56, 'servo'],
+        [18.22, 'rumble'],
+        [19.18, 'lock'],
+        [seal, 'hiss'],
+        [19.93, 'lock'],
+        [20.36, 'gate'],
+        [20.85, 'rattle'],
+        [closed - 0.08, 'shock'],
       ]
   stage(0, 0)
   return {
     scene,
-    camera,
+    get camera() {
+      return onboard ? feed.camera : camera
+    },
+    get overlay() {
+      return onboard ? deck : null
+    },
     update(dt) {
       if (ended || disposed) return
       time += dt
@@ -232,7 +305,29 @@ export function createLift({
         if (text !== undefined) caption(text)
       }
       stage(time, dt)
-      if (time >= (up ? 10.5 : 17)) {
+      if (feed) {
+        onboard = time >= 5.79 && time < 7.78
+        if (onboard) {
+          deck ??= createFlightDeck(host, 'up')
+          feed.frame({ lift: time, aspect: innerWidth / innerHeight })
+          const speed = time < 6 ? 0 : 19 - 10.72 * (time - 6)
+          const target =
+            time > 6.43
+              ? beast.anchors.core.getWorldPosition(destination)
+              : null
+          deck.frame({
+            camera: feed.camera,
+            clock: time,
+            speed,
+            target,
+            distance: destination.distanceTo(feed.camera.position),
+          })
+        } else if (deck) {
+          deck.dispose()
+          deck = null
+        }
+      }
+      if (time >= (up ? 10.5 : docked)) {
         ended = true
         caption('')
         finish()
@@ -241,6 +336,7 @@ export function createLift({
     dispose() {
       if (disposed) return
       disposed = true
+      deck?.dispose()
       // Keep every mesh, portrait and texture that belongs to the main game.
       const shared = new Set(),
         released = new Set()

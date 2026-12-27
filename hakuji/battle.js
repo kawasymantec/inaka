@@ -1,140 +1,16 @@
 import { openSky } from './finishes.js'
 import * as T from 'three'
 import { createMecha, createBeast } from './models.js'
-import { createCombat, gateSeconds } from './battleRules.js'
+import { mesh, novaGate, beam } from './fieldGate.js'
+import { createCombat } from './battleRules.js'
 import { createArena } from './arena.js'
 import { battleHud } from './battleHud.js'
+import { createFlightDeck } from './visor.js'
 const { sin, cos, PI } = Math
 const { lerp, clamp } = T.MathUtils
 const V = T.Vector3
 const yaxis = new V(0, 1, 0)
 
-function mesh(parent, geo, color, alpha = 1) {
-  const obj = new T.Mesh(
-    geo,
-    new T.MeshBasicMaterial({
-      color,
-      transparent: alpha < 1,
-      depthWrite: alpha === 1,
-      opacity: alpha,
-      blending: alpha < 1 ? T.AdditiveBlending : T.NormalBlending,
-      side: T.DoubleSide,
-    }),
-  )
-  parent.add(obj)
-  return obj
-}
-function novaGate(scene) {
-  const root = new T.Group(),
-    frames = []
-  root.visible = false
-  scene.add(root)
-  const swirl = { value: 0 }
-  const dark = new T.Mesh(
-    new T.CircleGeometry(11.7, 8),
-    new T.ShaderMaterial({
-      uniforms: { swirl },
-      side: T.DoubleSide,
-      vertexShader:
-        'varying vec2 p; void main(){p=(uv-.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: [
-        'varying vec2 p;uniform float swirl;void main(){',
-        'float r=length(p);float a=atan(p.y,p.x)+r*4.-swirl*.7;',
-        'float d=sin(7.*a+swirl)*.06+sin(a*13.-swirl*.5)*.03;',
-        'float w=pow(.5+.5*cos((r+d)*41.-swirl*2.6),6.);',
-        'vec3 ink=mix(vec3(.003,.009,.053),vec3(.012,.27,.582),r*r*r*r);',
-        'vec3 glow=vec3(.012,.39,1.)*(w*.31+pow(r,12.)+.48*pow(1.-r,5.));',
-        'gl_FragColor=vec4(ink+glow,1.);',
-        '#include <colorspace_fragment>',
-        '}',
-      ].join('\n'),
-    }),
-  )
-  root.add(dark)
-  dark.rotation.z = PI / 8
-  const ring = mesh(
-    root,
-    new T.RingGeometry(11.3, 13.5, 8, 1, PI / 8),
-    0x3ecfff,
-    0.28,
-  )
-  ring.position.z = 0.04
-  for (let i = 0; i < 8; i++) {
-    const a = (PI * i) / 4
-    const edge = mesh(root, new T.BoxGeometry(9.28, 0.49, 0.66), 0x406595)
-    edge.position.set(11.32 * sin(a), 11.32 * cos(a), 0.12)
-    edge.rotation.z = -a
-    frames.push(edge)
-    const line = mesh(root, new T.BoxGeometry(8.65, 0.088, 0.16), 0x97eaff)
-    line.position.set(10.85 * sin(a), 10.85 * cos(a), 0.16)
-    line.rotation.z = -a
-    const star = mesh(root, new T.OctahedronGeometry(0.62), 0xb7ffff)
-    star.position.set(12.3 * sin(a + PI / 8), 12.3 * cos(a + PI / 8), 0.28)
-  }
-  const spirals = []
-  for (let i = 0; i < 6; i++) {
-    const thread = mesh(
-      root,
-      new T.RingGeometry(
-        5 + i * 0.72,
-        5.11 + i * 0.72,
-        8,
-        1,
-        PI * i * 0.4,
-        PI * 1.4,
-      ),
-      0x62eeff,
-      0.47,
-    )
-    thread.position.z = 0.2 + i * 0.041
-    spirals.push(thread)
-  }
-  return {
-    root,
-    animate(s) {
-      swirl.value = s.time
-      const n = Math.floor(((gateSeconds - s.gate) * 8) / gateSeconds)
-      frames.forEach((q, i) =>
-        q.material.color.setHex(i < n ? 0xd0ffff : 0x4873ab),
-      )
-      spirals.forEach(
-        (q, i) => (q.rotation.z = s.time * (i % 2 === 1 ? 0.34 : -0.26)),
-      )
-      if (s.mode === 'gate')
-        root.scale.setScalar(
-          0.012 + 0.988 * clamp((s.elapsed - 1.1) / 1.8, 0, 1),
-        )
-      else
-        root.scale.setScalar(
-          (0.69 + (0.31 * (root.position.y - 9.2)) / 8.8) *
-            (1 + 0.015 * sin(s.time * 6)),
-        )
-    },
-  }
-}
-
-function beam(scene, tint) {
-  const root = new T.Group()
-  scene.add(root)
-  root.visible = false
-  for (let [r, c, a] of [
-    [0.58, 0xfffbdb, 1],
-    [1, tint, 0.76],
-    [1.8, tint, 0.24],
-    [2.8, tint, 0.065],
-  ]) {
-    mesh(root, new T.CylinderGeometry(r, r * 0.72, 1, 12), c, a)
-  }
-  const dir = new V()
-  return (from, to, w) => {
-    root.visible = !!w
-    if (!w) return
-    dir.subVectors(to, from)
-    root.scale.set(w, dir.length(), w)
-    root.position.copy(from).lerp(to, 0.5)
-    root.quaternion.setFromUnitVectors(yaxis, dir.normalize())
-  }
-}
 function sparks(scene) {
   const pieces = new T.InstancedMesh(
     new T.OctahedronGeometry(1),
@@ -224,13 +100,47 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
     dragDelay = 0,
     disposed = false,
     result = '',
-    walk = 0,
-    burst = 0
-  const hud = battleHud(host, sim, (dx, dy) => {
-    camOffset = clamp(camOffset + dx, -1.3, 1.3)
-    elev = clamp(elev + dy, -5.8, 9)
-    dragDelay = 1.45
-  })
+    burst = 0,
+    cockpit = false,
+    deck = null,
+    visor = null
+  const target = new V()
+  const inCabin = () => cockpit && sim.mode === 'fight'
+  function switchView() {
+    if (sim.mode !== 'fight') return cockpit
+    if (!deck) {
+      deck = createFlightDeck(host, 'fight')
+      visor = new T.PerspectiveCamera(68, camera.aspect, 0.16, camera.far)
+      // Only the forearms can enter the field of view of the head camera.
+      // Separate layers preserve the complete suit for all exterior shots.
+      camera.layers.enable(1)
+      haru.root.traverse((o) => {
+        if (o.isMesh) o.layers.set(1)
+      })
+      for (const forearm of [
+        haru.anchors.leftForearm,
+        haru.anchors.rightForearm,
+      ])
+        forearm.traverse((o) => {
+          if (o.isMesh) o.layers.set(0)
+        })
+    }
+    cockpit = !cockpit
+    camOffset = elev = dragDelay = 0
+    sfx('switch', 0.56)
+    return cockpit
+  }
+  const lastStride = new Map()
+  const hud = battleHud(
+    host,
+    sim,
+    (dx, dy) => {
+      camOffset = clamp(camOffset + dx, -1.3, 1.3)
+      elev = clamp(elev + dy, -5.8, 9)
+      dragDelay = inCabin() ? 0.46 : 1.45
+    },
+    switchView,
+  )
   function event(name) {
     if (['win', 'broken', 'timeout'].includes(name)) {
       result = name
@@ -238,21 +148,22 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
     }
     const sounds = {
       hit: 'hit',
-      combo: 'smash',
-      hurt: 'smash',
-      crack: 'smash',
+      combo: 'hit',
+      hurt: 'hit',
+      crack: 'crack',
       stagger: 'bell',
       guard: 'click',
-      throw: 'step',
-      slam: 'smash',
+      throw: 'servo',
+      slam: 'shock',
       beam: 'laser',
-      charge: 'laser',
-      warn: 'bell',
-      gate: 'laser',
+      charge: 'rumble',
+      warn: 'alarm',
+      gate: 'gate',
       link: 'bell',
       blast: 'gun',
-      open: 'bell',
+      open: 'roar',
       dodge: 'step',
+      swing: 'servo',
     }
     if (sounds[name]) sfx(sounds[name])
     if (['hit', 'combo', 'hurt', 'crack', 'slam', 'blast'].includes(name)) {
@@ -364,6 +275,48 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
       tmp.copy(aim).addScaledVector(yaxis, shake * sin(sim.time * 73)),
     )
   }
+  // Keep the chase camera running for the throw and other cinematic beats.
+  // The head lens follows the articulated eye while a stabilised reticle
+  // stays on the beast's chest, independent of the pilot's shoulder swing.
+  function headView(speed) {
+    const active = inCabin()
+    const distance = A.distanceTo(B)
+    monster.anchors.core.getWorldPosition(target)
+    if (active) {
+      const near = 1 - T.MathUtils.smoothstep(distance, 5.4, 14.5)
+      const portrait = 1 - T.MathUtils.smoothstep(camera.aspect, 0.48, 1.13)
+      haru.anchors.head.localToWorld(visor.position.set(0, 0.028, 1.076))
+      // The beast's snout projects four metres beyond the combat pivot.
+      // Ease the optical centre backwards on the viewing axis at grappling
+      // distance so neither the beak nor the crystal spines cross the lens.
+      const range = Math.hypot(
+        visor.position.x - target.x,
+        visor.position.z - target.z,
+      )
+      const retreat = Math.log1p(Math.exp(7.8 - range))
+      visor.position.x -= retreat * sin(p.yaw)
+      visor.position.z -= retreat * cos(p.yaw)
+      visor.position.y += shake * 0.42 * sin(sim.time * 73)
+      visor.fov = 54 + near * 18 + portrait * 28
+      // Put the sight line above the console, at 39% of the screen.
+      visor.setViewOffset(camera.aspect, 1, 0, 0.11, camera.aspect, 1)
+      visor.lookAt(target)
+      visor.rotateY(camOffset * 0.235)
+      visor.rotateX(elev * 0.027)
+      visor.rotateZ(0.041 * shake * cos(sim.time * 51))
+      visor.updateMatrixWorld()
+    }
+    deck.frame({
+      camera: visor,
+      clock: sim.time,
+      hp: sim.hp,
+      alert: !!sim.warning,
+      speed,
+      distance,
+      target,
+      active,
+    })
+  }
   function update(dt, initial = false) {
     if (disposed) return
     dt = clamp(dt, 0, 0.15)
@@ -377,6 +330,7 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
       return
     }
     const { mode: m, elapsed: t, phase } = sim
+    const speed = deck && dt ? Math.hypot(p.x - A.x, p.z - A.z) / dt : 0
     A.set(p.x, p.y, p.z)
     B.set(e.x, e.y, e.z)
     haru.root.position.copy(A)
@@ -398,18 +352,25 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
       weak: phase === 2,
       crystals: sim.crystals,
     })
-    for (const [v, speed] of [
-      [A, p.speed],
-      [B, e.speed],
+    for (const [v, speed, actor] of [
+      [A, p.speed, haru],
+      [B, e.speed, monster],
     ]) {
       if (v.y < 1.5 && arena.smash(v, 2.54)) {
         sfx('smash')
         shake = 0.36
         fx.burst(tmp.copy(v).addScaledVector(yaxis, 1), 0xbe9578, 50, 1.5)
       }
-      if (speed > 0.48 && sim.time >= walk) {
-        walk = sim.time + 0.49
-        sfx('step')
+      // Footfall is the exact half-cycle when the raised knee straightens.
+      const stride = actor.anchors.stride
+      const landed = lastStride.get(actor) !== stride
+      lastStride.set(actor, stride)
+      if (landed && Math.abs(speed) > 0.48 && v.y < 0.55) {
+        const distance = camera.position.distanceTo(v)
+        const weight =
+          actor === haru ? 0.88 : Math.min(0.81, 16 / Math.max(1, distance))
+        sfx('step', weight, stride % 2 ? 0.12 : -0.12)
+        shake = Math.max(shake, 0.075 * weight)
         fx.burst(
           tmp.copy(v).addScaledVector(yaxis, 0.09),
           Math.abs(v.x) < 26 ? 0xb0d8d9 : 0xcca87b,
@@ -486,13 +447,15 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
     }
     fx.update(dt)
     follow(dt, initial)
-    arena.update(dt, camera)
+    if (deck) headView(speed)
+    arena.update(dt, inCabin() ? visor : camera)
     hud.draw(dt)
   }
   function dispose() {
     if (disposed) return
     disposed = true
     hud.dispose()
+    deck?.dispose()
     const resources = new Set()
     scene.traverse((node) => {
       if (node.isInstancedMesh) resources.add(node)
@@ -509,5 +472,16 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
     scene.clear()
   }
   update(0, true)
-  return { scene, camera, update, dispose, pause: hud.pause }
+  return {
+    scene,
+    get camera() {
+      return inCabin() ? visor : camera
+    },
+    get overlay() {
+      return inCabin() ? deck : null
+    },
+    update,
+    dispose,
+    pause: hud.pause,
+  }
 }

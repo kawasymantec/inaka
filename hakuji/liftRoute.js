@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { boarding, seal, closed } from './boarding.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { deckLights } from './floodlights.js'
 import { group } from './modelParts.js'
@@ -93,7 +94,8 @@ function shaft({ root, box, rod, cylinder, lamp }) {
 function sled(props) {
   const { root, hero, pilot, box, cylinder, rod, emit, ball, lamp } = props
   const g = group(root)
-  const sitter = pilot(g, hero)
+  const riding = group(root),
+    sitter = pilot(riding, hero)
   const pad = new RoundedBoxGeometry(0.715, 0.108, 0.72, 4, 0.053)
   emit(g, pad, 0x29406a, 0, 0.065, 0)
   box(g, black, 0, -0.028, 0, 0.759, 0.066, 0.763)
@@ -167,9 +169,11 @@ function sled(props) {
   }
   return {
     g,
+    riding,
     pose(t) {
       sitter(t)
-      const loosen = 1 - smoothstep(t, 2.48, 3.14)
+      const loosen =
+        1 - smoothstep(t, 2.48, 3.14) + 2.43 * smoothstep(t, 14.05, 14.61)
       for (const [i, k] of side.entries())
         belt[i].rotation.y = -k * 0.62 * loosen
     },
@@ -781,9 +785,9 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
   mist.frustumCulled = false
   g.add(mist)
   return (t) => {
-    g.visible = t >= 7 && t < 15.08
+    g.visible = t >= 7
     if (!g.visible) return
-    link.visible = t < 8 || t >= 13.5
+    link.visible = t < 8
     const release = smoothstep(t, 12.71, 13.36)
     for (const [i, k] of side.entries()) {
       clamps[i].position.x = k * 0.59 * release
@@ -822,495 +826,13 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
   }
 }
 
-function hab({ root, box, cylinder, rod, lamp, emit }) {
-  // Cut away the starboard skin for the profile camera. All coordinates
-  // are in the docking cradle's frame; Haru faces -Z and the lens is at +X.
-  const g = group(root),
-    grips = group(g),
-    shutters = [],
-    panels = []
-  const graphite = 0x0c121b,
-    gun = 0x303445,
-    alloy = 0x595b60,
-    bronze = 0x83542c
-  const copper = 0x963523,
-    gold = -0xff9b24,
-    hot = -0xffd57a,
-    blue = -0x48dfff
-  function pad(p, c, x, y, z, w, h, d, r = 0.012, angles = null) {
-    emit(
-      p,
-      new RoundedBoxGeometry(
-        w,
-        h,
-        d,
-        1,
-        Math.min(r, w * 0.45, h * 0.45, d * 0.45),
-      ),
-      c,
-      x,
-      y,
-      z,
-      1,
-      1,
-      1,
-      angles,
-    )
-  }
-  function bolt(p, x, y, z, r = 0.012) {
-    cylinder(p, black, x, y, z, r * 1.56, 0.013, r * 1.56, [0, 0, PI / 2], 12)
-    cylinder(p, steel, x + 0.009, y, z, r, 0.011, r, [0, 0, PI / 2], 6)
-  }
-  function hose(p, c, points, r) {
-    const path = new T.CatmullRomCurve3(
-      points.map((pt) => new T.Vector3(...pt)),
-    )
-    emit(
-      p,
-      new T.TubeGeometry(path, points.length * 3, r, 9, false),
-      c,
-      0,
-      0,
-      0,
-    )
-  }
-  // The glass panels have a dark neutral base, so the strip lights and
-  // service lights reflected across them leave a clear silhouette.
-  function texture(width, height, paint) {
-    if (typeof document === 'undefined') return null
-    const el = document.createElement('canvas')
-    el.width = width
-    el.height = height
-    paint(el.getContext('2d'), width, height)
-    const map = new T.CanvasTexture(el)
-    map.colorSpace = T.SRGBColorSpace
-    map.anisotropy = 4
-    return map
-  }
-  function glass(parent, map, x, y, z, w, h) {
-    const face = new T.Mesh(
-      new T.PlaneGeometry(w, h),
-      new T.MeshBasicMaterial({ map }),
-    )
-    face.position.set(x, y, z)
-    face.rotation.y = PI / 2
-    parent.add(face)
-    return face
-  }
-  const dusk = texture(768, 448, (p, w, h) => {
-    const grad = p.createLinearGradient(0, 0, 0, h)
-    for (const [t, col] of [
-      [0, '#050811'],
-      [0.43, '#102a3b'],
-      [0.7, '#0c2131'],
-      [1, '#090e18'],
-    ])
-      grad.addColorStop(t, col)
-    p.fillStyle = grad
-    p.fillRect(0, 0, w, h)
-    for (let j = 0; j < 130; j++) {
-      const x = (j * 167.131) % w,
-        y = 35 + ((j * 78.421) % 352)
-      p.fillStyle = j % 5 ? '#85c6f812' : '#46ccff53'
-      p.fillRect(x, y, 1 + (j % 4), 2 + (j % 5))
-    }
-    for (let j = 0; j < 9; j++) {
-      p.fillStyle = '#020a1666'
-      p.fillRect(j * 91, 0, j % 3 ? 4 : 15, h)
-      p.fillStyle = '#31596b88'
-      p.fillRect(j * 91, 0, 1, h)
-    }
-    for (let j of [56, 232, 385]) {
-      p.fillStyle = '#070d19'
-      p.fillRect(0, j, w, 6)
-      p.fillStyle = '#34516b'
-      p.fillRect(0, j + 6, w, 1)
-    }
-    p.transform(1, 0, -0.205, 1, 0, 0)
-    for (let j of [63, 127, 396, 577, 695]) {
-      p.fillStyle = '#61c2fa0d'
-      p.fillRect(j, 0, 32, h)
-      p.fillStyle = '#b6e9fc09'
-      p.fillRect(j + 11, 0, 29, h)
-      p.fillStyle = '#e4f7ff1c'
-      p.fillRect(j, 0, 1, h)
-    }
-  })
-  // Two live displays share a single drawing of the alignment target and
-  // its bus telemetry. Use a genuine emissive face recessed behind the bezel.
-  const display = texture(512, 320, (p, w, h) => {
-    const bg = p.createLinearGradient(0, 0, w, h)
-    bg.addColorStop(0, '#012639')
-    bg.addColorStop(0.45, '#017898')
-    bg.addColorStop(1, '#012339')
-    p.fillStyle = bg
-    p.fillRect(0, 0, w, h)
-    p.strokeStyle = '#56d5ec54'
-    p.lineWidth = 1
-    for (let j = 0; j < 20; j++) p.strokeRect(24 * j, 0, 24, h)
-    for (let j = 0; j < 14; j++) p.strokeRect(0, 24 * j, w, 24)
-    p.fillStyle = '#b3f9ff'
-    p.font = 'bold 20px monospace'
-    p.fillText('H-01   /   CRADLE SYNC', 21, 29)
-    p.fillText('PWR', 383, 27)
-    p.fillRect(8, 37, 496, 3)
-    p.fillRect(8, 286, 496, 3)
-    p.strokeStyle = '#89faff'
-    p.lineWidth = 3
-    p.strokeRect(18, 49, 107, 225)
-    p.strokeRect(362, 49, 132, 225)
-    for (let i = 0; i < 3; i++) {
-      p.beginPath()
-      p.arc(243, 160, 32 + i * 25, 0, PI * 2)
-      p.stroke()
-      p.strokeRect(229 - i * 21, 108 - i * 6, 28 + i * 42, 104 + i * 12)
-    }
-    p.fillRect(241, 58, 4, 204)
-    p.fillRect(136, 158, 214, 4)
-    for (let i = 0; i < 15; i++) {
-      p.fillRect(33, 63 + i * 14, 47 + 29 * cos(i * 1.17), 5)
-      p.fillRect(372, 68 + i * 13, 106, 2)
-    }
-    for (let i = 0; i < 10; i++)
-      p.fillRect(
-        378 + i * 10,
-        264 - (62 + 46 * sin(i * 0.92)),
-        6,
-        62 + 46 * sin(i * 0.92),
-      )
-    p.fillStyle = '#e1ffff'
-    for (let i = 0; i < 42; i++) p.fillRect(19 + 11 * i, 298, 7, i % 3 ? 8 : 15)
-  })
-  box(g, graphite, -0.72, 0.63, 0, 0.062, 1.84, 2.27)
-  glass(g, dusk, -0.684, 0.796, 0, 1.85, 1.047)
-  for (const k of side) {
-    const sash = group(g)
-    shutters.push(sash)
-    pad(sash, black, -0.646, 0.754, k * 0.36, 0.058, 0.893, 0.716)
-    glass(sash, dusk, -0.615, 0.754, k * 0.36, 0.711, 0.866)
-    box(sash, gun, -0.609, 0.754, k * 0.013, 0.022, 0.91, 0.024)
-    box(sash, alloy, -0.595, 0.757, k * 0.013, 0.01, 0.85, 0.007)
-    for (const y of [0.367, 1.13]) {
-      pad(sash, gun, -0.588, y, 0.066 * k, 0.035, 0.112, 0.151)
-      box(sash, gold, -0.563, y, 0.064 * k, 0.011, 0.017, 0.078)
-    }
-  }
-  // Broad octagonal window surround. Alternating ribs and recesses catch
-  // the overhead amber light. The lower lip doubles as a service channel.
-  for (const y of [0.295, 1.223]) {
-    pad(g, graphite, -0.546, y, 0, 0.229, 0.179, 1.39)
-    pad(g, gun, -0.431, y, 0, 0.078, 0.107, 1.196)
-    box(g, alloy, -0.389, y + 0.032, 0, 0.011, 0.008, 1.16)
-    box(g, black, -0.392, y, 0, 0.019, 0.038, 1.13)
-    for (let j = -3; j <= 3; j++) {
-      const z = j * 0.149
-      box(g, j ? gold : blue, -0.371, y, z, 0.014, 0.012, 0.076)
-      bolt(g, -0.388, y - 0.027, z - 0.065, 0.008)
-    }
-  }
-  box(g, graphite, -0.568, 0.093, 0, 0.14, 0.41, 1.48)
-  box(g, blue, -0.485, 0.212, 0, 0.016, 0.011, 1.16)
-  // Overhead work lamp, with stepped reflector and nested warm tubes.
-  box(g, black, 0, 1.501, 0, 2.19, 0.29, 2.52)
-  for (let j = 0; j < 3; j++) {
-    const x = -0.451 + j * 0.414
-    pad(g, gun, x, 1.299, 0, 0.396, 0.136, 1.078, 0.026)
-    pad(g, black, x, 1.229, 0, 0.327, 0.071, 0.833)
-
-    pad(g, bronze, x, 1.194, 0, 0.237, 0.034, 0.651)
-    pad(g, black, x, 1.184, 0, 0.211, 0.035, 0.619)
-    for (let i = -1; i <= 1; i++) {
-      box(g, gold, x + i * 0.054, 1.166, 0, 0.041, 0.011, 0.562)
-      box(g, -0xffedb3, x + i * 0.054, 1.159, 0, 0.023, 0.007, 0.527)
-    }
-    for (const s of side) {
-      pad(g, cast, x, 1.18, s * 0.384, 0.256, 0.083, 0.094)
-      for (let j = -2; j <= 2; j++)
-        box(g, graphite, x + 0.043 * j, 1.135, s * 0.384, 0.016, 0.009, 0.053)
-      box(g, gold, x + 0.114, 1.163, s * 0.381, 0.005, 0.021, 0.066)
-    }
-    box(g, gold, x + 0.111, 1.182, 0, 0.016, 0.019, 0.544)
-    lamp(g, x + 0.178, 1.119, 0, 1.1, 0.273, 0xff9b32, 0.77)
-  }
-  box(g, black, 0, -0.241, 0, 2.08, 0.179, 2.53)
-  pad(g, gun, 0, -0.086, 0, 1.042, 0.146, 1.162, 0.052)
-  pad(g, graphite, 0, -0.008, 0, 0.917, 0.068, 0.932, 0.029)
-  pad(g, gun, 0.453, 0.011, 0, 0.104, 0.159, 0.984, 0.022)
-  pad(g, black, 0.502, 0.021, 0, 0.039, 0.092, 0.515)
-  pad(g, alloy, 0.518, 0.017, 0, 0.018, 0.047, 0.226)
-  box(g, graphite, 0.532, 0.022, 0, 0.012, 0.018, 0.186)
-  for (const k of side) {
-    const z = k * 0.954
-    box(g, graphite, 0, 0.524, z, 2.14, 1.828, 0.102)
-    const canted = group(g, -0.572, 0.813, k * 0.652)
-    canted.rotation.x = -k * 0.342
-    pad(canted, black, 0, 0, 0, 0.207, 0.823, 0.174)
-    pad(canted, alloy, 0.085, 0, 0, 0.079, 0.838, 0.132)
-    pad(canted, gun, 0.117, 0, 0, 0.052, 0.821, 0.102)
-    box(canted, bronze, 0.143, 0, -k * 0.042, 0.012, 0.786, 0.012)
-    for (let j = -2; j <= 2; j++) bolt(canted, 0.149, j * 0.163, 0, 0.009)
-    // Radiator rods and copper coolant return pipes along both sidewalls.
-    for (let j = 0; j < 4; j++) {
-      const x = -0.45 + j * 0.243
-      const d = k * (0.805 + j * 0.019)
-      hose(
-        g,
-        j % 2 ? copper : cast,
-        [
-          [x, -0.166, d],
-          [x, 0.143, d],
-          [x + 0.02, 0.233, d],
-          [x + 0.113, 0.285, d],
-          [x + 0.139, 0.428, d],
-          [x + 0.139, 0.879, d],
-          [x + 0.113, 1.019, d],
-          [x + 0.014, 1.134, d],
-          [x, 1.386, d],
-        ],
-        j % 2 ? 0.029 : 0.042,
-      )
-      for (const y of [0.054, 0.174, 1.196]) {
-        cylinder(g, black, x, y, d, 0.054, 0.069, 0.054, null, 14)
-        cylinder(g, steel, x, y + 0.008, d, 0.055, 0.019, 0.055, null, 14)
-      }
-      pad(g, gun, x - 0.052, 0.581, 0.929 * k, 0.185, 0.702, 0.162)
-    }
-    for (let j = 0; j < 3; j++) {
-      const x = -0.498 + j * 0.424
-      pad(g, gun, x, 0.579, 0.916 * k, 0.206, 1.439, 0.183, 0.024)
-      pad(g, alloy, x + 0.106, 0.234, 0.901 * k, 0.038, 0.613, 0.195)
-      pad(g, graphite, x + 0.129, 0.234, 0.9 * k, 0.035, 0.512, 0.139)
-      for (let n = 0; n < 5; n++)
-        box(g, cast, x + 0.149, 0.128 + 0.064 * n, 0.9 * k, 0.019, 0.029, 0.117)
-      const arch = group(g, x, 1.114, k * 0.717)
-      arch.rotation.x = -k * 0.836
-      pad(arch, gun, 0, 0, 0, 0.357, 0.643, 0.168)
-
-      pad(arch, bronze, 0, 0, -k * 0.089, 0.263, 0.367, 0.054)
-      pad(arch, black, 0, 0, -k * 0.118, 0.224, 0.316, 0.038)
-      for (let n = -1; n <= 1; n++) {
-        box(
-          arch,
-          j === 0 ? blue : gold,
-          0.055 * n,
-          0,
-          -k * 0.139,
-          0.043,
-          0.253,
-          0.012,
-        )
-        box(
-          arch,
-          j === 0 ? ice : hot,
-          0.055 * n,
-          0,
-          -k * 0.15,
-          0.026,
-          0.226,
-          0.009,
-        )
-      }
-      for (const m of side) {
-        pad(arch, cast, 0, m * 0.235, -k * 0.085, 0.265, 0.086, 0.039)
-        box(arch, black, 0, m * 0.235, -k * 0.108, 0.228, 0.055, 0.006)
-        box(arch, alloy, 0, m * 0.235, -k * 0.11, 0.188, 0.018, 0.008)
-      }
-      lamp(
-        arch,
-        0.119,
-        0,
-        -k * 0.184,
-        0.659,
-        0.594,
-        j === 0 ? 0x0093ff : 0xff971f,
-        0.95,
-      )
-    }
-    // Tilted navigation panels in armoured pods with separate function keys.
-    const pod = group(g, -0.116, 0.553, k * 0.762)
-    pod.rotation.y = k * 1.119
-    pod.rotation.z = 0.287
-    pad(pod, black, -0.057, -0.061, 0, 0.184, 0.556, 0.49, 0.033)
-    pad(pod, alloy, 0.021, 0.007, 0, 0.114, 0.393, 0.48)
-    pad(pod, graphite, 0.076, 0.037, 0, 0.055, 0.303, 0.439)
-    pad(pod, cast, 0.098, 0.034, 0, 0.031, 0.267, 0.403)
-    pad(pod, black, 0.113, 0.034, 0, 0.021, 0.249, 0.385)
-    panels.push(glass(pod, display, 0.126, 0.034, 0, 0.366, 0.228))
-    lamp(pod, 0.169, 0.029, 0, 0.636, 0.538, 0x00baff, 0.615)
-    for (let i = -3; i <= 3; i++) {
-      const d = i * 0.056
-      pad(pod, black, 0.096, -0.136, d, 0.072, 0.053, 0.049, 0.006)
-      box(
-        pod,
-        i === 0 ? ice : i % 2 ? gold : hot,
-        0.136,
-        -0.137,
-        d,
-        0.014,
-        0.025,
-        0.037,
-      )
-      box(pod, gold, 0.145, -0.133, d, 0.007, 0.018, 0.006)
-      box(pod, graphite, 0.081, -0.242, d, 0.029, 0.043, 0.041)
-      box(pod, amber, 0.102, -0.242, d, 0.019, 0.022, 0.025)
-    }
-    for (const d of side)
-      for (const u of side)
-        bolt(pod, 0.099, 0.031 + u * 0.141, d * 0.216, 0.008)
-    pad(pod, bronze, 0.035, -0.196, 0, 0.124, 0.047, 0.427)
-    box(pod, hot, 0.108, -0.196, 0, 0.022, 0.019, 0.391)
-    pad(pod, black, 0.001, -0.446, 0, 0.233, 0.396, 0.457)
-    for (let j = 0; j < 3; j++) {
-      const d = k * (j * 0.078 - 0.072)
-      hose(
-        pod,
-        j === 1 ? copper : alloy,
-        [
-          [0.13, -0.722, d],
-          [0.13, -0.379, d],
-          [0.118, -0.325, d],
-          [0.072, -0.266, d],
-        ],
-        0.023,
-      )
-      cylinder(pod, black, 0.131, -0.427, d, 0.034, 0.041)
-    }
-
-    lamp(pod, 0.151, -0.186, 0, 0.68, 0.321, 0xff890b, 0.69)
-    // Foreground elbows and the clamped outer hydraulic lines.
-    const conduit = group(g, 0.252, 0.609, k * 0.846)
-    pad(conduit, black, 0, -0.05, 0, 0.18, 0.794, 0.152, 0.026)
-    pad(conduit, cast, 0.108, -0.05, 0, 0.076, 0.743, 0.121)
-    for (let j = 0; j < 6; j++)
-      box(conduit, graphite, 0.159, -0.283 + 0.03 * j, 0, 0.01, 0.019, 0.108)
-    for (const y of [0.018, 0.228]) {
-      pad(conduit, bronze, 0.152, y, 0, 0.085, 0.111, 0.116)
-      pad(conduit, graphite, 0.188, y, 0, 0.028, 0.088, 0.102)
-      box(conduit, gold, 0.205, y, 0, 0.013, 0.053, 0.079)
-      box(conduit, hot, 0.214, y, 0, 0.01, 0.025, 0.056)
-      lamp(conduit, 0.244, y, 0, 0.348, 0.287, 0xff8d29, 0.648)
-    }
-    const q = k * 0.793
-    hose(
-      g,
-      copper,
-      [
-        [0.279, -0.21, q],
-        [0.324, 0.108, q],
-        [0.332, 0.286, q],
-        [0.394, 0.387, q],
-        [0.47, 0.429, q],
-        [0.57, 0.626, q],
-        [0.57, 0.856, q],
-        [0.486, 1.013, q],
-        [0.422, 1.134, q],
-      ],
-      0.033,
-    )
-    for (const y of [0.731, 0.798])
-      cylinder(g, black, 0.567, y, q, 0.047, 0.026, 0.047, null, 16)
-    for (const v of [0.16, 0.252]) {
-      pad(g, gun, 0.328, v, q, 0.098, 0.044, 0.102)
-      bolt(g, 0.377, v, q, 0.008)
-    }
-    for (const y of [0.109, 1.066]) {
-      rod(g, bronze, [-0.545, y, 0.892 * k], [0.562, y, 0.892 * k], 0.026)
-      rod(
-        g,
-        steel,
-        [-0.545, y + 0.057, 0.892 * k],
-        [0.562, y + 0.057, 0.892 * k],
-        0.011,
-      )
-    }
-    // Seat restraint sockets, servo pivots and extending manual grips.
-    pad(g, gun, 0.436, 0.038, k * 0.387, 0.137, 0.171, 0.289)
-    pad(g, black, 0.427, 0.127, k * 0.386, 0.119, 0.012, 0.221, 0.004)
-    pad(g, black, 0.511, 0.027, k * 0.391, 0.026, 0.088, 0.208)
-    pad(g, gold, 0.523, 0.037, k * 0.391, 0.021, 0.043, 0.166)
-    box(g, hot, 0.536, 0.041, k * 0.391, 0.014, 0.018, 0.146)
-    lamp(g, 0.551, 0.03, k * 0.39, 0.37, 0.206, 0xff890a, 0.632)
-    bolt(g, 0.526, -0.038, k * 0.376)
-    box(g, gold, 0.427, 0.135, k * 0.386, 0.061, 0.006, 0.149)
-    box(g, hot, 0.428, 0.139, k * 0.387, 0.029, 0.003, 0.128)
-    lamp(g, 0.485, 0.142, k * 0.387, 0.313, 0.142, 0xff981a, 0.61)
-    const pin = (parent, x, y, z, r) => {
-      cylinder(parent, graphite, x, y, z, r, 0.101, r, [0, 0, PI / 2], 20)
-      cylinder(
-        parent,
-        alloy,
-        x + 0.054,
-        y,
-        z,
-        r * 0.826,
-        0.022,
-        r * 0.826,
-        [0, 0, PI / 2],
-        16,
-      )
-      bolt(parent, x + 0.069, y, z, r * 0.417)
-    }
-    const x = k * 0.306
-    pad(g, graphite, x, 0.052, 0.014, 0.166, 0.163, 0.181)
-    pad(g, gun, x, 0.105, 0.014, 0.149, 0.133, 0.124)
-    pin(g, x, 0.156, 0.011, 0.053)
-    rod(
-      grips,
-      black,
-      [x, 0.121, 0.013],
-      [k * 0.236, 0.298, -0.192],
-      0.052,
-      0.042,
-    )
-    rod(
-      grips,
-      alloy,
-      [x + 0.032, 0.124, 0.013],
-      [k * 0.236 + 0.032, 0.299, -0.192],
-      0.031,
-      0.027,
-    )
-    pin(grips, k * 0.236, 0.301, -0.192, 0.043)
-    const a = new T.Vector3(k * 0.236, 0.301, -0.192),
-      b = new T.Vector3(k * 0.185, 0.477, -0.292)
-    const ring = (lo, hi, r, c) =>
-      rod(
-        grips,
-        c,
-        a.clone().lerp(b, lo).toArray(),
-        a.clone().lerp(b, hi).toArray(),
-        r,
-        r,
-        16,
-      )
-    ring(0.11, 1, 0.029, black)
-    ring(0.168, 0.241, 0.036, alloy)
-    for (let i = 0; i < 5; i++)
-      ring(0.278 + i * 0.112, 0.358 + i * 0.112, 0.032, graphite)
-    ring(0.812, 0.91, 0.035, bronze)
-    ring(0.91, 0.963, 0.035, hot)
-    ring(0.963, 1.025, 0.032, black)
-  }
-  return (t) => {
-    g.visible = t >= 15
-    if (!g.visible) return
-    grips.position.y = -0.46 + 0.46 * smoothstep(t, 15, 15.83)
-    for (const [i, k] of side.entries()) {
-      shutters[i].position.z = k * 0.697 * (1 - smoothstep(t, 15.42, 16.48))
-      panels[i].material.color.setScalar(
-        0.11 + 0.89 * smoothstep(t, 15.12 + i * 0.12, 15.65 + i * 0.12),
-      )
-    }
-  }
-}
-
 export function buildRoute(p) {
   const { scene, mecha, setCamera, lamp, root } = p
   const lift = shaft(p),
     s = sled(p),
     tube = tunnel(p),
     bay = hangar(p),
-    cockpit = hab(p)
+    board = boarding(p, s)
   scene.background = new T.Color(0x06101d)
   scene.fog = new T.FogExp2(0x061730, 0.035)
   const key = new T.DirectionalLight(0xffeddb, 2.46)
@@ -1347,26 +869,22 @@ export function buildRoute(p) {
     lift(t)
     tube(t)
     bay(t)
-    cockpit(t)
     s.pose(t)
     const y = lerp(home, track, smoothstep(t, 0.34, 3.34))
     // Constant cruise with an eased departure.
     const u = Math.max(0, Math.min(1, (t - 3.35) / 4.65))
-    const z =
-      t < 13.5
-        ? lerp(start, 11.5, u * u * (2 - u))
-        : lerp(10.52, 0.87, smoothstep(t, 13.15, 15.12))
+    const z = lerp(start, 11.5, u * u * (2 - u))
     s.g.position.set(0, y, z)
-    s.g.visible = t < 7 || t >= 13.5
+    s.riding.position.copy(s.g.position)
+    s.riding.visible = s.g.visible = t < 7
     left.position.set(-0.843, y + 0.675, z + 0.271)
     left.intensity = t > 1 && t < 7 ? 2.24 + 1.6 * cos(z * 2) : 0
-    if (t >= 15) s.g.position.set(0, 0, 0)
     cabin.position.copy(s.g.position)
     cabin.position.y += 1.23
     cabin.position.z -= 0.31
-    cabin.intensity = t < 2 ? 1.74 : t >= 15 ? 1 : 1.1 + 0.593 * cos(3.14 * z)
+    cabin.intensity = t < 2 ? 1.74 : t >= 7 ? 0 : 1.1 + 0.593 * cos(3.14 * z)
     lightDeck(t)
-    const inBay = t >= 7 && t < 15
+    const inBay = t >= 7
     const reveal = smoothstep(t, 8.09, 11.12)
     key.intensity = inBay ? 0.12 + 0.41 * reveal : t < 1.5 ? 3.03 : 1.93
     fill.intensity = inBay ? 0.095 + 0.22 * reveal : 1.44
@@ -1374,11 +892,11 @@ export function buildRoute(p) {
     crane.intensity =
       (inBay ? 6.4 * smoothstep(t, 9.7, 10.78) : 10.5) *
       (1 - smoothstep(t, 13.35, 14.2))
-    mecha.root.visible = t > 7.14 && t < 15
+    mecha.root.visible = t > 7.14
     mecha.update(dt, {
       action: 'standby',
       power: 0.04 + 0.9 * smoothstep(t, 10.69, 10.91),
-      hatch: smoothstep(t, 8.12, 10.22),
+      hatch: smoothstep(t, 8.12, 10.22) * (1 - smoothstep(t, seal, closed)),
     })
     // The sleeping helmet first looks down towards the boarding cradle.
     const awake = smoothstep(t, 10.69, 10.92)
@@ -1397,6 +915,7 @@ export function buildRoute(p) {
       cloud.position.x = k * ((doorShot ? 2 : 4) - 0.34 * rise + 0.5 * cos(j))
       cloud.scale.setScalar(3.2 * Math.sin((PI * rise) / 1.55))
     }
+    board(t, cabin, left)
     if (t < 1.5) {
       setCamera(
         0.017,
@@ -1442,10 +961,6 @@ export function buildRoute(p) {
       )
     } else if (t < 13.5) {
       setCamera(4.65, 7.28, 3.29 - (t - 12.5), 3.19, 7.685, 0, 48)
-    } else if (t < 15) {
-      setCamera(0.314, y + 0.76, z + 1.57, 0, y + 0.602, z - 0.88, 56)
-    } else {
-      setCamera(1.331, 0.571, 0.224 - 0.12 * (t - 15), 0, 0.548, -0.08, 57)
     }
   }
 }

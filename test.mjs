@@ -488,9 +488,8 @@ try {
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: /特別編.*決戦！大川内山/ }).click()
     await page.getByRole('button', { name: '特別編を始める' }).click()
-    await page
-      .locator('#hakuji[data-phase=news] img')
-      .evaluate((img) => img.decode())
+    await page.locator('#hakuji[data-phase=news] .hj-reel[data-cut]').waitFor()
+    assert.equal(await page.locator('.hj-reel img').count(), 0)
     await page.locator('.hj-menu').click()
     await page.locator('#hjQuit').click()
     await page.locator('#hakuji').waitFor({ state: 'detached' })

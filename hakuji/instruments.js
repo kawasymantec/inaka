@@ -12,7 +12,7 @@ export function canvas(w, h, draw) {
   t.anisotropy = 4
   return t
 }
-export function gauge() {
+export function gauge(unit = 'V') {
   return canvas(384, 384, (g) => {
     const gradient = g.createRadialGradient(184, 218, 50, 192, 192, 200)
     gradient.addColorStop(0, '#ffe4a8')
@@ -37,7 +37,7 @@ export function gauge() {
     }
     g.fillStyle = '#473621'
     g.font = '700 42px Georgia'
-    g.fillText('V', 0, -61)
+    g.fillText(unit, 0, -61)
     g.font = 'bold 18px sans-serif'
     g.fillText('IMARI · 01', 0, 66)
   })
@@ -90,15 +90,74 @@ export function crt() {
   }
   let frame = -1
   function draw(mode, time, value) {
-    const k = mode * 10000000 + Math.floor(time * 15)
+    const k = mode < 2 ? 0 : mode * 10000000 + Math.floor(time * 15)
     if (k === frame) return
     frame = k
     g.drawImage(grid.image, 0, 0)
-    if (mode < 2) {
-      g.fillStyle = '#02070de6'
+    if (mode === 6) {
+      // Loss of hydraulic pressure followed by a cascading blackout.
+      const f = Math.max(0, 1 - value * 1.21)
+      const flash = 0.5 + 0.5 * Math.cos(time * 11)
+      g.fillStyle = '#22080a'
       g.fillRect(0, 0, 1024, 512)
-      txt('HAKUJI    /    01', 510, 246, 38, '#44606b', 'center')
-      txt('非常電源　・　待機中', 510, 299, 22, '#cb9464', 'center')
+      g.fillStyle = '#6f160f'
+      for (let k = -256; k < 1100; k += 52) {
+        g.beginPath()
+        g.moveTo(k, 44)
+        g.lineTo(k + 22, 44)
+        g.lineTo(k + 48, 12)
+        g.lineTo(k + 26, 12)
+        g.fill()
+        g.fillRect(k, 465, 32, 11)
+      }
+      txt('HAKUJI    /    01', 54, 106, 23, '#f58166')
+      txt('駆動系統　・　圧力低下', 970, 106, 26, '#ff9473', 'right')
+      g.fillStyle = 'rgba(255,49,25,' + (0.57 + flash * 0.37) + ')'
+      g.fillRect(44, 139, 936, 153)
+      txt(
+        value < 0.47 ? '緊 急 警 報' : '操 縦 不 能',
+        512,
+        246,
+        82,
+        '#fff7db',
+        'center',
+      )
+      for (let j = 0; j < 3; j++) {
+        txt(['左脚', '右脚', '主動力'][j], 47, 351 + j * 44, 24, '#ff9270')
+        const fraction = j === 0 ? 0 : j === 1 ? Math.max(0, f - 0.64) : f
+        for (let i = 0; i < 64; i++) {
+          g.fillStyle = i < 64 * fraction ? '#ff7841' : '#5e1813'
+          g.fillRect(178 + 10 * i, 334 + 44 * j, 8, 15)
+        }
+        txt(
+          Math.floor(100 * fraction) + ' %',
+          965,
+          351 + j * 44,
+          24,
+          '#ffd4ab',
+          'right',
+        )
+      }
+      if (value > 0.72) {
+        // The collapsing video sync is confined to the physical monitor.
+        for (let k = 0; k < 15; k++) {
+          const y = (k * 217 + time * 1320) % 512
+          g.drawImage(
+            map.image,
+            0,
+            y,
+            1024,
+            6,
+            Math.sin(k + time * 17) * 66,
+            y,
+            1024,
+            6,
+          )
+        }
+      }
+    } else if (mode < 2) {
+      g.fillStyle = '#06101a'
+      g.fillRect(0, 0, 1024, 512)
     } else {
       const ready = mode >= 4
       const line = ready ? '#80fff0' : '#59c6de'
@@ -107,7 +166,7 @@ export function crt() {
       txt('IMARI    /    01', 55, 124, 21, '#76cadf')
       txt('第一格納庫', 967, 79, 27, line, 'right')
       txt(ready ? '機体診断' : '動力系統', 967, 118, 21, '#ffcb7f', 'right')
-      const p = mode === 4 ? Math.min(1, time / 2.3) : mode > 4 ? 1 : 0
+      const p = mode === 4 ? Math.min(1, time / 2.3) : mode > 4 ? 1 : value
       for (let i = 0; i < 4; i++) {
         txt(
           ['主電源', '動力接続', '炉心出力', '冷却系'][i],
@@ -154,100 +213,6 @@ export function crt() {
         g.rotate(tau / 100)
         g.fillStyle = i / 100 < p ? '#adfff3' : '#428694'
         g.fillRect(0, -191, i % 5 ? 2 : 4, i % 5 ? 6 : 14)
-      }
-      const plate = (points) => {
-        g.beginPath()
-        for (const [x, y] of points) g.lineTo(x, y)
-        g.closePath()
-        g.fillStyle = '#226d82'
-        g.fill()
-        g.strokeStyle = '#83edfc'
-        g.lineWidth = 2
-        g.stroke()
-      }
-      for (let s of [-1, 1]) {
-        g.save()
-        g.scale(s, 1)
-        plate([
-          [0, -149],
-          [23, -146],
-          [29, -120],
-          [15, -97],
-          [0, -98],
-        ])
-        plate([
-          [0, -89],
-          [46, -89],
-          [54, -67],
-          [34, -8],
-          [0, 2],
-        ])
-        plate([
-          [0, 8],
-          [38, 3],
-          [46, 32],
-          [0, 35],
-        ])
-        plate([
-          [54, -98],
-          [84, -101],
-          [109, -75],
-          [100, -50],
-          [65, -53],
-        ])
-        plate([
-          [65, -49],
-          [88, -47],
-          [86, -14],
-          [69, -12],
-        ])
-        plate([
-          [69, -6],
-          [96, -12],
-          [106, 36],
-          [89, 44],
-          [67, 31],
-        ])
-        plate([
-          [74, 39],
-          [94, 47],
-          [92, 65],
-          [75, 60],
-        ])
-        plate([
-          [8, 40],
-          [44, 36],
-          [47, 83],
-          [15, 82],
-        ])
-        plate([
-          [15, 87],
-          [47, 86],
-          [45, 130],
-          [12, 133],
-        ])
-        plate([
-          [12, 139],
-          [47, 137],
-          [56, 154],
-          [11, 155],
-        ])
-        g.restore()
-      }
-      g.strokeStyle = '#b6ffff'
-      g.lineWidth = 4
-      g.beginPath()
-      g.arc(0, -47, 20, 0, tau)
-      g.stroke()
-      g.fillStyle = '#ffb551'
-      g.fillRect(-20, -129, 40, 6)
-      if (p > 0) {
-        g.globalCompositeOperation = 'lighter'
-        g.globalAlpha = 0.18
-        g.fillStyle = '#6afffb'
-        g.fillRect(-121, 160 - p * 318, 242, p * 318)
-        g.globalAlpha = 0.85
-        g.fillRect(-128, 158 - p * 318, 256, 3)
       }
       g.restore()
       txt(

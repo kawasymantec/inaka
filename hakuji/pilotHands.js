@@ -395,6 +395,29 @@ export function reachControls({ root, marks, lever, emit, rod }) {
   pilotHands({ root: palm, side: 1, emit, rod })
   palm.rotation.z = Math.PI / 2
   palm.position.set(0.305, -0.003, -0.032)
+  // A pilot can look sideways while reaching. Keep the cuff attached to
+  // the moving elbow and the other end of the sleeve against the seat.
+  const upper = group(root)
+  const { loft, ball, ink } = handTools(upper, 1, emit)
+  ball(upper, ink, 0, 0, 0, 0.062, 0.062, 0.064)
+  const seams = [
+    [0, 0.061],
+    [0.08, 0.062],
+    [0.16, 0.065],
+    [0.19, 0.062],
+    [0.22, 0.066],
+    [0.42, 0.069],
+    [0.81, 0.076],
+    [0.94, 0.079],
+    [1, 0.043],
+  ]
+  loft(ink, seams.length, 20, (i, c, b) => {
+    const [z, r] = seams[i]
+    const w = r + 0.0016 * Math.sin(c * 11 + z * 7.2)
+    return [c * w, b * w, z]
+  })
+  const toward = new V(),
+    forward = new V(0, 0, 1)
   const target = new V(),
     delta = new V(),
     orient = new T.Quaternion(),
@@ -413,6 +436,7 @@ export function reachControls({ root, marks, lever, emit, rod }) {
     grips[1].visible = !pull && stage !== 3 && stage !== 4
     pointer.visible = active && !pull
     puller.visible = pull
+    upper.visible = active
     if (!active) return
     if (previous !== stage || !(busy || f > 0)) engaged = undefined
     if (previous !== stage || !busy) released = undefined
@@ -457,5 +481,12 @@ export function reachControls({ root, marks, lever, emit, rod }) {
         orient.setFromEuler(angle.set(0.735, s * 0.881, s * 0.702, 'YXZ')),
       )
     }
+    const elbow = upper.position
+    if (pull) palm.localToWorld(elbow.set(0.047, 0.143, 0.397))
+    else pointer.localToWorld(elbow.set(0.029, -0.024, 0.467))
+    root.worldToLocal(elbow)
+    toward.set(s * 0.174, -0.33, 0.452).sub(elbow)
+    upper.scale.z = toward.length()
+    upper.quaternion.setFromUnitVectors(forward, toward.normalize())
   }
 }

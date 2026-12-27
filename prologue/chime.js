@@ -24,7 +24,7 @@ function canvasMap(c) {
   return map
 }
 
-function scroll() {
+export function chimePattern() {
   // Three panels of small bellflowers in underglaze blue. The angular
   // seam in the lathe passes through a gap between the climbing branches.
   const c = sheet(1080, 360),
@@ -458,7 +458,7 @@ function vista(scene, peak) {
 
 // The interior and lip are part of the same throw. The short foot around
 // the cord hole catches the last white highlight across the shoulder.
-function porcelain() {
+export function chimeCup() {
   const profile = [
     [0.144, 8.84],
     [0.697, 8.63],
@@ -650,7 +650,7 @@ export function chimeShot({ scene, camera }) {
   const body = new T.Group()
   body.position.y = -22
   hanger.add(body)
-  const cup = add(body, porcelain(), glaze(scroll(), peak), 0)
+  const cup = add(body, chimeCup(), glaze(chimePattern(), peak), 0)
   cup.rotation.y = -PI / 3
   cup.scale.set(1.022, 1, 1.022)
   cylinder(body, cord, 58, 9, 0.059)

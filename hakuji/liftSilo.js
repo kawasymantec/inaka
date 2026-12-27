@@ -12,7 +12,7 @@ const deck = 0x515c69,
 
 // Each moving panel carries the crop and water together. The gap below
 // is cut into the same field and sky used by the playable battle.
-function doors({ root, arena, box, lamp, random }) {
+export function doors({ root, arena, box, lamp, random }) {
   const topPlane = new T.PlaneGeometry()
   const leaves = []
   for (const k of sides) {
@@ -90,7 +90,102 @@ function doors({ root, arena, box, lamp, random }) {
   }
 }
 
-function pit({ root, box, rod, cylinder, lamp }) {
+// The crosshead at eye level is the last part of the hydraulic
+// hoist visible before the machine reaches daylight.
+export function crosshead({ box, cylinder }, root) {
+  const dark = 0x141a25
+  for (const k of sides) {
+    const x = k * 1.12
+    box(root, dark, x, -4.44, -4.779, 2.21, 3.456, 0.19)
+    box(root, deck, x, -4.49, -4.641, 2.1, 3.23, 0.126)
+    box(root, black, x, -4.49, -4.567, 1.938, 2.37, 0.094)
+    for (let j = 0; j < 8; j++) {
+      box(
+        root,
+        dark,
+        x,
+        -5.44 + j * 0.261,
+        -4.478,
+        1.863,
+        0.213,
+        0.057,
+        [0.44, 0, 0],
+      )
+      box(
+        root,
+        j === 2 || j === 6 ? -0xff9a37 : deck,
+        x,
+        -5.415 + j * 0.261,
+        -4.451,
+        1.723,
+        0.029,
+        0.087,
+        [0.41, 0, 0],
+      )
+    }
+    for (let j = 0; j < 3; j++) {
+      box(
+        root,
+        brass,
+        k * 0.194,
+        -5.13 + j * 0.486,
+        -4.401,
+        0.418,
+        0.188,
+        0.064,
+        [0, 0, k * 0.54],
+      )
+      box(
+        root,
+        amber,
+        k * 0.192,
+        -5.087 + j * 0.486,
+        -4.368,
+        0.391,
+        0.036,
+        0.021,
+        [0, 0, k * 0.54],
+      )
+    }
+    for (let i = 0; i < 3; i++) {
+      const p = k * (2.57 + i * 0.263)
+      cylinder(
+        root,
+        i === 1 ? 0x9fc2db : deck,
+        p,
+        -4.59,
+        -4.63,
+        0.109,
+        8.72,
+        0.114,
+      )
+      for (let j = 0; j < 4; j++)
+        cylinder(root, dark, p, -6.96 + j * 1.818, -4.63, 0.139, 0.11, 0.139)
+    }
+    box(root, black, k * 2.262, -4.37, -4.348, 0.182, 8.43, 0.324)
+    box(root, -0x81e5ff, k * 2.262, -4.29, -4.178, 0.043, 7.93, 0.016)
+    for (let j = 0; j < 10; j++) {
+      const h = -8.11 + j * 0.862
+      box(root, deck, k * 2.673, h, -4.398, 0.61, 0.101, 0.151)
+      box(root, amber, k * 2.709, h, -4.31, 0.48, 0.036, 0.043)
+    }
+  }
+  for (let j = 0; j < 11; j++) {
+    box(
+      root,
+      brass,
+      (j - 5) * 0.399,
+      -1.21,
+      -4.87,
+      0.211,
+      0.433,
+      0.141,
+      [0, 0, 0.522],
+    )
+  }
+}
+export function pit({ root, box, rod, cylinder, lamp }) {
+  crosshead({ box, cylinder }, root)
   const braces = []
   box(root, black, 0, -14.39, 0, 10.3, 0.56, 10.3)
   for (let j = 0; j < 4; j++) {
@@ -150,7 +245,7 @@ function pit({ root, box, rod, cylinder, lamp }) {
 }
 
 // Hundreds of changing water paths, batched into one instanced mesh.
-function spray(root, random) {
+export function spray(root, random) {
   const N = 1576
   const mat = new T.MeshBasicMaterial({
     color: 0xcdeaff,
@@ -171,7 +266,8 @@ function spray(root, random) {
     w: random(),
   }))
   const tap = new T.Object3D()
-  return (t) => {
+  // During closure the hatch clock reverses while the stream keeps falling.
+  return (t, flowTime = t) => {
     rain.visible = t > 1.83 && t < 8.98
     if (!rain.visible) return
     const start = smoothstep(t, 1.77, 3.94),
@@ -187,7 +283,7 @@ function spray(root, random) {
         tap.rotation.z = k * (a - 0.74)
         tap.scale.set(r, r * Math.max(0.25, 1 + 2 * (1 - a)), r)
       } else {
-        const a = (s + t * (0.94 + 0.39 * v)) % 1
+        const a = (s + flowTime * (0.94 + 0.39 * v)) % 1
         tap.position.set(
           k * (start * 4.961 - a * (2.2 + w)),
           0.014 - a * a * 14,
@@ -234,7 +330,7 @@ export function buildSilo(p) {
       progress: smoothstep(t, 5.89, 8.91),
       power: smoothstep(t, 5.1, 5.55),
     })
-    beast.root.visible = t >= 8.5
+    beast.root.visible = t >= 6.22
     beast.update(dt, { action: 'idle' })
     flare.visible = t >= 5.34 && t < 6
     flare.scale.y = 0.21 + 0.16 * sin(PI * smoothstep(t, 5.39, 5.91))

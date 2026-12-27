@@ -1,6 +1,7 @@
 import { group, rig, porcelain, clamp, PI } from './modelParts.js'
 import { Quaternion, Euler, Vector3 } from 'three'
 import { chassis } from './modelShell.js'
+import { armourer } from './modelCeramics.js'
 export { createBeast } from './modelBeast.js'
 const pearl = 0xf4f2ed,
   charcoal = 0x22242c,
@@ -145,6 +146,7 @@ function armAssembly(ctx, s) {
   }
   cylinder(fore, charcoal, 0, -1.982, 0, 0.432, 0.255, 0.392)
   cylinder(fore, silver, 0, -2.023, 0, 0.424, 0.076, 0.424, null, 16)
+  anchors[s > 0 ? 'leftForearm' : 'rightForearm'] = fore
   const fist = group(fore, 0, -2.063)
   anchors[s > 0 ? 'leftHand' : 'rightHand'] = group(fist, 0, -1.003, 0)
   block(fist, dark, 0.023 * s, -0.357, 0, 0.782, 0.666, 0.849, 0.139)
@@ -234,7 +236,7 @@ function armAssembly(ctx, s) {
 function legAssembly(ctx, s) {
   const { pelvis, glaze, ball, block, rod, cylinder, hinge } = ctx
   const thigh = group(pelvis, s * 0.959, -0.028)
-  ball(thigh, charcoal, 0, 0.046, 0, 0.728, 0.725, 0.743)
+  ball(thigh, charcoal, 0, -0.143, 0, 0.617, 0.361, 0.698)
   cylinder(thigh, dark, 0, -1.018, 0, 0.684, 1.844, 0.61, null, 14)
   for (let j = 0; j < 3; j++)
     cylinder(
@@ -375,22 +377,8 @@ function legAssembly(ctx, s) {
   return { thigh, shin, foot }
 }
 
-export function createMecha() {
-  const ctx = rig(porcelain(), '白磁一号')
-  const { root, cylinder, flat, bright } = ctx
-  const pelvis = group(root, 0, 4.823),
-    chest = group(pelvis, 0, -0.413),
-    head = group(chest, 0, 4.887, 0.129)
-  head.scale.set(1.052, 1.05, 1.052)
-  const anchors = {
-    head,
-    core: group(chest, 0, 2.98, 1.32),
-    gun: group(chest, 0, 2.978, 1.66),
-    hatch: group(chest, 0, 1.34, 1.25),
-  }
-  anchors.jaw = group(head, 0, 0, 1)
-  anchors.weak = group(chest, 0, 3.051, -1.362)
-  function hinge(g, y, w, r) {
+function jointAssembly(cylinder) {
+  return function hinge(g, y, w, r) {
     cylinder(g, charcoal, 0, y, 0, r, w, r, Z, 14)
     for (const s of sides)
       for (const [k, [mat, scale]] of [
@@ -413,8 +401,41 @@ export function createMecha() {
         )
       }
   }
+}
+
+// Attach only the parts seen by the forward cameras. The interior and
+// exterior reuse a single porcelain map while the pre-flight check runs.
+export function inspectionArms(ctx) {
+  const chest = group(ctx.root, 0, 4.41)
+  const body = {
+    ...ctx,
+    chest,
+    anchors: {},
+    hinge: jointAssembly(ctx.cylinder),
+    ...armourer(ctx),
+  }
+  return sides.map((s) => ({ s, ...armAssembly(body, s) }))
+}
+
+export function createMecha(map = porcelain()) {
+  const ctx = rig(map, '白磁一号')
+  const { root, cylinder, flat, bright } = ctx
+  const pelvis = group(root, 0, 4.823),
+    chest = group(pelvis, 0, -0.413),
+    head = group(chest, 0, 4.887, 0.129)
+  head.scale.set(1.052, 1.05, 1.052)
+  const anchors = {
+    head,
+    core: group(chest, 0, 2.98, 1.32),
+    gun: group(chest, 0, 2.978, 1.66),
+    hatch: group(chest, 0, 1.34, 1.25),
+  }
+  anchors.jaw = group(head, 0, 0, 1)
+  anchors.weak = group(chest, 0, 3.051, -1.362)
+  const hinge = jointAssembly(cylinder)
   Object.assign(ctx, { pelvis, chest, head, anchors, hinge })
-  const { furnace, trunk, leaves } = chassis(ctx)
+  const { furnace, trunk, leaves, backdrop } = chassis(ctx)
+  anchors.backdrop = backdrop
   const parts = sides.map((s) => ({
     s,
     ...leaves(s),
@@ -438,6 +459,7 @@ export function createMecha() {
     const move = clamp(abs(pose.speed || 0))
     time += dt
     gait += dt * (3 + move * 3.68)
+    anchors.stride = Math.floor(gait / Math.PI + 0.5)
     const t = clamp(progress),
       hit = sin(PI * t),
       osc = sin(gait) * move
@@ -496,13 +518,13 @@ export function createMecha() {
       thigh,
       shin,
       foot,
-      latch,
+      actuate,
       panel,
     } of parts) {
       const hand = s === side ? strike : 0,
         boot = s === side ? kick : 0
       const front = s < 0 ? 1 : 0
-      latch.position.x = s * clamp(hatch) * 0.84
+      actuate(clamp(hatch), charge)
       panel.position.x = s * charge * 0.929
       panel.position.z = charge * 0.041
       panel.rotation.y = 0.188 * charge * s

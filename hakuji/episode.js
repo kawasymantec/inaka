@@ -1,3 +1,6 @@
+import { drawStage } from './visor.js'
+import { createWeight } from './weight.js'
+import { warmCast } from './crewCast.js'
 import { createReel, reels } from './shots.js'
 import { createLift } from './lift.js'
 import { createCockpit } from './cockpit.js'
@@ -19,24 +22,6 @@ const next = {
   timeout: 'defeat',
 }
 
-function soundscape(audio, fx) {
-  const bank = {
-    hit: [159, 0.21, 0.83, 89],
-    smash: [78, 1.14, 1, 33],
-    gun: [246, 0.52, 1.1, 37],
-    step: [85, 0.34, 0.74, 45],
-    laser: [687, 1.05, 0.42, 61],
-    engine: [43, 2.55, 0.53, 152],
-    hiss: [836, 0.84, 0.51, 0],
-  }
-  return (name) => {
-    if (name === 'click' || name === 'lock') return fx.play(name)
-    if (name === 'bell') return audio.chime(0.81)
-    const [f, d, v, end] = bank[name] || bank.hit
-    if (end) audio.tone(f, d, v * 0.63, end)
-    audio.hit(f * 2.23, d, v)
-  }
-}
 export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
   const root = document.createElement('section')
   root.id = 'hakuji'
@@ -61,8 +46,9 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
   const token = new AbortController(),
     opts = { signal: token.signal }
   const caption = (s) => ($('.hj-dialogue').textContent = s)
-  const fx = sound.machinery(),
-    sfx = soundscape(sound, fx)
+  const fx = sound.machinery(createWeight)
+  const sfx = (name, strength, pan) =>
+    name === 'bell' ? sound.chime(0.81) : fx.play(name, strength, pan)
   fx.warm()
   let phase = '',
     stage = null,
@@ -84,7 +70,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     dead = true
     token.abort()
     sound.silence()
-    fx.stop()
+    fx.dispose()
     document.body.classList.remove('hj-playing', 'hj-paused')
     root.remove()
     stage?.dispose()
@@ -121,6 +107,18 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     host.replaceChildren()
     caption('')
     root.dataset.phase = phase = name
+    fx.ambience(
+      {
+        down: 'bay',
+        cockpit: 'cockpit',
+        team: 'base',
+        up: 'bay',
+        fight: 'fight',
+        win: 'storm',
+        broken: 'storm',
+        timeout: 'storm',
+      }[name] ?? null,
+    )
     const finish = (result) => {
       if (!dead && name === phase) show(result || next[name])
     }
@@ -156,6 +154,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
       $('#hjResume').focus({ preventScroll: true })
     } else {
       sound.unlock()
+      fx.resume()
       root.focus({ preventScroll: true })
     }
   }
@@ -210,10 +209,10 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     if (paused || dead) return
     const now = stage
     now.update(dt)
-    if (stage === now && stage?.scene)
-      renderer.render(stage.scene, stage.camera)
+    if (stage === now && stage?.scene) drawStage(renderer, stage)
   }
   try {
+    warmCast('presenter', 'haru', 'sayo')
     show('news')
   } catch (e) {
     dispose()

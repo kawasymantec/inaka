@@ -969,6 +969,7 @@ export function createBeast() {
     const hip = group(body, s * 1.391, -0.072, -0.167)
     const calf = group(hip, s * 0.235, -1.424, 0.842)
     const ankle = group(calf, 0, -1.63, -0.718)
+    anchors[s > 0 ? 'leftFoot' : 'rightFoot'] = ankle
     ball(hip, obsidian, 0, -0.464, 0.302, 1.171, 1.451, 1.199, [
       -0.547,
       0,
@@ -1100,6 +1101,7 @@ export function createBeast() {
     const move = clamp(Math.abs(pose.speed || 0))
     time += dt
     gait += dt * (2.824 + move * 2.75)
+    anchors.stride = Math.floor(gait / Math.PI + 0.5)
     const t = clamp(progress),
       hit = Math.sin(t * PI),
       osc = Math.sin(gait) * move

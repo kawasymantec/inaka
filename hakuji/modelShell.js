@@ -170,8 +170,8 @@ function trunk(ctx) {
       [0, a, 0],
     )
   }
-  cylinder(chest, joint, 0, 3.031, 0, 1.1, 2.016, 1.23, null, 12)
-  ball(chest, voidBlack, 0, 3.029, 0.043, 1.758, 1.061, 1.184)
+  cylinder(chest, joint, 0, 3.236, 0, 1.1, 1.606, 1.23, null, 12)
+  ball(chest, voidBlack, 0, 3.233, 0.043, 1.758, 0.811, 1.184)
   cylinder(chest, steel, 0, 3.205, 0, 0.688, 4.168, 0.695, Z, 16)
   // Back armour follows C042. Exposed central spine, paired segment locks
   // and articulated wing-like scapulae instead of a bolt-on backpack.
@@ -204,19 +204,38 @@ function trunk(ctx) {
     { segs: 4, faceted: true },
   )
   // Each side of the servo cavity reveals a nested runner.
-  cylinder(chest, steel, 0, 1.664, -0.283, 1.04, 1.706, 0.785, null, 12)
+  // Leave an actual through-opening for the chair. Curved ribs cradle
+  // the back of the pressure bulkhead instead of crossing the cabin.
+  shell(
+    chest,
+    steel,
+    0,
+    0,
+    -0.283,
+    [
+      [0.54, 0.85],
+      [2.51, 1.06],
+    ],
+    0,
+    PI * 0.51,
+    PI * 0.98,
+    14,
+  )
   for (let j = 0; j < 4; j++) {
     const y = 0.665 + 0.396 * j
-    cylinder(
+    shell(
       chest,
       voidBlack,
       0,
-      y,
+      0,
       -0.103,
-      0.863 + j * 0.046,
-      0.352,
-      0.842 + j * 0.049,
-      null,
+      [
+        [y - 0.176, 0.842 + j * 0.049],
+        [y + 0.176, 0.863 + j * 0.046],
+      ],
+      0,
+      PI * 0.51,
+      PI * 0.98,
       12,
     )
     block(
@@ -333,7 +352,7 @@ function trunk(ctx) {
     joint,
     voidBlack,
   ].entries()) {
-    const r = 0.772 - 0.063 * i
+    const r = 0.566 - 0.028 * i
     cylinder(chest, c, 0, 2.971, 1.063 + i * 0.058, r, 0.196, r, X, 32)
   }
   cylinder(furnace, amber, 0, 0, 0, 0.414, 0.083, 0.414, X, 24)
@@ -343,8 +362,8 @@ function trunk(ctx) {
     box(
       chest,
       i % 2 ? chrome : bronze,
-      sin(a) * 0.667,
-      2.971 + cos(a) * 0.667,
+      sin(a) * 0.555,
+      2.971 + cos(a) * 0.495,
       1.263,
       0.066,
       0.132,
@@ -366,11 +385,12 @@ function trunk(ctx) {
   // Boarding trunk stays open at the front. Glazed wedges and dark seams
   // travel with each leaf and conceal the track in the combat stance.
   const trunk = group(chest)
+  const backdrop = group(trunk, 0, 0.13, -1.508)
   // An instrument bulkhead sits in front of the spine. The dark collar
   // surrounds a recessed display and lit guide rails for Haru's seat.
-  block(trunk, steel, 0, 1.312, 0.855, 1.468, 1.408, 0.097, 0.033)
-  block(trunk, voidBlack, 0, 1.42, 0.931, 0.988, 0.719, 0.077, 0.034)
-  box(trunk, -0x12324b, 0, 1.425, 0.973, 0.868, 0.602, 0.009)
+  block(backdrop, steel, 0, 1.312, 0.855, 1.468, 1.408, 0.097, 0.033)
+  block(backdrop, voidBlack, 0, 1.42, 0.931, 0.988, 0.719, 0.077, 0.034)
+  box(backdrop, -0x12324b, 0, 1.425, 0.973, 0.868, 0.602, 0.009)
   for (let j = 0; j < 3; j++) {
     const r = 0.131 + 0.039 * j
     emitRing(j === 1 ? -0x58cdda : -0x33779c, r)
@@ -379,7 +399,7 @@ function trunk(ctx) {
     for (let j = 0; j < 16; j++) {
       const a = (j * PI) / 8
       box(
-        trunk,
+        backdrop,
         c,
         sin(a) * radius,
         1.425 + cos(a) * radius,
@@ -392,12 +412,12 @@ function trunk(ctx) {
     }
   }
   for (const s of sides) {
-    box(trunk, chrome, s * 0.563, 1.323, 0.921, 0.079, 1.1, 0.063)
-    box(trunk, -0xffd396, s * 0.563, 1.419, 0.957, 0.034, 0.712, 0.029)
-    box(trunk, -0xffb251, s * 0.594, 1.071, 1.172, 0.059, 0.061, 0.561)
+    box(backdrop, chrome, s * 0.563, 1.323, 0.921, 0.079, 1.1, 0.063)
+    box(backdrop, -0xffd396, s * 0.563, 1.419, 0.957, 0.034, 0.712, 0.029)
+    box(backdrop, -0xffb251, s * 0.594, 1.071, 1.012, 0.059, 0.061, 0.241)
     for (let j = 0; j < 6; j++) {
       box(
-        trunk,
+        backdrop,
         j === 3 ? light : amber,
         s * 0.336,
         1.266 + j * 0.063,
@@ -407,7 +427,7 @@ function trunk(ctx) {
         0.02,
       )
       box(
-        trunk,
+        backdrop,
         j === 0 ? amber : -0x79d8f0,
         s * (0.05 + 0.07 * j),
         0.937,
@@ -418,30 +438,30 @@ function trunk(ctx) {
       )
     }
   }
-  box(trunk, steel, 0, 0.552, 0.778, 1.591, 0.12, 1.218)
-  box(trunk, steel, 0, 2.135, 0.787, 1.66, 0.134, 1.248)
-  for (let j = 0; j < 3; j++) {
-    const z = 0.437 + 0.325 * j
-    box(trunk, bronze, 0, 2.024, z, 1.414, 0.077, 0.226)
-    box(trunk, amber, 0, 1.982, z, 1.16, 0.044, 0.161)
-    box(trunk, -0xfff8bd, 0, 1.955, z, 1.077, 0.038, 0.132)
+  // Clear height = 1.70 m, sill is 0.69 m above the torso pivot (5.10 m).
+  box(trunk, steel, 0, 0.622, 0.422, 1.591, 0.102, 2.038)
+  box(trunk, steel, 0, 2.489, 0.422, 1.66, 0.094, 2.038)
+  for (let j = 0; j < 6; j++) {
+    const z = -0.363 + 0.297 * j
+    box(trunk, bronze, 0, 2.438, z, 1.414, 0.034, 0.185)
+    box(trunk, -0xfff8bd, 0, 2.409, z, 1.077, 0.026, 0.099)
     for (const s of sides) {
-      box(trunk, joint, s * 0.849, 1.28, z, 0.161, 1.587, 0.24)
-      box(trunk, chrome, s * 0.769, 1.32, z, 0.058, 1.52, 0.076)
-      box(trunk, amber, s * 0.737, 1.766, z, 0.03, 0.212, 0.057)
-      box(trunk, light, s * 0.732, 0.783, z, 0.043, 0.144, 0.047)
-      box(trunk, chrome, s * 0.635, 0.837, z, 0.025, 0.429, 0.038)
+      box(trunk, joint, s * 0.829, 1.528, z, 0.18, 1.73, 0.293)
+      box(trunk, chrome, s * 0.742, 1.539, z, 0.063, 1.68, 0.072)
+      box(trunk, amber, s * 0.713, 2.06, z, 0.03, 0.212, 0.057)
+      box(trunk, light, s * 0.712, 0.817, z, 0.043, 0.144, 0.047)
+      box(trunk, chrome, s * 0.701, 1.202, z, 0.025, 0.419, 0.038)
     }
   }
   for (const s of sides) {
-    box(trunk, bronze, s * 0.63, 1.044, 0.754, 0.039, 0.041, 0.984)
-    box(trunk, light, s * 0.52, 0.619, 0.773, 0.076, 0.023, 1.16)
-    box(trunk, -0xffae46, s * 0.785, 1.313, 1.227, 0.053, 1.51, 0.056)
-    block(chest, steel, s * 0.784, 1.364, 0.014, 0.249, 1.495, 1.014, 0.073)
+    box(trunk, bronze, s * 0.71, 1.044, 0.35, 0.039, 0.041, 1.708)
+    box(trunk, light, s * 0.52, 0.681, 0.467, 0.076, 0.018, 1.908)
+    box(trunk, -0xffae46, s * 0.736, 1.544, 1.272, 0.053, 1.68, 0.056)
+    block(chest, steel, s * 0.819, 1.534, 0.014, 0.249, 1.711, 1.014, 0.073)
   }
   // Waist belt with a central falling keystone and two floating hip flanges.
-  cylinder(pelvis, voidBlack, 0, 0.01, -0.034, 1.059, 0.693, 1.249, null, 14)
-  ball(pelvis, joint, 0, -0.069, 0, 1.334, 0.619, 0.969)
+  cylinder(pelvis, voidBlack, 0, 0.01, -0.034, 1.059, 0.488, 1.249, null, 14)
+  ball(pelvis, joint, 0, -0.069, 0, 1.334, 0.332, 0.969)
   plates(
     pelvis,
     (a) => {
@@ -451,7 +471,7 @@ function trunk(ctx) {
       return [
         [-0.123 - 0.21 * low - 0.096 * e, 1.399, 1.081],
         [0.046 - 0.101 * b, 1.548, 1.141],
-        [0.389 - 0.171 * b, 1.261, 0.981],
+        [0.296 - 0.116 * b, 1.261, 0.981],
       ]
     },
     [-PI, -2.203, -1.476, -0.811, -0.352, 0.352, 0.811, 1.476, 2.203, PI],
@@ -479,13 +499,16 @@ function trunk(ctx) {
     ],
     { start: -0.297, sweep: 0.594, segs: 3, wall: 0.114, faceted: true },
   )
-  return { furnace, trunk }
+  return { furnace, trunk, backdrop }
 }
 
 function carapace(ctx, s) {
-  const { chest, plates, glaze, block } = ctx
+  const { chest, plates, glaze, block, box, cylinder } = ctx
   const panel = group(chest),
-    latch = group(chest)
+    latch = group(chest),
+    flange = group(chest),
+    collar = group(chest),
+    seal = group(chest)
   const angles =
     s === 1 ? [0.003, 0.457, 0.963, 1.456] : [-1.456, -0.963, -0.457, -0.003]
   plates(
@@ -517,9 +540,9 @@ function carapace(ctx, s) {
     angles,
     { segs: 3, wall: 0.119, faceted: true },
   )
-  // Hand-cut lower flanges over the open ribs.
+  // The upper lip lifts clear of the crown as the side doors retract.
   plates(
-    panel,
+    flange,
     (a) => {
       const e = f((abs(a) - 0.27) / 0.298)
       return [
@@ -531,6 +554,9 @@ function carapace(ctx, s) {
     s > 0 ? [0.039, 0.447, 0.757] : [-0.757, -0.447, -0.039],
     { segs: 2, faceted: true },
   )
+  // Stand the ceramic outer skin proud of the two sliding steel layers.
+  latch.scale.z = 1.11
+  latch.position.z = 0.226
   // Recessed horizontal black accordion seals, flanked by ceramic diamonds.
   plates(
     latch,
@@ -577,7 +603,52 @@ function carapace(ctx, s) {
     [0.197, 0.323 * s, -0.559 * s],
     1,
   )
-  return { latch, panel }
+  // Twin locking shuttles and a recessed pressure door. The staggered
+  // rails slide rearward after splitting to avoid the shoulder pivots.
+  block(collar, joint, s * 0.37, 1.54, 1.209, 0.737, 1.71, 0.099, 0.032)
+  block(collar, chrome, s * 0.116, 1.54, 1.271, 0.194, 1.684, 0.05, 0.02)
+  box(collar, bronze, s * 0.091, 1.539, 1.302, 0.106, 1.692, 0.02)
+  box(collar, -0xff982d, s * 0.061, 1.539, 1.315, 0.012, 1.654, 0.008)
+  for (let i = 0; i < 9; i++) {
+    const y = 0.801 + i * 0.183
+    block(collar, steel, s * 0.46, y, 1.271, 0.512, 0.156, 0.063, 0.021)
+    box(collar, chrome, s * 0.46, y + 0.045, 1.305, 0.435, 0.016, 0.019)
+    cylinder(collar, joint, s * 0.113, y, 1.318, 0.034, 0.023, 0.034, X, 8)
+    cylinder(collar, chrome, s * 0.113, y, 1.334, 0.018, 0.011, 0.018, X, 6)
+    box(collar, light, s * 0.273, y - 0.033, 1.306, 0.047, 0.013, 0.013)
+  }
+  block(seal, steel, s * 0.356, 1.536, 1.088, 0.711, 1.732, 0.116, 0.042)
+  block(seal, joint, s * 0.34, 1.55, 1.15, 0.49, 1.447, 0.036, 0.019)
+  for (let i = 0; i < 6; i++) {
+    const y = 0.935 + i * 0.242
+    box(seal, chrome, s * 0.326, y, 1.174, 0.378, 0.038, 0.015, [
+      0,
+      0,
+      s * (i % 2 ? 0.39 : -0.39),
+    ])
+    box(seal, -0x6bd8ff, s * 0.609, y, 1.158, 0.024, 0.141, 0.013)
+  }
+  box(seal, voidBlack, s * 0.018, 1.538, 1.149, 0.034, 1.703, 0.024)
+  box(seal, -0x6cddee, s * 0.062, 1.538, 1.149, 0.013, 1.584, 0.015)
+  // Idle and combat omit the buried layers. They ride behind the glaze.
+  function actuate(hatch, charge) {
+    const outer = f(hatch / 0.67),
+      mid = f((hatch - 0.14) / 0.68),
+      inner = f((hatch - 0.34) / 0.66)
+    latch.position.x = s * outer * 0.826
+    latch.position.z = 0.226 - 0.26 * outer * outer
+    latch.rotation.y = 0.267 * outer * s
+    collar.visible = seal.visible = hatch > 0
+    collar.position.set(s * mid * 0.819, 0, -0.131 * mid * mid)
+    seal.position.set(s * inner * 0.716, 0, -0.124 * inner * inner)
+    flange.position.set(
+      s * (0.804 * outer + 0.929 * charge),
+      0.036 * outer,
+      0.041 * charge,
+    )
+    flange.rotation.y = 0.188 * charge * s
+  }
+  return { actuate, panel }
 }
 export function chassis(ctx) {
   Object.assign(ctx, armourer(ctx))
