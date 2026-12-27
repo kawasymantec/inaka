@@ -1038,15 +1038,28 @@ export function buildRoute(p) {
     } else if (t < 8) {
       setCamera(0.048, 5.23, 20.37 - t + 7, 0, 6.561, 15, 48)
     } else if (t < 12.5) {
+      // Start on the shins. Leave room on the right for the inscription,
+      // then push in to the visor once the title has cleared.
       const a = (t - 8) / 4.5
+      const aspect = innerWidth / innerHeight
+      const wide = aspect >= 1.24
+      const reveal = smoothstep(t, 8.09, 10.13)
+      const hold = reveal * (1 - smoothstep(t, 11.47, 12.64))
+      const lens = 57 + 4 * a
+      const widen = Math.max(1, Math.min(1.58, 0.94 / aspect))
+      const fov = 2 * Math.atan(Math.tan((Math.PI * lens) / 360) * widen)
+      const full = Math.max(wide ? 1.19 : 1.67, 0.72 / aspect)
+      const height = wide ? 4.12 : 2.34
       setCamera(
         -1.92 + 2.86 * a,
         0.32 + 1.3 * a,
-        6.44 + 2.62 * a,
+        6.44 + 2.62 * a + 1.94 * hold,
+        wide ? Math.min(4.38, 2.47 * aspect) * hold : 0,
+        lerp(0.48 + 5.71 * smoothstep(t, 8.07, 11.65), height, hold),
         0,
-        1.83 + 4.36 * smoothstep(t, 8.07, 11.65),
+        (360 / Math.PI) * lerp(fov / 2, Math.atan(full * 0.627), hold),
         0,
-        57 + 4 * a,
+        true,
       )
     } else if (t < 13.5) {
       setCamera(4.65, 7.28, 3.29 - (t - 12.5), 3.19, 7.685, 0, 48)

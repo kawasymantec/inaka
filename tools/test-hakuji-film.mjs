@@ -57,6 +57,7 @@ try {
       '白磁の鬼姫ハル',
     ]
     let set, end
+    const hits = []
     const render = () => renderer.render(scene, camera)
     window.draw = (name, n) => {
       const portrait = n % 2 === 0
@@ -74,7 +75,9 @@ try {
           render,
           renderer,
           fx,
-          sfx() {},
+          sfx(key) {
+            if (key === 'omen' || key === 'beasttitle') hits.push(key)
+          },
           finish() {
             end = true
           },
@@ -89,6 +92,22 @@ try {
       let pixels
       for (const dt of [0.19, 0.97, frames[n][0] - 1.23]) {
         set.update(dt)
+        const giant = host.querySelector('.hj-giant:not([hidden])')
+        if (Boolean(giant) !== (n === 7 && dt <= 0.97))
+          throw Error('Premiere timing on ' + n)
+        if (
+          giant &&
+          (giant.textContent.trim().replace(/\s/g, '') !==
+            '星喰らいの彗星獣ヨイバミ' ||
+            giant.style.getPropertyValue('--strike') !==
+              (dt === 0.19 ? '0' : '1'))
+        )
+          throw Error('Monster introduction')
+        if (
+          n === 7 &&
+          hits.join() !== (dt === 0.19 ? 'omen' : 'omen,beasttitle')
+        )
+          throw Error('Repeated title or missing cue')
         const title = host.querySelector('.hj-id:not([hidden])')
         const onAir = name === 'team' && n >= 32 && n <= 36 && dt === 0.97
         if (Boolean(title) !== onAir) throw Error('Crew ID timing ' + n)

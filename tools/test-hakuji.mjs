@@ -115,8 +115,18 @@ await playTest(
     await snap('news')
     await sit()
     await at(10.43)
+    const intro = page.locator('.hj-giant[data-giant=guardian]')
+    assert.equal(
+      (await intro.textContent()).replace(/\s/g, ''),
+      '秘窯の守護神白磁一号',
+    )
+    assert.equal(
+      await intro.evaluate((el) => el.style.getPropertyValue('--strike')),
+      '1',
+    )
     await snap('hangar')
     await at(5.45)
+    assert.equal(await intro.isVisible(), false)
     await snap('drop')
     await at(1.55)
     await snap('chair')

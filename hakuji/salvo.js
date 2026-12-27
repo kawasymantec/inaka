@@ -24,6 +24,20 @@ const relays = [
   [8.95, 10.7, 32],
   [10.7, 12.23, 33],
 ]
+// Sayo pulls the sluice handle on camera, then the water reaches the
+// paddies. Keep this sequence on simulation time even during face inserts.
+const relief = [
+  [1.49, 'switch', 0.62, 0.26],
+  [2.64, 'servo', 0.75, -0.28],
+  [3.6, 'lock', 0.89, -0.12],
+  [3.91, 'splash', 1, 0.2],
+  [4.63, 'hiss', 0.77, 0.3],
+  [5.74, 'strain', 0.81, -0.25],
+  [6.93, 'engine', 0.93],
+  [9.37, 'alarm', 0.62, 0.33],
+  [10.86, 'rattle', 0.8, -0.32],
+  [12.24, 'seal', 0.7],
+]
 const sequence = [
   [0.28, 'lock', 0.93, -0.25],
   [0.62, 'servo', 0.83, 0.13],
@@ -85,6 +99,7 @@ export function createSalvo({ scene, haru, gate, sfx }) {
   const blank = new T.Object3D()
   let insert,
     crew,
+    reliefCue = 0,
     cue = 0
   const reduced = globalThis.matchMedia?.(
     '(prefers-reduced-motion: reduce)',
@@ -93,6 +108,10 @@ export function createSalvo({ scene, haru, gate, sfx }) {
     const { mode, elapsed: t } = sim
     insert = null
     if (mode === 'allies') {
+      while (reliefCue < relief.length && t >= relief[reliefCue][0]) {
+        const [, name, level, pan] = relief[reliefCue++]
+        sfx(name, level, pan)
+      }
       for (const [start, end, id] of relays) {
         if (t < start || t >= end) continue
         crew ??= createCrewFilm({ name: 'relay' })

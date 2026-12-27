@@ -1,6 +1,7 @@
 // Render the actual mobile Web Audio graph without a microphone, browser
 // sound device or wall-clock waits. Optional OUTPUT is signed 16-bit stereo.
 import { chromium } from 'playwright-core'
+import { banks } from '../hakuji/soundBank.js'
 import { readFile, writeFile, access } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
@@ -21,18 +22,20 @@ try {
     assert.match(key, /^hakuji\/[a-z]+$/)
     return (await readFile(new URL(key + '.mp3', file))).toString('base64')
   })
-  const script =
-    'data:text/javascript;base64,' + (await readFile(source)).toString('base64')
-  const { levels, peak, pcm, loaded } = await page.evaluate(
-    async ({ script, save }) => {
+  const moduleUrl = (contents) =>
+    'data:text/javascript;base64,' + Buffer.from(contents).toString('base64')
+  const bankUrl = moduleUrl(
+    await readFile(new URL('../hakuji/soundBank.js', import.meta.url)),
+  )
+  const script = moduleUrl(
+    (await readFile(source, 'utf-8')).replace('./soundBank.js', bankUrl),
+  )
+  const { levels, peak, pcm, loaded, title, feet } = await page.evaluate(
+    async ({ script, save, banks }) => {
       const { createWeight } = await import(script)
       const rate = 48000,
-        seconds = 42
+        seconds = 63
       const ctx = new OfflineAudioContext(2, seconds * rate, rate)
-      const noise = ctx.createBuffer(1, rate, rate)
-      noise
-        .getChannelData(0)
-        .set(Float32Array.from({ length: rate }, () => 2 * Math.random() - 1))
       const output = ctx.createGain()
       output.gain.value = 0.35
       output.connect(ctx.destination)
@@ -41,9 +44,22 @@ try {
         const bin = atob(await window.clip(key))
         const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
         loaded.push(key)
-        return ctx.decodeAudioData(bytes.buffer)
+        const decoded = await ctx.decodeAudioData(bytes.buffer)
+        const data = decoded.getChannelData(0)
+        let end = 0
+        for (const [name, [at, ms]] of Object.entries(
+          banks[key.split('/')[1]],
+        )) {
+          if (at < end || at + ms > decoded.duration * 1000)
+            throw Error('Invalid cue boundary: ' + name)
+          end = at + ms
+          const sample = data.subarray(at * 48, end * 48)
+          if (!sample.some((n) => Math.abs(n) > 0.03))
+            throw Error('Silent cue: ' + name)
+        }
+        return decoded
       }
-      const fx = createWeight({ ctx, output, noise, load })
+      const fx = createWeight({ ctx, output, load })
       await fx.warm()
       const cues = [
         [0, 'bay'],
@@ -84,9 +100,22 @@ try {
         [34.04, 'collapse'],
         [35.15, 'splinter'],
         [35.52, 'shock', 1.22],
-        [39, 'thunder'],
-        [39.11, 'exit'],
-        [40, 'engine'],
+        [39, 'still'],
+        [39.55, 'omen'],
+        [40.27, 'beasttitle'],
+        [40.54, 'roar'],
+        [44.98, 'glint'],
+        [45.7, 'herotitle'],
+        [49.7, 'stomp', 1, 0.2],
+        [51.55, 'step', 1, -0.2],
+        [53.11, 'touchdown'],
+        [56.93, 'swipe'],
+        [57.15, 'armor'],
+        [57.9, 'snarl'],
+        [58.66, 'wound'],
+        [60, 'thunder'],
+        [60.11, 'exit'],
+        [61, 'engine'],
       ]
       const later = cues.map(([at, name, level, pan]) =>
         ctx.suspend(at).then(() => {
@@ -133,14 +162,31 @@ try {
         for (let i = 0; i < data.length; i += 16384)
           pcm += String.fromCharCode(...data.subarray(i, i + 16384))
       }
+      const take = (at, duration) =>
+        buffer
+          .getChannelData(0)
+          .slice(Math.round(at * rate), Math.round((at + duration) * rate))
+      const energy = (data) =>
+        Math.sqrt(data.reduce((v, x) => v + x * x, 0) / data.length)
+      const title = [40.27, 45.7, 53.11].map((t) => energy(take(t, 0.135)))
+      const feet = [49.7, 51.55].map((t) => {
+        const x = take(t, 0.64)
+        const bass = new Float32Array(x.length)
+        // Measure both the body and the onsets that survive a small speaker.
+        for (let i = 1; i < x.length; i++)
+          bass[i] = bass[i - 1] + 0.021 * (x[i] - bass[i - 1])
+        return [energy(bass), energy(x.map((v, i) => v - bass[i]))]
+      })
       return {
+        title,
+        feet,
         levels: levels.map((l) => Math.sqrt(l / rate)),
         peak,
         pcm: btoa(pcm),
         loaded,
       }
     },
-    { script, save: !!process.env.OUTPUT },
+    { script, save: !!process.env.OUTPUT, banks },
   )
   console.log(
     'Loaded',
@@ -153,7 +199,26 @@ try {
   if (process.env.OUTPUT)
     await writeFile(process.env.OUTPUT, Buffer.from(pcm, 'base64'))
   assert.deepEqual(errors, [])
-  assert.equal(loaded.length, 7)
+  assert.deepEqual(
+    loaded.sort(),
+    Object.keys(banks)
+      .map((b) => 'hakuji/' + b)
+      .sort(),
+  )
+  console.log(
+    'Title and touchdown RMS',
+    title,
+    'low and mid/high foot energy',
+    feet,
+  )
+  assert.ok(
+    title.every((v) => v > 0.055),
+    'immediate response to name strikes and landing',
+  )
+  assert.ok(
+    feet.every(([low, detail]) => low > 0.012 && detail > 0.007),
+    'phone detail and bass on both footsteps',
+  )
   assert.ok(peak > 0.1 && peak < 1, 'no clipping on collisions')
   assert.ok(
     levels[17] > 0.01 && levels[21] > 0.02 && levels[26] > 0.02,
@@ -175,7 +240,7 @@ try {
     'sustained jet and gate collapse',
   )
   assert.ok(
-    levels.slice(79).every((l) => l === 0),
+    levels.slice(121).every((l) => l === 0),
     'nothing leaks after exit',
   )
 } finally {

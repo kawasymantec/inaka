@@ -235,14 +235,27 @@ export function arrival(context) {
         fx.plume(t + 1, 3, 0, -12, 3, true)
         fx.plume(t, 3, 0, -7, 1.83, false, true)
         bloom(tmp.set(4, 5, -11), 13, 0xff5937, 903, 0.74)
+        // Leave the sky above the raised claws. The narrow lens places
+        // the full silhouette above the lower title, clear of the subtitles.
+        const aspect = context.camera.aspect
+        const wide = aspect >= 1.24
+        const pull = smoothstep(t, 0.61, 1.69)
+        const follow = smoothstep(t, 2.4, 3.56)
+        const aim = wide ? Math.min(4.4, aspect * 2.3) : 0
+        const span = wide
+          ? Math.max(1, 1.76 / aspect)
+          : Math.max(1.22, 1.1 / aspect)
         look(
           1.7 - 1.5 * u,
           1.11 + 0.77 * u,
           19 - u * 4.3,
-          4,
-          3.93 + 1.53 * u,
+          aim + (wide ? 0.22 - 0.54 * follow : -0.27 + 0.68 * follow) + 1.86 * stop,
+          (wide ? 4.03 : 1.48) + 1.53 * u + 0.68 * pull,
           -5,
-          36,
+          2 * T.MathUtils.radToDeg(
+            Math.atan((0.331 + 0.072 * pull) * span),
+          ),
+          0,
         )
         shake(t - 0.96, 0.17)
         break

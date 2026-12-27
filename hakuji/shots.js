@@ -1,6 +1,7 @@
 import { releaseSet } from './releaseSet.js'
 import { createFieldFilm } from './fieldFilm.js'
 import { crewTitles } from './crewTitles.js'
+import { giantTitles } from './giantTitles.js'
 import { createCrewFilm } from './crewFilm.js'
 import { createNewsroom } from './newsroom.js'
 import { createVillageFilm } from './villageFilm.js'
@@ -83,7 +84,7 @@ const tracks = {
   1: [[0, 'switch', 0.48]],
   2: [[0.12, 'bell']],
   4: [
-    [0.11, 'rumble'],
+    [0.11, 'rumble', 0.89],
     [1.19, 'hiss'],
   ],
   3: [[0.26, 'static', 0.31]],
@@ -92,18 +93,19 @@ const tracks = {
     [1.64, 'rumble'],
   ],
   6: [
-    [0.47, 'crack'],
+    [0.47, 'land', 0.85],
     [0.89, 'shock'],
-    [1.57, 'thunder', 0.64],
+    [1.57, 'thunder', 0.51],
   ],
   7: [
-    [0.24, 'step'],
-    [0.96, 'roar'],
+    [0.2, 'stomp', 0.81, -0.25],
+    [1.04, 'roar'],
   ],
   8: [
-    [1.12, 'smash', 1.22],
-    [1.46, 'shock', 0.79],
-    [1.96, 'hit', 0.54],
+    [0.84, 'swipe', 0.81, -0.16],
+    [1.12, 'smash', 1.19, 0.09],
+    [1.46, 'land', 0.9, 0.08],
+    [1.96, 'rattle', 0.6, -0.36],
   ],
   9: [[0.35, 'static']],
   10: [[1, 'rumble']],
@@ -147,9 +149,9 @@ const tracks = {
   36: [[1.61, 'engine']],
   62: [
     [0.62, 'shock', 1.19],
-    [0.96, 'roar', 0.81],
+    [0.96, 'bark', 0.81],
     [2.1, 'glass'],
-    [2.74, 'gun'],
+    [2.74, 'land', 1.18],
     [3.68, 'rumble', 0.82],
   ],
   63: [
@@ -192,9 +194,9 @@ const tracks = {
     [1.88, 'fall'],
   ],
   80: [
-    [0.51, 'step'],
-    [1.34, 'step'],
-    [2.3, 'step'],
+    [0.51, 'stomp', 1, -0.28],
+    [1.34, 'stomp', 0.93, 0.37],
+    [2.3, 'stomp', 1.09],
   ],
   81: [
     [0.25, 'static', 0.42],
@@ -264,6 +266,7 @@ export function createReel(props) {
     '<div class="hj-sub"><small></small><p aria-live="polite"></p></div>'
   host.append(frame)
   const titles = name === 'team' ? crewTitles(frame) : null
+  const giant = name === 'news' ? giantTitles(frame, false, sfx) : null
   const label = frame.querySelector('small'),
     subtitle = frame.querySelector('p')
   let i = -1,
@@ -282,6 +285,7 @@ export function createReel(props) {
   function next() {
     if (end) return
     titles?.hide()
+    giant?.hide()
     i++
     if (i >= cuts.length) {
       end = true
@@ -303,12 +307,13 @@ export function createReel(props) {
         : n > 2 && n <= 6
           ? '風鈴まつり　／　夕刻'
           : n > 6 && n <= 12
-            ? '彗星獣　ヨイバミ'
+            ? ''
             : n >= 66 && n <= 72
               ? '翌朝　／　大川内山'
               : n >= 79
                 ? '風鈴の鳴らない夏'
                 : labels[name]
+    label.hidden = !label.textContent
     subtitle.textContent = n === 12 ? caption.split('／')[0] : caption
     subtitle.hidden = !caption
     frame.firstElementChild.hidden = !caption
@@ -363,6 +368,7 @@ export function createReel(props) {
       }
       const face = active.frame(n, sec, duration, dt)
       titles?.draw(n, sec, duration, active.camera, face)
+      if (n === 7) giant?.draw(sec)
     },
     dispose() {
       end = true

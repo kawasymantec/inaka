@@ -1,6 +1,7 @@
 // Two continuous spaces connected by the cradle track. All lengths in metres.
 // The pilot is a second pose of the walking rig, not a second game actor.
 import { createFlightDeck } from './visor.js'
+import { giantTitles } from './giantTitles.js'
 import { createVisorView } from './visorView.js'
 import * as T from 'three'
 import { rig, random } from './modelParts.js'
@@ -181,12 +182,14 @@ export function createLift({
   damaged,
   mode,
   host,
+  fx,
   hero,
   sfx = () => {},
   caption = () => {},
   finish,
 }) {
   const up = mode === 'up'
+  const giant = !up && host ? giantTitles(host, true, sfx) : null
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(55, 1, 0.034, 240)
   camera.layers.enable(1)
@@ -262,15 +265,19 @@ export function createLift({
         [4.08, 'lock'],
         [4.45, 'hiss'],
         [5.39, 'bell'],
-        [5.93, 'engine', 'ハル「白磁一号、発進！」'],
+        [5.93, 'catapult', 'ハル「白磁一号、発進！」'],
         [6.48, 'hiss'],
-        [7.18, 'rumble'],
-        [7.87, 'rattle', ''],
-        [8.92, 'rumble'],
+        [7.18, 'rattle', undefined, 0.94, -0.5],
+        [7.87, 'rattle', '', 0.87, 0.5],
+        [8.48, 'rattle', undefined, 0.87, -0.5],
+        [9.1, 'rattle', undefined, 0.8, 0.5],
         [release - 0.35, 'hiss'],
-        [release, 'gate'],
-        [release + 0.64, 'splash'],
-        [impact - 0.01, 'shock', ''],
+        [release, 'rush'],
+        [release + 0.29, 'splash', undefined, 0.75],
+        [impact - 0.35, 'strain', undefined, 0.55],
+        [impact, 'touchdown', ''],
+        [impact + 0.69, 'servo', undefined, 0.82, -0.29],
+        [impact + 1.14, 'lock', undefined, 0.8, 0.26],
       ]
     : [
         [0, 'lock'],
@@ -281,30 +288,31 @@ export function createLift({
         [3.53, 'engine'],
         [6.57, 'bell'],
         [7.08, 'hiss'],
-        [7.63, 'gate'],
-        [8.09, 'lock'],
-        [8.73, 'lock'],
+        [7.63, 'slide', undefined, 0.72],
+        [8.09, 'lock', undefined, 0.77, -0.31],
+        [8.73, 'lock', undefined, 0.73, 0.31],
         [8.81, '', 'ハル「白磁一号……あんたの出番が来たばい」'],
-        [10.69, 'click'],
+        [10.69, 'sync', undefined, 0.79],
         [12.52, 'hiss', ''],
         [13.3, 'lock'],
         [13.59, 'servo'],
         [14.08, 'lock'],
         [14.41, 'hiss'],
         [drop - 0.1, 'switch'],
-        [drop, 'fall'],
+        [drop, 'swipe', undefined, 0.48],
         [15.82, 'servo'],
-        [touchdown, 'hit'],
+        [touchdown, 'lock', undefined, 0.77],
         [touchdown + 0.09, 'hiss'],
         [17.38, 'lock'],
         [17.56, 'servo'],
         [18.22, 'rumble'],
         [19.24, 'lock'],
-        [seal, 'hiss'],
+        [seal, 'slide', undefined, 0.83],
         [20.14, 'lock'],
-        [20.37, 'gate'],
-        [20.85, 'rattle'],
-        [closed, 'shock'],
+        [20.37, 'strain', undefined, 0.97, -0.34],
+        [20.48, 'servo', undefined, 0.95, 0.34],
+        [20.86, 'rattle', undefined, 0.78],
+        [closed, 'seal'],
       ]
   stage(0, 0)
   return {
@@ -319,11 +327,13 @@ export function createLift({
       if (ended || disposed) return
       time += dt
       while (cue < cues.length && time >= cues[cue][0]) {
-        const [, sound, text] = cues[cue++]
-        if (sound) sfx(sound)
+        const [at, sound, text, level, pan] = cues[cue++]
+        if (up && at === release) fx?.ambience('storm')
+        if (sound) sfx(sound, level, pan)
         if (text !== undefined) caption(text)
       }
       stage(time, dt)
+      giant?.draw(time)
       if (feed) {
         // Cut from the head camera to an overhead look down the
         // shaft, then regain the target only when the camera clears the field.
@@ -366,6 +376,7 @@ export function createLift({
     dispose() {
       if (disposed) return
       disposed = true
+      giant?.dispose()
       deck?.dispose()
       // Keep every mesh, portrait and texture that belongs to the main game.
       const shared = new Set(),

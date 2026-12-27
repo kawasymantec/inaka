@@ -466,3 +466,137 @@ body.hj-playing #hud #credit {
   line-height: 1.46;
   letter-spacing: 0.045em;
 }
+
+/* Large lettering sits on the open side of each first full-body shot. */
+.hj-giant {
+  --gold: #ffc65f;
+  --metal: #fcbd5b;
+  --low: #ac461f;
+  --rim: #fff3b5;
+  --shadow: #4f1107;
+  --line: #ffc168;
+  --glow: #fd4715;
+  --stroke: #190709;
+  pointer-events: none;
+  position: absolute;
+  top: 40%;
+  left: 53%;
+  width: 44%;
+  color: var(--gold);
+  font: 900 min(9.59vw, 18.6vh)/1 var(--serif);
+  text-align: center;
+  white-space: nowrap;
+  transform: rotate(-4deg);
+  isolation: isolate;
+}
+.hj-giant[data-giant='guardian'] {
+  --gold: #ffe5a5;
+  --metal: #fff8e9;
+  --low: #81b7cf;
+  --rim: #f4ffff;
+  --shadow: #082c4f;
+  --line: #a2ecff;
+  --glow: #25c9ff;
+  --stroke: #011024;
+  transform: rotate(-2.4deg);
+}
+.hj-giant::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -30% -12% -32%;
+  background: radial-gradient(
+    ellipse,
+    #020316e3 8%,
+    #02031688 40%,
+    transparent 72%
+  );
+}
+.hj-giant svg {
+  position: absolute;
+  z-index: -1;
+  width: 110%;
+  height: 123%;
+  top: -1%;
+  left: -5%;
+  stroke: none;
+  fill: var(--stroke);
+  color: var(--line);
+  opacity: 0.89;
+  clip-path: inset(0 var(--brush) 0 0);
+}
+.hj-giant span {
+  display: block;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  font-size: 0.32em;
+  text-shadow:
+    0 0.08em 0.06em #000,
+    0 0 0.42em #000,
+    0 0 0.5em #000;
+  -webkit-text-stroke: 0.014em currentColor;
+  clip-path: inset(-50% var(--reveal) -40% 0);
+}
+.hj-giant strong {
+  position: relative;
+  display: block;
+  margin-top: 0.074em;
+  font-weight: 900;
+  letter-spacing: -0.016em;
+  transform: scale(var(--zoom)) skew(-6deg);
+  opacity: var(--strike);
+  -webkit-text-stroke: 0.022em var(--rim);
+  color: var(--metal);
+  text-shadow:
+    0 0.036em 0 var(--low),
+    0 0.063em 0 var(--shadow),
+    0 0.085em 0.066em #000;
+}
+.hj-giant strong::after {
+  content: attr(data-name);
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  -webkit-text-stroke: 0.017em transparent;
+  text-shadow: none;
+  background:
+    linear-gradient(
+      105deg,
+      transparent calc(var(--sweep) - 8%),
+      white var(--sweep),
+      transparent calc(var(--sweep) + 8%)
+    ),
+    linear-gradient(
+      174deg,
+      #fff 18%,
+      var(--rim) 42%,
+      var(--metal) 54%,
+      var(--low) 88%
+    );
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.hj-giant i {
+  position: absolute;
+  width: 134%;
+  height: 108%;
+  left: -17%;
+  bottom: -13%;
+  opacity: var(--flare);
+  background: radial-gradient(
+    ellipse,
+    #fff 5%,
+    var(--glow) 30%,
+    transparent 69%
+  );
+  mix-blend-mode: screen;
+}
+@media (max-aspect-ratio: 31/25) {
+  .hj-giant {
+    top: auto;
+    left: 10%;
+    bottom: max(18%, calc(var(--hj-base) + 82px));
+    width: 80%;
+    font-size: min(17.7vw, 12.3vh);
+  }
+}

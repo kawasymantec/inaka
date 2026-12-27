@@ -7,6 +7,7 @@ import { createCombat, shockCenter, shockRadius } from './battleRules.js'
 import { createArena } from './arena.js'
 import { createTheft } from './theft.js'
 import { battleHud } from './battleHud.js'
+import { battleAudio } from './battleAudio.js'
 import { createFlightDeck } from './visor.js'
 const { sin, cos, PI } = Math
 const { lerp, clamp } = T.MathUtils
@@ -152,6 +153,7 @@ export function createBattle({
     return cockpit
   }
   const lastStride = new Map()
+  const sounds = battleAudio(sim, sfx, () => (inCabin() ? visor : camera))
   const hud = battleHud(
     host,
     sim,
@@ -167,27 +169,7 @@ export function createBattle({
       result = name
       return
     }
-    const sounds = {
-      hit: 'hit',
-      combo: 'hit',
-      hurt: 'hit',
-      crack: 'crack',
-      stagger: 'bell',
-      guard: 'click',
-      throw: 'servo',
-      slam: 'shock',
-      beam: 'laser',
-      charge: 'rumble',
-      warn: 'alarm',
-      link: 'bell',
-      blast: 'gun',
-      open: 'roar',
-      dodge: 'step',
-      swing: 'servo',
-      quake: 'shock',
-      windup: 'rumble',
-    }
-    if (sounds[name]) sfx(sounds[name])
+    sounds.event(name)
     if (['hit', 'combo', 'hurt', 'crack', 'slam', 'blast'].includes(name)) {
       shake = name === 'blast' ? 0.64 : name === 'slam' ? 0.51 : 0.25
       const hit = name === 'hurt' ? haru : monster
@@ -213,7 +195,7 @@ export function createBattle({
         e.z + cos(e.yaw) * shockCenter,
       )
       fx.burst(ripple.position, 0xd2b08b, 40, 1.57)
-      if (arena.smash(ripple.position, 3.25)) sfx('smash')
+      sounds.collapse(ripple.position, arena.smash(ripple.position, 3.25))
     }
     if (name === 'gate') raid.begin(sim)
   }
@@ -341,8 +323,10 @@ export function createBattle({
     if (disposed) return
     dt = clamp(dt, 0, 0.15)
     const input = hud.read(dt)
-    for (let left = dt; left > 1e-7; left -= 1 / 60)
+    for (let left = dt; left > 1e-7; left -= 1 / 60) {
       sim.step(Math.min(left, 1 / 60), input)
+      sounds.tick()
+    }
     if (result) {
       const r = result
       result = ''
@@ -375,16 +359,16 @@ export function createBattle({
       weak: phase === 2,
       crystals: sim.crystals,
     })
-    for (const [v, speed, actor] of [
-      [A, p.speed, haru],
-      [B, e.speed, monster],
+    for (const [v, fighter, actor] of [
+      [A, p, haru],
+      [B, e, monster],
     ]) {
-      if (
+      const destruction =
         (m !== 'allies' || t < 0.51 || t > 3.44) &&
         v.y < 1.5 &&
         arena.smash(v, 2.54)
-      ) {
-        sfx('smash')
+      if (destruction) {
+        sounds.collapse(v, destruction)
         shake = 0.36
         fx.burst(tmp.copy(v).addScaledVector(yaxis, 1), 0xbe9578, 50, 1.5)
       }
@@ -392,11 +376,11 @@ export function createBattle({
       const stride = actor.anchors.stride
       const landed = lastStride.get(actor) !== stride
       lastStride.set(actor, stride)
-      if (landed && Math.abs(speed) > 0.48 && v.y < 0.55) {
+      if (landed) sounds.stride(fighter, actor.anchors)
+      if (landed && Math.abs(fighter.speed) > 0.48 && v.y < 0.55) {
         const distance = camera.position.distanceTo(v)
         const weight =
           actor === haru ? 0.88 : Math.min(0.81, 16 / Math.max(1, distance))
-        sfx('step', weight, stride % 2 ? 0.12 : -0.12)
         shake = Math.max(shake, 0.075 * weight)
         fx.burst(
           tmp.copy(v).addScaledVector(yaxis, 0.09),
@@ -440,9 +424,14 @@ export function createBattle({
       blue(from, end, charging ? 0.039 : 0.84 * power)
       if (!charging && sim.time > burst) {
         burst = sim.time + 0.09
-        for (let i = 0.06; i < 0.7; i += 0.05)
-          if (arena.smash(tmp.copy(from).lerp(end, i), 1.16))
+        for (let i = 0.06; i < 0.7; i += 0.05) {
+          tmp.copy(from).lerp(end, i)
+          const n = arena.smash(tmp, 1.16)
+          if (n) {
+            sounds.collapse(tmp, n)
             fx.burst(tmp, 0xfddbb1, 23)
+          }
+        }
       }
     }
     if (p.action === 'charge' && p.progress < 0.81) {

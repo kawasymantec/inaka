@@ -12,8 +12,10 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
     delete globalThis.innerHeight
   })
   let ended = false
+  const sounds = []
   const clip = createLift({
     mode: 'up',
+    sfx: (name) => sounds.push(name),
     finish() {
       ended = true
     },
@@ -50,7 +52,9 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
   assert.ok(machine.position.y > 0 && cage.position.y < 0)
   clip.update(1.44)
   assert.ok(soles().every((p) => p.y > 0.05))
+  assert.ok(!sounds.includes('touchdown'))
   clip.update(0.01)
+  assert.equal(sounds.at(-1), 'touchdown')
   const contact = soles(),
     standing = pelvis.position.y,
     extended = knees()
@@ -85,6 +89,8 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
   }
   clip.update(1e-6)
   assert.ok(ended)
+  assert.deepEqual(sounds.slice(-3), ['touchdown', 'servo', 'lock'])
+  assert.equal(sounds.filter((s) => s === 'touchdown').length, 1)
   const idle = createMecha(null)
   idle.root.position.set(0, 0, 12)
   idle.root.rotation.y = Math.PI

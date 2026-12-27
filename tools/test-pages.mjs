@@ -2,6 +2,7 @@
 // to index.html would hide missing files and assets written as root URLs.
 import { createServer } from 'node:http'
 import { recorded } from '../voices.js'
+import { banks } from '../hakuji/soundBank.js'
 import { extname, relative, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readFile, readdir } from 'node:fs/promises'
@@ -39,9 +40,7 @@ assert.ok(files.has(prefix + '.nojekyll'))
 assert.ok(files.has(prefix + 'index.html'))
 assert.ok(files.has(prefix + 'compare/index.html'))
 for (const name of [
-  ...['step', 'smash', 'engine', 'roar'].map(
-    (clip) => 'hakuji/' + clip + '.mp3',
-  ),
+  ...Object.keys(banks).map((clip) => 'hakuji/' + clip + '.mp3'),
   'surface.bin',
   'surface.png',
   'boards.webp',
@@ -102,9 +101,7 @@ for (const name of [
   )
 }
 for (const name of [
-  'hakuji/click',
-  'hakuji/start',
-  'hakuji/lock',
+  ...Object.keys(banks).map((key) => 'hakuji/' + key),
   'steps',
   'foley',
   'grove',

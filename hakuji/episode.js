@@ -48,8 +48,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     opts = { signal: token.signal }
   const caption = (s) => ($('.hj-dialogue').textContent = s)
   const fx = sound.machinery(createWeight)
-  const sfx = (name, strength, pan) =>
-    name === 'bell' ? sound.chime(0.81) : fx.play(name, strength, pan)
+  const sfx = fx.play
   fx.warm()
   let phase = '',
     stage = null,
@@ -164,7 +163,12 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     }
   }
   function leap() {
-    if (!paused && !skip.hidden) show(next[phase])
+    if (paused || skip.hidden) return
+    // Cut off the old shot's tail, including its convolver and any queued
+    // room reflections. Normal cuts let the decay continue across shots.
+    fx.stop()
+    fx.resume(null)
+    show(next[phase])
   }
   skip.onclick = leap
   $('.hj-menu').onclick = () => pause(true)
