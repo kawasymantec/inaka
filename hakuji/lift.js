@@ -11,6 +11,7 @@ import { buildRoute } from './liftRoute.js'
 import { armSolver } from './crewHands.js'
 import { lapCloth } from './ejectionSeat.js'
 import { buildSilo } from './liftSilo.js'
+import { ascent, release, impact, launchEnd } from './launchMotion.js'
 
 const { sin } = Math
 const { smoothstep } = T.MathUtils
@@ -263,8 +264,13 @@ export function createLift({
         [5.39, 'bell'],
         [5.93, 'engine', 'ハル「白磁一号、発進！」'],
         [6.48, 'hiss'],
-        [6.97, 'splash'],
-        [8.49, 'shock', ''],
+        [7.18, 'rumble'],
+        [7.87, 'rattle', ''],
+        [8.92, 'rumble'],
+        [release - 0.35, 'hiss'],
+        [release, 'gate'],
+        [release + 0.64, 'splash'],
+        [impact - 0.01, 'shock', ''],
       ]
     : [
         [0, 'lock'],
@@ -293,12 +299,12 @@ export function createLift({
         [17.38, 'lock'],
         [17.56, 'servo'],
         [18.22, 'rumble'],
-        [19.18, 'lock'],
+        [19.24, 'lock'],
         [seal, 'hiss'],
-        [19.93, 'lock'],
-        [20.36, 'gate'],
+        [20.14, 'lock'],
+        [20.37, 'gate'],
         [20.85, 'rattle'],
-        [closed - 0.08, 'shock'],
+        [closed, 'shock'],
       ]
   stage(0, 0)
   return {
@@ -319,28 +325,39 @@ export function createLift({
       }
       stage(time, dt)
       if (feed) {
-        onboard = time >= 5.79 && time < 7.78
+        // Cut from the head camera to an overhead look down the
+        // shaft, then regain the target only when the camera clears the field.
+        onboard =
+          (time >= 5.79 && time < 7.81) ||
+          (time >= release - 0.79 && time < release + 1.78)
+        // The portrait lens looks almost straight up during the climb.
+        // Keep the rim of our own helmet out of the head camera.
+        mecha.anchors.head.visible = !onboard
         if (onboard) {
           deck ??= createFlightDeck(host, 'up')
           feed.frame({ lift: time, aspect: innerWidth / innerHeight })
-          const speed = time < 6 ? 0 : 19 - 10.72 * (time - 6)
+          const { height, speed } = ascent(time)
           const target =
-            time > 6.43
+            time > release + 0.43
               ? beast.anchors.core.getWorldPosition(destination)
               : null
           deck.frame({
             camera: feed.camera,
             clock: time,
             speed,
+            depth: Math.max(0, -height),
             target,
             distance: destination.distanceTo(feed.camera.position),
           })
         } else if (deck) {
-          deck.dispose()
-          deck = null
+          if (time < release) deck.frame({ active: false })
+          else {
+            deck.dispose()
+            deck = null
+          }
         }
       }
-      if (time >= (up ? 10.5 : docked)) {
+      if (time >= (up ? launchEnd : docked)) {
         ended = true
         caption('')
         finish()

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildPod } from './pod.js'
+import { shaftDepth } from './launchMotion.js'
 
 const { sin, PI, round, max, min } = Math
 const { smoothstep, clamp, radToDeg } = T.MathUtils
@@ -64,6 +65,7 @@ function symbology(host, mode) {
     elapsed = 4,
     active = true,
     speed = 0,
+    depth = 0,
     hp = 100,
     distance,
     alert,
@@ -165,11 +167,20 @@ function symbology(host, mode) {
     const width = phone ? 54 : 78 * scale
     const power = stage === 2 ? 0 : stage === 3 ? load : 1
     const travel = mode === 'up' || fight
+    const underground = mode === 'up' && depth > 0
     for (const k of [-1, 1]) {
       const x = k < 0 ? edge : w - edge
       const align = k < 0 ? 'left' : 'right'
       const label =
-        k < 0 ? (travel ? 'SPD   KM/H' : 'REACTOR') : fight ? 'ARMOR' : 'PITCH'
+        k < 0
+          ? travel
+            ? 'SPD   KM/H'
+            : 'REACTOR'
+          : fight
+            ? 'ARMOR'
+            : underground
+              ? '深度   M'
+              : 'PITCH'
       const reading =
         k < 0
           ? travel
@@ -177,7 +188,9 @@ function symbology(host, mode) {
             : pad(round(100 * power)) + '%'
           : fight
             ? pad(round(hp)) + '%'
-            : (pitch < 0 ? '−' : '+') + Math.abs(pitch).toFixed(1) + '°'
+            : underground
+              ? pad(Math.ceil(depth))
+              : (pitch < 0 ? '−' : '+') + Math.abs(pitch).toFixed(1) + '°'
       type(label, x, gaugeY - 24 * scale, 10 * scale, ink, align)
       type(reading, x, gaugeY - 4, 17 * scale, frost, align)
       for (let j = 0; j < 12; j++) {
@@ -185,11 +198,13 @@ function symbology(host, mode) {
         const f =
           k < 0
             ? travel
-              ? Math.abs(speed) / 22
+              ? Math.abs(speed) / (mode === 'up' ? 40 : 22)
               : power
             : fight
               ? hp / 100
-              : (pitch + 90) / 180
+              : underground
+                ? depth / shaftDepth
+                : (pitch + 90) / 180
         line(
           a,
           gaugeY + 11,

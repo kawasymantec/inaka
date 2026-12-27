@@ -35,7 +35,20 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
     })
     return frames
   }
-  clip.update(8.49)
+  const cage = clip.scene.getObjectByName('白磁一号／射出台')
+  clip.update(6)
+  assert.equal(machine.position.y, -140)
+  let y = -140
+  for (let i = 1; i <= 18; i++) {
+    clip.update(0.25)
+    assert.ok(machine.position.y > y)
+    assert.equal(cage.position.y, machine.position.y)
+    y = machine.position.y
+  }
+  assert.equal(y, -14)
+  clip.update(1.05)
+  assert.ok(machine.position.y > 0 && cage.position.y < 0)
+  clip.update(1.44)
   assert.ok(soles().every((p) => p.y > 0.05))
   clip.update(0.01)
   const contact = soles(),

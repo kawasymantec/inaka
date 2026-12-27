@@ -2,6 +2,7 @@
 // regular town's saved obstacle map. Units are metres, +Y is up.
 import * as T from 'three'
 import { stormLight, stormSky } from './storm.js'
+import { launchRice, paddyLight } from './launchRice.js'
 const V = T.Vector3
 const { sin, cos, PI } = Math
 const sunDir = new V(-0.207, 0.214, -0.97).normalize()
@@ -228,9 +229,14 @@ function rice(scene, launch, rng, clock, weather) {
         .setPosition(x + rng() * 0.082, 0, z + rng() * 0.075)
       // Consume the same random samples with the launch doors open or
       // closed. The next part of this seed lays out all the houses.
-      if (launch && Math.abs(x) < 5.3 && Math.abs(z - 20) < 5.3) continue
+      if (launch && Math.abs(x) < 10.4 && z > 7.15 && z < 29) continue
       plants.setMatrixAt(n, m)
-      plants.setColorAt(n++, c.setHSL(0.206 + tone * 0.39, 0.71, 0.299 + tone))
+      plants.setColorAt(
+        n++,
+        launch
+          ? c.setHSL(0.248 + tone * 0.25, 0.599, 0.197 + tone)
+          : c.setHSL(0.206 + tone * 0.39, 0.71, 0.299 + tone),
+      )
     }
   plants.receiveShadow = true
   plants.count = n
@@ -318,6 +324,9 @@ export function createArena(
           `,
       )
   }
+  const travel = { value: 0 },
+    seamLight = { value: 0 }
+  if (launch) paddyLight(water, travel, weather.uniforms, seamLight)
   const tile = new T.PlaneGeometry()
   function floor(x, z, w, d, mat, y = 0) {
     const part = new T.Mesh(tile, mat)
@@ -346,6 +355,9 @@ export function createArena(
   split(52, 46, 14, 0, water)
   floor(0, -15, 157, 9, water, -0.023)
   const crops = rice(scene, launch, rnd, clock, weather)
+  const plant = launch
+    ? launchRice(scene, clock, weather.uniforms, travel, riceMaterial)
+    : null
   const blocks = [],
     homes = []
   const blank = new T.Object3D()
@@ -966,5 +978,18 @@ export function createArena(
         b.age = 1
         debris(b, 1)
       }
-  return { update, smash, homes, crops, water, debris, restore, sky, setStorm }
+  return {
+    update,
+    smash,
+    homes,
+    crops,
+    water,
+    debris,
+    restore,
+    sky,
+    setStorm,
+    plant,
+    travel,
+    seamLight,
+  }
 }

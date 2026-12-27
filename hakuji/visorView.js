@@ -2,6 +2,7 @@ import * as T from 'three'
 import { group, rig, random } from './modelParts.js'
 import { inspectionArms } from './models.js'
 import { crosshead } from './liftSilo.js'
+import { surfaceTime } from './launchMotion.js'
 import { releaseSet } from './releaseSet.js'
 
 const { PI, sin, cos, exp } = Math,
@@ -350,14 +351,16 @@ function vapor(root) {
 
 function launchView(camera, mecha, beast) {
   const focus = new T.Vector3()
-  return ({ lift: t = 0, lookX = 0, lookY = 0, aspect = 1 }) => {
-    const rise = S(t, 5.89, 6.32),
+  return ({ lift: time = 0, lookX = 0, lookY = 0, aspect = 1 }) => {
+    const t = surfaceTime(time)
+    const rise = S(time, 5.89, 6.96),
       air = S(t, 6.24, 6.98)
     const shake =
-      exp(-Math.abs(t - 6.047) * 5) * 0.057 + sin(S(t, 8.42, 8.83) * PI) * 0.063
-    const cameraFov = lerp(73, 57, air) + 27 * portrait(aspect)
+      exp(-Math.abs(time - 6.047) * 5) * 0.057 +
+      sin(S(t, 8.42, 8.83) * PI) * 0.063
+    const cameraFov = lerp(73 + rise * 12, 57, air) + 27 * portrait(aspect)
     mecha.anchors.head.localToWorld(camera.position.set(0, 0.028, 1.076))
-    camera.position.y += shake * sin(t * 69)
+    camera.position.y += shake * sin(time * 69)
     // Stabilize the distant target on the same HUD line as we arc over
     // the field. Retain a little of the inertial rebound at eye height.
     if (beast) beast.anchors.jaw.getWorldPosition(focus)
@@ -369,8 +372,8 @@ function launchView(camera, mecha, beast) {
     const margin = Math.atan(
       0.26 * Math.tan(T.MathUtils.degToRad(cameraFov * 0.5)),
     )
-    const pitch = lerp(lerp(0.075, 0.246, rise), tip - margin, S(t, 6.24, 6.63))
-    camera.rotation.set(pitch + lookY, lookX, shake * cos(t * 42), 'YXZ')
+    const pitch = lerp(lerp(0.075, 1.23, rise), tip - margin, S(t, 6.24, 6.63))
+    camera.rotation.set(pitch + lookY, lookX, shake * cos(time * 42), 'YXZ')
     lens(camera, aspect, cameraFov)
   }
 }

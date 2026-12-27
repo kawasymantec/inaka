@@ -104,15 +104,18 @@ export function boarding(
     const z = lerp(
       0.25,
       front,
-      smoothstep(t, 9.21, 11.21) * (1 - smoothstep(t, 17.52, 19.24)),
+      smoothstep(t, 10.12, 11.91) * (1 - smoothstep(t, 17.52, 19.24)),
     )
     const y = bottom - 0.205 * spring
     track.position.set(0, bottom, z)
     seat.root.position.set(0, y, z)
     seat.frame(smoothstep(t, 16.81, 17.45), Math.max(0, spring))
     // Nested sliding rails each telescope into the section before them.
-    for (const [part, j] of runners)
+    for (const [part, j] of runners) {
+      // A second stage in each rail takes up the last 20 cm before the spine.
       part.position.z = 0.14 + (z - 0.14) * (1 - j * 0.25) - 0.38
+      part.scale.z = lerp(0.64, 1, smoothstep(z, 0.25, 1.25))
+    }
     const cloudAge = (t - touchdown) / 0.68
     sprays.forEach((s, i) => {
       const f = cloudAge - i * 0.01
@@ -144,11 +147,14 @@ export function boarding(
     sled.riding.position.set(0, py, t < drop ? glide : z)
     sled.riding.visible = t < closed
     light.position.set(-0.94, py + 1.29, sled.riding.position.z + 1.0)
+    const outside = smoothstep(z, 0.26, 1.79)
     light.intensity =
-      (5.1 + 1.2 * sin(t * 5)) * (1 - smoothstep(t, seal, closed))
+      (5.1 + 1.2 * sin(t * 5)) *
+      (1 - smoothstep(t, seal, closed)) *
+      (0.028 + 0.972 * outside)
     light.distance = 3.4
     fill.position.set(1.17, py + 0.63, sled.riding.position.z + 0.29)
-    fill.intensity = 2.98
+    fill.intensity = 0.17 + 2.81 * outside
     const kick = 0.078 * spring
     if (t < drop - 0.23) {
       setCamera(
@@ -211,8 +217,11 @@ export function boarding(
       )
     } else {
       const a = smoothstep(t, 18.86, docked)
-      const r = Math.max(0, t - closed + 0.08)
-      const j = 0.052 * sin(r * 34) * exp(-r * 7)
+      const jolt = (time, force) => {
+        const r = Math.max(0, t - time)
+        return force * sin(r * 34) * exp(-r * 8)
+      }
+      const j = jolt(20.14, 0.019) + jolt(closed, 0.052)
       setCamera(
         0.29 - a * 0.6,
         5.83 - 0.62 * a + j,

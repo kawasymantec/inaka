@@ -1,7 +1,13 @@
-import { riceMaterial } from './arena.js'
 import { openSky } from './finishes.js'
 import * as T from 'three'
 import { group } from './modelParts.js'
+import {
+  shaftDepth,
+  ascent,
+  release,
+  surfaceTime,
+  carriageHeight,
+} from './launchMotion.js'
 const { PI, sin, cos } = Math
 const { lerp, smoothstep } = T.MathUtils
 const sides = [-1, 1]
@@ -12,9 +18,10 @@ const deck = 0x515c69,
 
 // Each moving panel carries the crop and water together. The gap below
 // is cut into the same field and sky used by the playable battle.
-export function doors({ root, arena, box, lamp, random }) {
+export function doors({ root, arena, box, lamp }) {
   const topPlane = new T.PlaneGeometry()
   const leaves = []
+  const strips = []
   for (const k of sides) {
     const g = group(root)
     leaves.push(g)
@@ -27,69 +34,34 @@ export function doors({ root, arena, box, lamp, random }) {
     g.add(top)
     box(g, deck, k * 0.152, -0.236, 0, 0.303, 0.37, 10)
     box(g, black, k * 0.048, -0.014, 0, 0.082, 0.026, 10)
-    box(g, -0xacefff, k * 0.012, 0.04, 0, 0.024, 0.022, 10)
+    const strip = group(g)
+    strips.push(strip)
+    box(strip, -0x7ecbe3, k * 0.005, 0.002, 0, 0.009, 0.01, 10)
     for (let i = 0; i < 11; i++) {
       const z = i * 0.9 - 4.5
       box(g, deck, k * 0.182, -0.384, z, 0.434, 0.678, 0.12)
       box(g, brass, k * 0.278, -0.067, z, 0.354, 0.037, 0.121)
       box(g, amber, k * 0.152, -0.318, z + 0.44, 0.324, 0.13, 0.424)
-      lamp(g, 0.014 * k, 0.067, z, 0.151, 0.194, 0x53ceff)
+      lamp(strip, 0.014 * k, 0.022, z, 0.143, 0.125, 0x53ceff, 0.41)
     }
-    const positions = [],
-      colors = [],
-      indices = []
-    for (let j = 0; j < 13; j++)
-      for (let i = 0; i < 26; i++) {
-        const x = k * (j * 0.38 + 0.431 + random() * 0.052),
-          z = i * 0.38 - 4.84 + random() * 0.078
-        const h = 0.91 + random() * 0.25
-        for (let b = 0; b < 7; b++) {
-          const a = (b * PI * 2) / 7
-          const u = 0.017 * sin(a),
-            v = 0.017 * cos(a),
-            y = (0.42 + random() * 0.285) * h
-          const start = positions.length / 3
-          const value = random() * 0.12
-          for (let n = 0; n <= 3; n++) {
-            const t = n / 3,
-              bend = t * t * (b + 1) * 1.13,
-              width = (1 - t) * 0.7 + 0.3,
-              rise = y * t
-            const cx = x - v * bend,
-              cz = z + u * bend
-            for (const dir of sides) {
-              positions.push(cx + dir * u * width, rise, cz + dir * v * width)
-              const glow = 0.21 + t * 0.79 + dir * 0.089
-              colors.push(
-                (0.25 + value) * glow,
-                (0.343 + value) * glow,
-                0.049 * glow,
-              )
-            }
-            const q = start + 2 * n
-            if (n) indices.push(q - 2, q - 1, q, q, q - 1, q + 1)
-          }
-        }
-      }
-    const grass = new T.BufferGeometry()
-    grass.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-    grass.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    grass.setIndex(indices)
-    const plants = new T.Mesh(
-      grass,
-      riceMaterial(grass, null, arena.sky.material.uniforms),
-    )
-    plants.receiveShadow = true
-    g.add(plants)
+    arena.plant(g, k)
   }
   const seam = group(root)
   for (let j = 0; j < 13; j++)
-    lamp(seam, 0, 0.044, 0.7 * j - 4, 1, 0.09, 0x55c9ff)
+    lamp(seam, 0, 0.018, 0.7 * j - 4, 0.33, 0.083, 0x55c9ff, 0.26)
   return (t) => {
     const open = smoothstep(t, 1.77, 3.94) * (1 - smoothstep(t, 7.55, 8.54))
     for (const [i, k] of sides.entries())
       leaves[i].position.set(k * open * 5.09, open * 0.089, 0)
-    seam.visible = t < 1.83
+    arena.travel.value = open * 5.09
+    // Reveal the disguised seam only as the two trays are unlocked.
+    const ignited = smoothstep(t, 0.83, 1.52)
+    for (const strip of strips) {
+      strip.visible = ignited > 0
+      strip.position.y = -0.047 * (1 - ignited)
+    }
+    arena.seamLight.value = ignited
+    seam.visible = t > 0.94 && t < 1.83
   }
 }
 
@@ -187,31 +159,96 @@ export function crosshead({ box, cylinder }, root) {
     )
   }
 }
+
 export function pit({ root, box, rod, cylinder, lamp }) {
-  crosshead({ box, cylinder }, root)
+  // The workshop's last crosshead stays at eye level at the bottom. Guide
+  // rails run uninterrupted to the field. The steel frames and their marker
+  // lights share two draws per wall, independent of the number of levels.
+  const bay = group(root, 0, 14 - shaftDepth, 0)
+  crosshead({ box, cylinder }, bay)
+  const base = -shaftDepth
+  const cage = group(root, 0, base, 0)
+  cage.name = '白磁一号／射出台'
+  const ribs = Math.floor(shaftDepth / 3.5)
   const braces = []
-  box(root, black, 0, -14.39, 0, 10.3, 0.56, 10.3)
+  box(root, black, 0, base - 0.57, 0, 10.3, 0.56, 10.3)
   for (let j = 0; j < 4; j++) {
     const g = group(root)
     g.rotation.y = (j * PI) / 2
-    box(g, black, 0, -7.21, -5.18, 10.2, 14.4, 0.34)
+    box(g, 0x0a1120, 0, base / 2 - 0.04, -5.18, 10.2, shaftDepth, 0.34)
     for (const k of sides) {
-      box(g, deck, 3.73 * k, -7.21, -4.86, 0.351, 14.4, 0.378)
-      cylinder(g, 0xacbac4, 3.73 * k, -7.21, -4.6, 0.093, 14.42)
-      for (let h = 0; h < 6; h++) {
-        const y = -2.375 * h - 0.82
-        if (k > 0) box(g, deck, 0, y, -4.961, 9.91, 0.203, 0.173)
-        box(g, amber, k * 2.02, y, -4.838, 1.27, 0.123, 0.074)
+      box(g, deck, 3.73 * k, base / 2 - 0.04, -4.86, 0.351, shaftDepth, 0.378)
+      cylinder(g, 0xacbac4, 3.73 * k, base / 2 - 0.04, -4.6, 0.093, shaftDepth)
+      box(g, black, 2.36 * k, base / 2 - 0.04, -4.85, 0.44, shaftDepth, 0.29)
+      box(
+        g,
+        -0x3487ab,
+        2.36 * k,
+        base / 2 - 0.04,
+        -4.69,
+        0.055,
+        shaftDepth,
+        0.02,
+      )
+      for (let h = 0; h < ribs; h++) {
+        const y = (-(h + 0.48) * shaftDepth) / ribs
+        const gate = h % 4 === 0
+        if (k > 0) box(g, deck, 0, y, -4.961, 9.91, gate ? 0.43 : 0.203, 0.173)
+        const c = gate ? amber : -0x94e6ff
+        box(
+          g,
+          c,
+          k * 1.47,
+          y,
+          -4.838,
+          gate ? 2.51 : 1.17,
+          gate ? 0.19 : 0.107,
+          0.074,
+        )
         box(g, black, k * 3.72, y, -4.71, 0.646, 0.306, 0.647)
-        box(g, brass, k * 3.72, y, -4.37, 0.576, 0.221, 0.05)
-        lamp(g, k * 2.02, y, -4.66, 1.92, 0.91, 0xff9a39, 0.68)
+        box(g, gate ? brass : deck, k * 3.72, y, -4.37, 0.576, 0.221, 0.05)
+        // Chamfered corner struts and nested chevrons mark the direction.
+        box(g, 0x283042, k * 4.129, y, -4.129, 2.31, 0.282, 0.22, [
+          0,
+          (k * PI) / 4,
+          0,
+        ])
+        if (gate) {
+          box(g, amber, k * 4.072, y, -4.072, 1.85, 0.079, 0.16, [
+            0,
+            (k * PI) / 4,
+            0,
+          ])
+          box(g, c, k * 0.32, y + 1.22, -4.94, 0.718, 0.153, 0.064, [
+            0,
+            0,
+            -k * 0.49,
+          ])
+          box(g, brass, k * 0.32, y + 0.84, -4.94, 0.718, 0.094, 0.064, [
+            0,
+            0,
+            -k * 0.49,
+          ])
+          if (j === 0 || h < 5)
+            lamp(g, k * 1.46, y, -4.66, 2.52, 1.07, 0xff9a39, 0.58)
+        }
       }
-      box(g, deck, k * 4.11, -13.92, 0, 0.207, 0.166, 8.32)
-      box(g, amber, k * 4.11, -13.827, 0, 0.057, 0.072, 8.19)
+      box(g, deck, k * 4.11, base + 0.08, 0, 0.207, 0.166, 8.32)
+      box(g, amber, k * 4.11, base + 0.173, 0, 0.057, 0.072, 8.19)
+    }
+  }
+  box(cage, black, 0, -0.155, 0, 7.61, 0.306, 6.3)
+  for (const k of sides) {
+    box(cage, deck, k * 3.47, -0.111, 0, 0.373, 0.284, 6.3)
+    box(cage, amber, k * 3.47, 0.028, 0, 0.091, 0.024, 5.76)
+    for (const n of sides) {
+      box(cage, brass, k * 3.6, -0.128, n * 3.56, 0.441, 0.28, 1.1)
+      box(cage, -0xffbb51, k * 1.57, 0.012, n * 2.84, 2.96, 0.027, 0.115)
+      lamp(cage, k * 2.82, 0.14, n * 2.84, 2.7, 2.7, 0xff8234, 0.82)
     }
   }
   for (const k of sides) {
-    const g = group(root, 0, -14, 0)
+    const g = group(root, 0, base, 0)
     braces.push(g)
     cylinder(g, deck, k * 2.47, 0.927, 0, 0.328, 1.93)
     for (const h of [0.69, 1.69]) {
@@ -232,17 +269,18 @@ export function pit({ root, box, rod, cylinder, lamp }) {
     }
     for (let i = 0; i < 7; i++)
       rod(
-        root,
+        cage,
         deck,
-        [k * 0.4, -14.1, i * 0.4 - 1.2],
-        [k * 4.1, -14.1, i * 0.4 - 1.2],
+        [k * 0.4, -0.03, i * 0.4 - 1.2],
+        [k * 3.24, -0.03, i * 0.4 - 1.2],
         0.032,
       )
   }
-  return (t) => {
+  return (t, height = base) => {
+    cage.position.y = height
     for (const [i, k] of sides.entries()) {
       braces[i].position.x = k * 1.79 * smoothstep(t, 4.08, 4.72)
-      braces[i].position.y = -14 - 0.83 * smoothstep(t, 4.67, 5.22)
+      braces[i].position.y = base - 0.83 * smoothstep(t, 4.67, 5.22)
     }
   }
 }
@@ -333,16 +371,30 @@ export function buildSilo(p) {
   scene.add(beast.root)
   beast.root.position.set(0, 0, -5)
   mecha.root.rotation.y = PI
-  const flare = lamp(root, 0, -4.619, -1.14, 5, 0.319, 0xffb639, 0.98)
+  const flare = lamp(
+    root,
+    0,
+    9.381 - shaftDepth,
+    -1.14,
+    5,
+    0.319,
+    0xffb639,
+    0.98,
+  )
   const light = new T.PointLight(0xff934a, 37, 15)
   light.position.set(1.8, -5, 16)
   scene.add(light)
-  return (t, dt) => {
+  const fogColor = scene.fog.color.clone()
+  const fogDensity = scene.fog.density
+  const underground = new T.Color(0x08172b)
+  return (time, dt) => {
+    const t = surfaceTime(time)
+    const { height } = ascent(time)
     open(t)
-    braces(t)
-    const jump = Math.max(0, t - 6)
-    const height =
-      t < 6 ? -14 : t >= 8.5 ? 0 : -14 + 19 * jump - 5.36 * jump * jump
+    braces(t, carriageHeight(time, height))
+    const inside = smoothstep(time, 3.88, 4) * (1 - smoothstep(height, -26, -5))
+    scene.fog.color.lerpColors(fogColor, underground, inside)
+    scene.fog.density = lerp(fogDensity, 0.015, inside)
     // The impact travels up through the knees, then the torso, while
     // the soles remain still. Recover more slowly than the initial catch.
     const age = Math.max(0, t - 8.5)
@@ -352,7 +404,7 @@ export function buildSilo(p) {
     const dive = sin(PI * smoothstep(age, 0, 0.57))
     const z = 20 - 8 * smoothstep(t, 6.62, 8.5)
     mecha.root.position.set(0, height, z)
-    if (t > 5.83 && t < 7.52) openSky(mecha.root, smoothstep(t, 6.29, 6.94))
+    if (t > 6.28 && t < 7.52) openSky(mecha.root, smoothstep(t, 6.29, 6.94))
     mecha.update(dt, {
       action: t < 5.91 ? 'standby' : 'launch',
       plant: smoothstep(t, 7.67, 8.46),
@@ -365,13 +417,17 @@ export function buildSilo(p) {
       progress: smoothstep(t, 5.89, 8.91),
       power: smoothstep(t, 5.1, 5.55),
     })
-    water(t)
+    water(t, time)
     beast.root.visible = t >= 6.22
     beast.update(dt, { action: 'idle' })
-    flare.visible = t >= 5.34 && t < 6
+    flare.visible = time >= 5.34 && time < 6
     flare.scale.y = 0.21 + 0.16 * sin(PI * smoothstep(t, 5.39, 5.91))
-    light.position.y = -11 + 6 * smoothstep(t, 4.84, 5.07)
-    light.intensity = 29 + sin(PI * smoothstep(t, 5.57, 6.56)) * 87
+    light.position.y = height + 3 + 6 * smoothstep(t, 4.84, 5.07)
+    light.intensity =
+      (29 +
+        sin(PI * smoothstep(time, 5.57, 6.56)) * 87 +
+        17 * inside * (1 + cos((height * PI) / 7))) *
+      (1 - smoothstep(t, 6.29, 7.12))
     const narrow = T.MathUtils.clamp(
       (0.89 - innerWidth / innerHeight) * 2.3,
       0,
@@ -399,9 +455,39 @@ export function buildSilo(p) {
         55,
       )
     } else if (t < 5) {
-      setCamera(-0.41 + 0.83 * (t - 4), -13.39, 15.41, 0, -12.41, 20, 62)
+      setCamera(
+        -0.41 + 0.83 * (t - 4),
+        height + 0.61,
+        15.91,
+        0,
+        height + 1.59,
+        20,
+        62,
+      )
     } else if (t < 6) {
-      setCamera(0.258, -4.85, 16.65 + 0.642 * (t - 5), 0, -4.64, 20, 36)
+      setCamera(
+        0.258,
+        height + 9.15,
+        16.65 + 0.642 * (t - 5),
+        0,
+        height + 9.36,
+        20,
+        36,
+      )
+    } else if (time < release) {
+      // From the lip of the shaft the tiny lamps on the helmet rise
+      // through a hundred metres of alternating cyan and amber steel rings.
+      const u = smoothstep(time, 7.76, 9.67)
+      setCamera(
+        1.42 - u * 2.41,
+        -1.24,
+        16.95,
+        0,
+        height + 8,
+        20,
+        55 - 27 * u,
+        0.05 - 0.16 * u,
+      )
     } else if (t < 8.5) {
       const f = smoothstep(t, 6.34, 7.83)
       setCamera(

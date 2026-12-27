@@ -1,5 +1,6 @@
 import { releaseSet } from './releaseSet.js'
 import { createFieldFilm } from './fieldFilm.js'
+import { crewTitles } from './crewTitles.js'
 import { createCrewFilm } from './crewFilm.js'
 import { createNewsroom } from './newsroom.js'
 import { createVillageFilm } from './villageFilm.js'
@@ -8,7 +9,7 @@ import { chimeShot } from '../prologue/chime.js'
 import { buildPod } from './pod.js'
 import { PerspectiveCamera, Scene } from 'three'
 
-// Timed cuts. Only subtitles and the final end card use the DOM.
+// Timed cuts. Only screen lettering and the final end card use the DOM.
 export const frames = {
   1: [5.4, 'キャスター「今夜、彗星が60年ぶりに地球に最接近します」'],
   2: [4, '記者「こちら伊万里市では、もう肉眼で……」'],
@@ -32,7 +33,7 @@ export const frames = {
   ],
   32: [
     6.43,
-    'フミ「設計主任のハルも乗った。対怪獣特別防衛隊、全員そろっとるね！」',
+    'フミ「開発主任のハルも乗った。対怪獣特別防衛隊、全員そろっとるね！」',
   ],
   33: [3.88, '源「足回りは直しとる。無茶すんなよ！」'],
   34: [4.14, '清「装甲は先月、焼き直したばっかりたい！」'],
@@ -262,6 +263,7 @@ export function createReel(props) {
   frame.innerHTML =
     '<div class="hj-sub"><small></small><p aria-live="polite"></p></div>'
   host.append(frame)
+  const titles = name === 'team' ? crewTitles(frame) : null
   const label = frame.querySelector('small'),
     subtitle = frame.querySelector('p')
   let i = -1,
@@ -279,6 +281,7 @@ export function createReel(props) {
   }
   function next() {
     if (end) return
+    titles?.hide()
     i++
     if (i >= cuts.length) {
       end = true
@@ -358,7 +361,8 @@ export function createReel(props) {
         active.camera.aspect = innerWidth / innerHeight
         active.camera.updateProjectionMatrix()
       }
-      active.frame(n, sec, duration, dt)
+      const face = active.frame(n, sec, duration, dt)
+      titles?.draw(n, sec, duration, active.camera, face)
     },
     dispose() {
       end = true

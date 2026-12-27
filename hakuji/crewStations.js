@@ -146,8 +146,8 @@ function command(k) {
   return (t, d, frame, n) => {
     const u = t / d,
       alarm = n === 81
-    const timer = n === 31 ? t : t + 5.5
-    crt.draw(timer - (alarm ? 5.5 : 0), alarm)
+    const timer = n === 31 ? t : t + 6.72
+    crt.draw(alarm ? t : timer, alarm)
     for (const [i, m] of panels.entries()) {
       const start = 0.34 + ((i * 13 + 5) % 15) * 0.179
       m.material.color.setScalar(
@@ -204,6 +204,7 @@ function command(k) {
         34 - 5 * u,
       )
     }
+    return a.face
   }
 }
 function pressure(k) {
@@ -321,6 +322,7 @@ function pressure(k) {
       [-0.32 + 0.398 * up, h - 0.321 + 0.167 * up, 0.524 - 0.395 * up],
       32 + 7 * up,
     )
+    return a.face
   }
 }
 function armor(k) {
@@ -411,6 +413,7 @@ function armor(k) {
       [0.186 - 0.025 * up, y - 0.019 + 0.056 * up, 0.299 - 0.084 * up],
       31 + 2 * up,
     )
+    return a.face
   }
 }
 function lock(k) {
@@ -497,6 +500,7 @@ function lock(k) {
       [0, h - 0.181 + 0.068 * pull, 0.188],
       35 - 4 * pull,
     )
+    return a.face
   }
 }
 function pilot(k, final = false) {
@@ -607,6 +611,7 @@ function pilot(k, final = false) {
       [0, h - 0.163 + 0.117 * up, 0.075],
       29 + 1.4 * u,
     )
+    return a.face
   }
 }
 export function station(id) {

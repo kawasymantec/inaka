@@ -53,9 +53,14 @@ test('射出時の視点は頭部に固定し、縦横とも上昇中の照準�
   const { camera } = view
   assert.equal(view.scene, scene)
   for (const aspect of [0.48, 1.78]) {
+    head.position.set(0, -100, 20)
+    view.frame({ aspect, lift: 7.53 })
+    assert.ok(camera.getWorldDirection(new T.Vector3()).y > 0.9)
+    const sky = new T.Vector3(0, 0, 20).project(camera)
+    assert.ok(Math.abs(sky.y) < 0.6, '縦坑の出口は地上へ出る前から画面内')
     for (const [h, z, t] of [
-      [7, 20, 6.76],
-      [11.7, 15.6, 7.6],
+      [7, 20, 11.26],
+      [11.7, 15.6, 12.1],
     ]) {
       head.position.set(0, h, z)
       view.frame({ aspect, lift: t })

@@ -3,6 +3,7 @@ import { boarding, seal, closed } from './boarding.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { deckLights } from './floodlights.js'
 import { group } from './modelParts.js'
+import { shaftDepth } from './launchMotion.js'
 
 const { sin, cos, PI } = Math
 const { lerp, smoothstep } = T.MathUtils
@@ -14,7 +15,8 @@ const steel = 0x718193,
   black = 0x131c27,
   cast = 0x293748,
   stripe = 0xf2b444
-const home = 17.1,
+// Local Y starts at the launch floor. Haru's house stands 3.1 m above the paddy.
+const home = shaftDepth + 3.1,
   track = 5.18,
   start = 76,
   door = 15
@@ -47,21 +49,73 @@ function shaft({ root, box, rod, cylinder, lamp }) {
     leaves.push(leaf)
     mat(leaf, 0.34 * k, 0, 0.68, 1.36)
     leaf.position.y = -0.008
-    for (let h = 0; h < 2; h++) {
-      const z = h === 0 ? start + 0.93 : start - 0.93
-      box(root, black, k * 0.84, 11.6, z, 0.25, 10.67, 0.22)
-      rod(root, steel, [k * 0.732, 6.4, z], [k * 0.732, home, z], 0.041)
+  }
+  // A full-height shaft with continuous guides. Batch the lamps into the
+  // cage so the additional storeys cost no extra draws in the hangar.
+  const cage = group(root, 0, 0, start)
+  const length = home - 0.2 - track
+  const centre = track + length / 2
+  for (const k of side) {
+    box(cage, black, k * 1.03, centre, 0, 0.12, length, 2.07)
+    box(cage, black, 0, centre, k * 1.03, 2, length, 0.12)
+    for (const j of side) {
+      box(cage, cast, k * 0.81, centre, j * 0.81, 0.52, length, 0.16, [
+        0,
+        (k * j * PI) / 4,
+        0,
+      ])
+      rod(
+        cage,
+        steel,
+        [k * 0.714, track, j * 0.714],
+        [k * 0.714, home - 0.2, j * 0.714],
+        0.045,
+      )
+      box(cage, cast, k * 0.942, centre, j * 0.44, 0.106, length, 0.089)
+      box(cage, steel, k * 0.88, centre, j * 0.44, 0.04, length, 0.051)
+      box(cage, 0x743b22, k * 0.49, centre, j * 0.935, 0.072, length, 0.061)
     }
-    box(root, cast, k * 1.011, 11.65, start, 0.145, 10.6, 2.05)
-    box(root, black, 0, 11.65, start + 1.05 * k, 2.1, 10.6, 0.1)
-    for (let i = 0; i < 9; i++) {
-      const y = home - 1.1 - i * 1.12
-      box(root, cast, 0, y, start + k * 0.92, 1.9, 0.1, 0.081)
-      box(root, steel, k * 0.908, y, start, 0.06, 0.124, 1.8)
-      box(root, ice, k * 0.866, y, start, 0.055, 0.055, 0.43)
-      box(root, ice, 0, y, start + k * 0.844, 0.43, 0.055, 0.055)
-      lamp(root, 0, y, start + k * 0.829, 0.95, 0.58, 0x1abfff)
+    for (let i = 0; i < Math.floor(length / 4); i++) {
+      const y = home - 1.02 - i * 4
+      const marker = i % 5 === 0
+      const color = marker ? amber : ice
+      box(cage, cast, 0, y, k * 0.915, 1.62, 0.17, 0.094)
+      box(cage, cast, k * 0.915, y, 0, 0.094, 0.17, 1.62)
+      box(cage, color, 0, y, k * 0.846, marker ? 0.77 : 0.44, 0.064, 0.05)
+      box(cage, color, k * 0.846, y, 0, 0.05, 0.064, marker ? 0.77 : 0.44)
+      for (const j of side) {
+        box(cage, steel, k * 0.873, y + 0.079, j * 0.44, 0.073, 0.333, 0.122)
+        box(cage, color, k * 0.916, y - 2, j * 0.32, 0.054, 2.58, 0.022)
+        box(cage, color, k * 0.32, y - 2, j * 0.916, 0.022, 2.58, 0.054)
+      }
+      if (marker) {
+        // A reinforced yellow collar and its paired cross braces every 20 m.
+        for (const j of side) {
+          box(cage, steel, k * 0.902, y - 1.11, j * 0.423, 0.12, 1.89, 0.121, [
+            j * 0.379,
+            0,
+            0,
+          ])
+          box(cage, steel, j * 0.423, y - 1.11, k * 0.902, 0.121, 1.89, 0.12, [
+            0,
+            0,
+            -j * 0.379,
+          ])
+        }
+        box(cage, stripe, k * 0.89, y - 0.19, 0, 0.05, 0.07, 1.33)
+        box(cage, stripe, 0, y - 0.19, k * 0.89, 1.33, 0.07, 0.05)
+        lamp(cage, 0, y, k * 0.83, 1.47, 0.7, 0xff961d, 0.78)
+      }
     }
+  }
+  // Behind the horizontal rails, close the service bay after the cut.
+  const end = group(root, 0, track, start + 0.92)
+  box(end, black, 0, 0.96, 0, 5, 4.92, 0.218)
+  for (const k of side) {
+    box(end, cast, k * 0.648, 1.49, -0.23, 0.21, 3.19, 0.21)
+    box(end, ice, k * 0.648, 1.29, -0.35, 0.048, 2.23, 0.036)
+    for (let i = 0; i < 9; i++)
+      box(end, steel, k * 0.916, 0.34 + 0.26 * i, -0.12, 0.38, 0.084, 0.08)
   }
   // Shoji and glow above the top hatch.
   box(floor, -0xffd8aa, 0, 3, 0, 8, 0.1, 6)
@@ -87,7 +141,8 @@ function shaft({ root, box, rod, cylinder, lamp }) {
     for (const [i, k] of side.entries())
       leaves[i].position.x =
         k * 0.692 * (smoothstep(t, 0, 0.57) - smoothstep(t, 1.76, 2.23))
-    floor.visible = t < 2.6
+    floor.visible = cage.visible = t < 2.5
+    end.visible = t >= 2.5 && t < 7
   }
 }
 
@@ -879,7 +934,15 @@ export function buildRoute(p) {
     tube(t)
     bay(t)
     s.pose(t)
-    const y = lerp(home, track, smoothstep(t, 0.34, 3.34))
+    // Compress the long ride at the two camera cuts, rather than dropping
+    // a seated passenger 138 metres in three seconds. At the last cut her
+    // head has cleared the roof of the tunnel and the trolley brakes to rest.
+    const y =
+      t < 1.5
+        ? home - 3.7 * Math.max(0, t - 0.34) ** 2
+        : t < 2.5
+          ? home - 39 - 14 * (t - 1.5)
+          : track + 2.4 * Math.max(0, 3.34 - t) ** 2
     // Constant cruise with an eased departure.
     const u = Math.max(0, Math.min(1, (t - 3.35) / 4.65))
     const z = lerp(start, 11.5, u * u * (2 - u))
@@ -905,7 +968,12 @@ export function buildRoute(p) {
     mecha.update(dt, {
       action: 'standby',
       power: 0.04 + 0.9 * smoothstep(t, 10.69, 10.91),
-      hatch: smoothstep(t, 8.12, 10.22) * (1 - smoothstep(t, seal, closed)),
+      // Individual mechanisms ease their own stroke and wait for the other lock.
+      hatch: T.MathUtils.clamp(
+        Math.min((t - 8.12) / 1.95, (closed - t) / (closed - seal)),
+        0,
+        1,
+      ),
     })
     // The sleeping helmet first looks down towards the boarding cradle.
     const awake = smoothstep(t, 10.69, 10.92)
@@ -937,7 +1005,19 @@ export function buildRoute(p) {
         -0.018 * t,
       )
     } else if (t < 2.5) {
-      setCamera(0.028, y - 0.525, start + 0.774, 0, y + 0.597, start, 71)
+      // The cradle overtakes the camera. Longitudinal lamps frame the
+      // vanishing point before the rails rush past at shoulder height.
+      const a = smoothstep(t, 1.5, 2.53)
+      setCamera(
+        -0.08 - 0.26 * a,
+        y - 3.3 + 3.79 * a,
+        start - 0.2 - 0.58 * a,
+        0,
+        y + 0.65,
+        start,
+        73 + 5 * a,
+        0.15 - 0.23 * a,
+      )
     } else if (t < 3.5) {
       setCamera(0.08, y + 0.496, z - 0.785, 0, y + 0.323, z, 46)
     } else if (t < 5.5) {

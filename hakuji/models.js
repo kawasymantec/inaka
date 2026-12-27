@@ -437,7 +437,7 @@ export function createMecha(map = porcelain()) {
   anchors.weak = group(chest, 0, 3.051, -1.362)
   const hinge = jointAssembly(cylinder)
   Object.assign(ctx, { pelvis, chest, head, anchors, hinge })
-  const { furnace, trunk, leaves, backdrop } = chassis(ctx)
+  const { furnace, boardingBay, leaves, backdrop } = chassis(ctx)
   anchors.backdrop = backdrop
   const parts = sides.map((s) => ({
     s,
@@ -560,7 +560,7 @@ export function createMecha(map = porcelain()) {
     furnace.scale.setScalar(
       0.401 + 0.59 * charge + 0.051 * charge * sin(clock * 28),
     )
-    trunk.visible = hatch > 0
+    boardingBay(clamp(hatch), time)
     let hipHeight = 0
     for (const {
       s,

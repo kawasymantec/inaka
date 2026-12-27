@@ -406,3 +406,63 @@ body.hj-playing #hud #credit {
     min-height: 31px;
   }
 }
+
+/* The dispatcher's line draws out from the speaker, then underlines
+   the post. The amber channel is reserved for the pilot. */
+.hj-id {
+  --signal: #95f8ff;
+  position: absolute;
+  inset: 0;
+  color: var(--signal);
+  pointer-events: none;
+}
+.hj-id[data-pilot='true'] {
+  --signal: #ffdc88;
+}
+.hj-id svg {
+  width: 100%;
+  height: 100%;
+  stroke: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.hj-id path {
+  filter: drop-shadow(0 1px 1px #000);
+}
+.hj-sign {
+  position: absolute;
+  text-align: left;
+  height: 5.8em;
+  margin-top: -2.65em;
+  padding: 0 0.65em;
+  text-shadow:
+    0 0.08em 0.28em #000,
+    0 0 0.6em #000;
+  clip-path: inset(0 var(--wipe) 0 0);
+  background: linear-gradient(90deg, #061323ed, #061323bc 73%, #0613234a);
+}
+.hj-id[data-side='left'] .hj-sign {
+  text-align: right;
+  clip-path: inset(0 0 0 var(--wipe));
+  background: linear-gradient(-90deg, #061323ed, #061323bc 73%, #0613234a);
+}
+.hj-sign b {
+  display: block;
+  color: #fff9ea;
+  font: 900 2.25em/1.36 var(--serif);
+  white-space: nowrap;
+  clip-path: inset(0 var(--wipe) 0 0);
+  letter-spacing: 0.045em;
+}
+.hj-id[data-side='left'] .hj-sign b {
+  clip-path: inset(0 0 0 var(--wipe));
+}
+.hj-sign span {
+  display: block;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: 1.82em;
+  line-height: 1.46;
+  letter-spacing: 0.045em;
+}

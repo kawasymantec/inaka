@@ -243,6 +243,36 @@ export function radarSet(kit) {
     g.fillStyle = '#01070e55'
     for (let i = 0; i < h; i += 4) g.fillRect(0, i, w, 1)
   })
+  // Canvas Y points down, so the beam advances clockwise. Bake the
+  // phosphor decay on the NEGATIVE side, ending at the bright leading edge.
+  const sweep = canvas(336, 336, (g) => {
+    g.translate(168, 168)
+    const spread = 1.26
+    const tail = g.createConicGradient(-spread, 0, 0)
+    for (const [frac, alpha] of [
+      [0, 0],
+      [0.27, 0.04],
+      [0.56, 0.13],
+      [0.8, 0.28],
+      [0.95, 0.48],
+      [1, 0.79],
+    ])
+      tail.addColorStop(
+        (frac * spread) / (2 * PI),
+        'rgba(28,255,223,' + alpha + ')',
+      )
+    g.fillStyle = tail
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.arc(0, 0, 155, -spread, 0)
+    g.fill()
+    g.shadowColor = '#1bffdc'
+    g.shadowBlur = 7
+    g.fillStyle = '#2bfbea'
+    g.fillRect(0, -2.4, 155, 4.8)
+    g.fillStyle = '#e4fffb'
+    g.fillRect(0, -1, 155, 2)
+  })
   // Track coastal points through Kyushu, Shikoku, Honshu and Hokkaido.
   const islands = [
     [
@@ -389,21 +419,23 @@ export function radarSet(kit) {
       a.fillStyle = '#53bacf'
       a.fillRect(-170, 0, 340, 1)
       a.fillRect(0, -164, 1, 328)
+      const angle = t * 1.73
+      a.save()
+      a.rotate(angle)
+      a.drawImage(sweep.image, -168, -168)
+      a.restore()
       for (let i = 0; i < 17; i++) {
         const az = i * 13.24,
           r = 138 * (0.51 + 0.38 * cos(i + t * 0.74))
-        a.fillRect(r * sin(az), r * cos(az), 6, 6)
+        // Returns flare when the beam passes, then settle back to idle.
+        const behind = (angle + az - PI / 2 + 2 * PI) % (2 * PI)
+        const echo = Math.exp(-2.8 * behind)
+        a.globalAlpha = 0.55 + 0.45 * echo
+        a.fillStyle = echo > 0.25 ? '#d6fff6' : '#66cdd7'
+        const size = 5 + 5 * echo
+        a.fillRect(r * sin(az) - size / 2, r * cos(az) - size / 2, size, size)
       }
-      a.save()
-      a.rotate(t * 1.73)
-      a.fillStyle = '#61faef33'
-      a.beginPath()
-      a.moveTo(0, 0)
-      a.arc(0, 0, 155, 0, 0.65)
-      a.fill()
-      a.fillStyle = '#83fffa'
-      a.fillRect(0, -1, 155, 3)
-      a.restore()
+      a.globalAlpha = 1
       a.translate(-224, -216)
     }
     a.font = 'bold 17px monospace'

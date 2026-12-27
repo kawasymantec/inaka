@@ -67,7 +67,7 @@ export function createCrewFilm({ name }) {
         set.root.visible = true
         previous = set
       }
-      set.act(t, d, frame, n)
+      return set.act(t, d, frame, n)
     },
   }
 }

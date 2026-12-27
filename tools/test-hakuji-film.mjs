@@ -49,6 +49,13 @@ try {
     const before = scene.children.length
     const oldFov = camera.fov
     const fx = { ambience() {} }
+    const crew = [
+      '千里眼のフミ',
+      '鋼の源',
+      '紅蓮の清',
+      '水門の番人サヨ',
+      '白磁の鬼姫ハル',
+    ]
     let set, end
     const render = () => renderer.render(scene, camera)
     window.draw = (name, n) => {
@@ -82,6 +89,18 @@ try {
       let pixels
       for (const dt of [0.19, 0.97, frames[n][0] - 1.23]) {
         set.update(dt)
+        const title = host.querySelector('.hj-id:not([hidden])')
+        const onAir = name === 'team' && n >= 32 && n <= 36 && dt === 0.97
+        if (Boolean(title) !== onAir) throw Error('Crew ID timing ' + n)
+        if (
+          title &&
+          (title.querySelector('b').textContent !== crew[n - 32] ||
+            !crew[n - 32].endsWith(frames[n][1].split('「')[0]) ||
+            !title.querySelector('span + b') ||
+            !title.querySelector('span').textContent ||
+            /NaN|Infinity/.test(title.querySelector('path').getAttribute('d')))
+        )
+          throw Error('Crew ID ' + n)
         const lens = set.camera ?? camera
         if (set.scene) renderer.render(set.scene, lens)
         if (
@@ -102,6 +121,8 @@ try {
       if (!sub.hidden && Number(sub.style.opacity) > 0)
         throw Error('No hold after subtitle ' + n)
       set.next()
+      if (host.querySelector('.hj-id:not([hidden])'))
+        throw Error('Crew ID after cut ' + n)
       if (end) {
         set.dispose()
         set = null

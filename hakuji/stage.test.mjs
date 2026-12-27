@@ -34,6 +34,13 @@ test('格納庫の床の投光器は順に点灯し、機体を見上げてか�
   assert.ok(lamps.every((l) => l.target.position.y > 7))
   assert.ok(camera.getWorldDirection(new T.Vector3()).y > start)
   assert.ok(camera.position.y < 1.6)
+  const shutter = scene.getObjectByName('白磁一号／内隔壁')
+  const leaves = ['＋', '−'].map((side) =>
+    scene.getObjectByName('白磁一号／外装' + side),
+  )
+  const opening = leaves.map((leaf) => leaf.rotation.y)
+  assert.ok(opening[0] > Math.PI / 2 && opening[0] === -opening[1])
+  assert.ok(!shutter.visible)
   clip.update(4.1)
   assert.equal(on(), 2)
   const seat = scene.getObjectByName('白磁一号／耐衝撃座席')
@@ -43,7 +50,39 @@ test('格納庫の床の投光器は順に点灯し、機体を見上げてか�
   clip.update(2.6)
   assert.ok(seat.position.z < 0.3)
   assert.ok(seat.visible)
-  clip.update(2.4)
+  // 19.3 s. The chair has parked and the yokes are down. The inner
+  // shutter passes the seat before either hinge is allowed to rotate.
+  const bounds = new T.Box3().setFromObject(seat, true)
+  assert.ok(bounds.max.x < 0.51 && bounds.min.x > -0.51)
+  assert.ok(bounds.max.y < 4.41 + 2.31 && bounds.min.y > 4.41 + 0.67)
+  const hingePoints = leaves.map((leaf) => leaf.position.clone())
+  clip.update(0.45)
+  assert.ok(
+    shutter.visible && shutter.position.y > 0.1 && shutter.position.y < 1.7,
+  )
+  assert.deepEqual(
+    leaves.map((leaf) => leaf.rotation.y),
+    opening,
+  )
+  clip.update(0.5)
+  assert.equal(shutter.position.y, 0)
+  const shield = new T.Box3().setFromObject(shutter, true)
+  assert.ok(shield.min.z > bounds.max.z)
+  assert.ok(shield.max.x < 0.54 && shield.min.x > -0.54)
+  assert.deepEqual(
+    leaves.map((leaf) => leaf.rotation.y),
+    opening,
+  )
+  clip.update(0.6)
+  assert.ok(leaves[0].rotation.y > 0 && leaves[0].rotation.y < opening[0])
+  assert.equal(leaves[0].rotation.y, -leaves[1].rotation.y)
+  assert.deepEqual(
+    leaves.map((leaf) => leaf.position),
+    hingePoints,
+  )
+  clip.update(0.85)
+  assert.ok(leaves.every((leaf) => leaf.rotation.y === 0))
+  assert.ok(!shutter.parent.visible)
   assert.ok(!seat.visible)
   assert.equal(on(), 0)
 })

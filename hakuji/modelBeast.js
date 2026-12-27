@@ -45,138 +45,185 @@ function shard(ridges, tip, spike) {
     positions.push(0, 0, 0, ...point(i, 0), ...point(i + 1, 0))
   }
   const geo = new T.BufferGeometry()
-  // Facet brightness follows the ridges even in shadow. The crystal's thin
-  // edges pick up the strongest cyan while the mineral base stays dark.
+  // Keep a dark root under the overlapping plates.
   const glint = positions
     .filter((_, i) => i % 3 === 1)
     .map((h, j) => {
       const f = Math.floor(j / 3)
       return spike
-        ? (0.36 + 0.63 * h) * (0.83 + 0.35 * Math.sin(f * 21.3))
-        : (0.6 + 0.29 * h) * (0.88 + 0.29 * Math.sin(f * 1.91))
+        ? (0.36 + 0.63 * h) * (0.93 + 0.13 * Math.sin(f * 21.3))
+        : (0.6 + 0.29 * h) * (0.95 + 0.1 * Math.sin(f * 1.91))
     })
   geo.setAttribute('glint', new T.Float32BufferAttribute(glint, 1))
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geo.computeVertexNormals()
+  // Round the ridges under the water film, keeping a trace of each plane.
+  // Do not blend normals across the flat underside of each scale.
+  const normals = geo.attributes.normal
+  const stride = 6 * (ring.length - 1) + 3
+  const shared = new Map()
+  const normal = new V()
+  const corners = []
+  for (let i = 0; i < normals.count; i++) {
+    if (i % stride >= stride - 3) continue
+    const key = positions
+      .slice(i * 3, i * 3 + 3)
+      .map((v) => Math.round(10000 * v))
+      .join()
+    if (!shared.has(key)) shared.set(key, new V())
+    corners[i] = shared.get(key).add(normal.fromBufferAttribute(normals, i))
+  }
+  corners.forEach((average, i) => {
+    normal
+      .fromBufferAttribute(normals, i)
+      .lerp(average.normalize(), 0.8)
+      .normalize()
+    normals.setXYZ(i, normal.x, normal.y, normal.z)
+  })
   return geo
 }
-// Each blade is a bent six-faced prism. Dark sapphire at the root, amber
-// rim light on the skyline, and thin white internal fracture planes survive
-// even when the sun is behind the beast. Three batches break independently.
+// Each polished blade has six long optical faces separated by a narrow
+// bevel. Adjacent faces share the bevel normals, never a drawn white line.
 function createDorsalGlass(rand) {
   const groups = Array.from({ length: 3 }, () => ({
     pos: [],
-    colors: [],
-    edge: [],
+    normals: [],
+    prism: [],
+    indices: [],
   }))
   function grow(section, a, b, w, d) {
-    const { pos, colors, edge } = groups[section],
-      u = new V(...a),
+    const { pos, normals, prism, indices } = groups[section]
+    const u = new V(...a),
       v = new V(...b)
     const dir = v.clone().sub(u).normalize()
     const x = new V().crossVectors(dir, yAxis).normalize(),
       y = new V().crossVectors(dir, x).normalize()
-    const points = []
-    const levels = [0, 0.25, 0.668, 0.852, 1],
-      radius = [0.47, 1, 0.779, 0.483, 0.004]
-    for (let j = 0; j < 5; j++) {
-      const t = levels[j],
-        centre = u.clone().lerp(v, t)
-      centre.y += Math.sin(t * PI) * 0.247
-      const row = []
+    const seed = rand(),
+      angle = 0.14 + 0.36 * seed
+    // Preserve the rest of the creature's seeded layout. The previous
+    // cut drew 24 corner offsets, 48 triangle tints and 24 line choices.
+    for (let i = 1; i < 96; i++) rand()
+    const corners = Array.from({ length: 6 }, (_, i) => {
+      const t = angle + (i * tau) / 6
+      return x
+        .clone()
+        .multiplyScalar(w * Math.cos(t))
+        .addScaledVector(y, d * Math.sin(t))
+    })
+    const rows = [
+      [0, 0.47],
+      [0.24, 1],
+      [0.69, 0.82],
+      [0.852, 0.55],
+      [1, 0.006],
+    ]
+    const start = pos.length / 3
+    const centres = rows.map(([h]) =>
+      u
+        .clone()
+        .lerp(v, h)
+        .addScaledVector(yAxis, 0.206 * Math.sin(PI * h)),
+    )
+    for (let j = 0; j < rows.length; j++) {
+      const [h, r] = rows[j]
+      const prev = Math.max(j - 1, 0),
+        next = Math.min(j + 1, rows.length - 1)
+      const axis = centres[next].clone().sub(centres[prev])
       for (let i = 0; i < 6; i++) {
-        const h = (tau * (i + 0.16)) / 6
-        const p = centre
+        const left = corners[i],
+          right = corners[(i + 1) % 6]
+        const along = axis
           .clone()
-          .addScaledVector(x, Math.cos(h) * w * radius[j])
-          .addScaledVector(y, Math.sin(h) * d * radius[j])
-        if (j !== 4) p.addScaledVector(dir, (rand() - 0.5) * 0.27)
-        row.push(p)
+          .addScaledVector(
+            left.clone().add(right),
+            0.5 * (rows[next][1] - rows[prev][1]),
+          )
+        const normal = right.clone().sub(left).cross(along).normalize()
+        // A hint of crown carries a narrow reflection across the face
+        // when the viewer moves past it.
+        for (const fraction of [0.055, 0.945]) {
+          const delta = left.clone().lerp(right, fraction)
+          pos.push(...centres[j].clone().addScaledVector(delta, r).toArray())
+          normals.push(
+            ...normal
+              .clone()
+              .addScaledVector(delta, 0.18)
+              .normalize()
+              .toArray(),
+          )
+          prism.push(h, fraction, seed)
+        }
       }
-      points.push(row)
-    }
-    function facet(a, b, c, j) {
-      const k = 0.035 + rand() ** 1.42 * 1.14
-      for (let [p, t] of [
-        [a, j],
-        [b, j + 1],
-        [c, j + 1],
-      ]) {
-        const h = levels[t],
-          r = 0.016 + 0.68 * h * h
-        pos.push(...p.toArray())
-        colors.push(k * r, k * (0.125 + 0.6 * h * h), k * (0.48 + 0.473 * h))
-      }
-    }
-    for (let j = 0; j < 4; j++) {
-      for (let i = 0; i < 6; i++) {
-        const k = (i + 1) % 6,
-          a = points[j][i],
-          b = points[j + 1][i],
-          c = points[j][k],
-          d = points[j + 1][k]
-        facet(a, c, b, j)
-        facet(c, d, b, j)
-        if (i % 2 === 0 || j >= 2) edge.push(...a.toArray(), ...b.toArray())
-        if (rand() > 0.36) edge.push(...c.toArray(), ...b.toArray())
+      if (j === 0) continue
+      for (let i = 0; i < 12; i++) {
+        const row = start + (j - 1) * 12
+        const p = row + i,
+          q = row + ((i + 1) % 12)
+        indices.push(p, q, p + 12, q, q + 12, p + 12)
       }
     }
   }
   function mount(crowns) {
     const glass = new T.MeshPhongMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      specular: 0xf7fdff,
-      shininess: 25,
+      specular: 0xadccef,
+      shininess: 121,
     })
-    // Fresnel reflection and an inner cold-blue glow. The more tilted the
-    // facet, the stronger the reflected warm sunset and white edge.
     const charge = { value: 0 },
       ash = { value: 0 }
     glass.onBeforeCompile = (shader) => {
       shader.uniforms.yoiCharge = charge
       shader.uniforms.yoiAsh = ash
+      shader.vertexShader =
+        'attribute vec3 prism; varying vec3 vPrism;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvPrism=prism;',
+        )
+      // Analytic reflection of the cloud cover, horizon and sun. Resolve
+      // the far wall through blue absorption instead of sampling the screen.
+      // Opaque depth keeps overlapping blades stable and accepts fracture().
       shader.fragmentShader =
-        'uniform float yoiCharge,yoiAsh;\n' +
+        'uniform float yoiCharge,yoiAsh; varying vec3 vPrism;\n' +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
-          [
-            'vec3 q=normalize(vViewPosition);',
-            'float f=1.-abs(dot(normal,q));',
-            'float glint=pow(max(dot(normalize(vec3(-.3,.46,.8)),normal),.001),18.);',
-            'vec3 refl=mix(vec3(.30,.46,.82),vec3(1.,.69,.39),glint*.9);',
-            'vec3 ice=outgoingLight*.66 + diffuseColor.rgb*vec3(.37,.65,.92)+refl*(f*f*.58+.023);',
-            'float spark=pow(.5+.5*sin(37.*normal.x+10.*normal.y),4.);',
-            '    ice+=vec3(1.,.63,.34)*spark*1.26*max(.0,normal.y);',
-            '    ice+=vec3(1.,.94,.81)*smoothstep(.63,.86,f)*.38;',
-            '    ice+=vec3(.11,.51,.97)*yoiCharge*(.35+f+glint);',
-            'outgoingLight=mix(ice,ice*vec3(.28,.27,.42),yoiAsh);',
-            '#include <opaque_fragment>',
-          ].join('\n'),
+          `
+          vec3 eye=normalize(vViewPosition);
+          vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+          float facing=clamp(dot(normal,eye),0.,1.);
+          float fresnel=.045+.89*pow(1.-facing,4.);
+          float h=vPrism.x;
+          float across=vPrism.y;
+          float path=(1.-h*.84)*(.4+2.45*across*(1.-across))/(.68+.32*facing);
+          vec3 absorb=exp(-vec3(6.8,3.72,1.58)*path);
+          float back=abs(across-.5+.18*ray.x-.13*ray.z);
+          float rim=smoothstep(.26,.56,back);
+          float inside=.26+.54*rim+.21*vPrism.z+.09*ray.y;
+          vec3 body=absorb*vec3(.49,.84,1.24)*inside;
+          vec3 sky=mix(vec3(.009,.014,.044),vec3(.43,.64,.93),smoothstep(-.09,.07,ray.y));
+          sky+=vec3(.37,.46,.53)*exp(-abs(ray.y-.08-ray.z*.09)*19.);
+          float sun=pow(max(0.,dot(ray,normalize(vec3(-.207,.214,-.97)))),105.);
+          float strip=exp(-abs(ray.y+.29*ray.x-.48)*56.);
+          vec3 shine=sky*fresnel+vec3(.76,.96,1.)*strip*.69+vec3(1.,.85,.62)*sun*1.7;
+          vec3 ice=body+shine+outgoingLight*.069;
+          ice+=vec3(.084,.56,1.)*yoiCharge*(.25+h*.34+.58*rim);
+          outgoingLight=mix(ice,ice*vec3(.28,.27,.42),yoiAsh);
+          #include <opaque_fragment>`,
         )
     }
-    const glint = new T.LineBasicMaterial({
-      color: 0xd6f3ff,
-      transparent: true,
-      opacity: 0.698,
-      depthWrite: false,
-    })
     for (let j = 0; j < 3; j++) {
-      const g = new T.BufferGeometry(),
-        e = new T.BufferGeometry()
-      const { pos, colors, edge } = groups[j]
+      const g = new T.BufferGeometry()
+      const { pos, normals, prism, indices } = groups[j]
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-      g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-      g.computeVertexNormals()
-      e.setAttribute('position', new T.Float32BufferAttribute(edge, 3))
+      g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+      g.setAttribute('prism', new T.Float32BufferAttribute(prism, 3))
+      g.setIndex(indices)
       const mesh = new T.Mesh(g, glass)
       mesh.castShadow = true
-      crowns[j].add(mesh, new T.LineSegments(e, glint))
+      crowns[j].add(mesh)
     }
     return function update(phase, count, blast) {
       charge.value = phase === 2 ? 0.412 + 0.562 * blast : blast * 0.243
       ash.value = phase > 2 ? 0.62 : 0
-      glint.opacity = phase === 2 ? 0.93 : phase === 3 ? 0.452 : 0.736
       for (let j = 0; j < crowns.length; j++) {
         const scale =
           phase === 1 ? 0.914 : phase === 2 && j < count ? 1.138 : 0.61
@@ -208,18 +255,43 @@ function finishRock(mat) {
       f[s + u * k] * (1 + s - i) + f[((s + 1) % k) + u * k] * (i - s)
     return mix(t) * (1 + t - j) + mix((t + 1) % k) * (j - t)
   }
+  // Store slopes, mineral grain and beads in one mipmapped tile. Everything
+  // is fixed to the limb, including the small runnels below larger droplets.
+  const heights = new Float32Array(n * n)
+  const wrap = (x, y) => ((y + n) % n) * n + ((x + n) % n)
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const p = j * n + i
+      const cloud =
+        sample(fields[0], i, j) * 0.41 +
+        sample(fields[1], i, j) * 0.36 +
+        sample(fields[2], i, j) * 0.23
+      const groove = Math.max(0, 1 - Math.abs(0.451 - cloud) * 30)
+      heights[p] = cloud + randomSample() * 0.027 - groove * 0.074
+      data[p * 4 + 2] =
+        255 * (0.82 * cloud + 0.18 * randomSample()) * (1 - 0.34 * groove)
+    }
+  for (let k = 0; k < 204; k++) {
+    const x = Math.floor(randomSample() * n),
+      y = Math.floor(randomSample() * n)
+    const radius = 1.1 + randomSample() ** 3 * 2.1
+    const length = radius * (1 + randomSample() ** 4 * 2.3)
+    for (let j = -Math.ceil(length); j <= length; j++)
+      for (let i = -Math.ceil(radius); i <= radius; i++) {
+        const height = Math.sqrt(
+          Math.max(0, 1 - (i / radius) ** 2 - (j / length) ** 2),
+        )
+        const p = wrap(x + i, y + j)
+        heights[p] += height * 0.42
+        data[p * 4 + 3] = Math.max(data[p * 4 + 3], 255 * height)
+      }
+  }
+  const encode = (delta) => 255 * clamp(0.5 + delta * 1.55)
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const p = (j * n + i) * 4
-      const cloud =
-        sample(fields[0], i, j) * 0.39 +
-        sample(fields[1], i, j) * 0.34 +
-        sample(fields[2], i, j) * 0.27
-      const r = randomSample()
-      data[p] = 255 * (0.62 * cloud + 0.38 * r)
-      data[p + 1] = 255 * (0.44 * cloud + 0.56 * randomSample())
-      data[p + 2] = 255 * Math.max(0, 1 - Math.abs(0.451 - cloud) * 38)
-      data[p + 3] = 255
+      data[p] = encode(heights[wrap(i - 1, j)] - heights[wrap(i + 1, j)])
+      data[p + 1] = encode(heights[wrap(i, j - 1)] - heights[wrap(i, j + 1)])
     }
   const texture = new T.DataTexture(data, n, n)
   texture.wrapS = texture.wrapT = T.RepeatWrapping
@@ -227,39 +299,57 @@ function finishRock(mat) {
   texture.minFilter = T.LinearMipmapLinearFilter
   texture.generateMipmaps = texture.needsUpdate = true
   mat.map = texture
-  mat.specular.setHex(0x585461)
-  mat.shininess = 21
+  mat.specular.setHex(0x52596a)
+  mat.shininess = 107
   mat.onBeforeCompile = (shader) => {
+    const surface = 'varying vec2 strata; varying vec3 coatU,coatV;\n'
     shader.vertexShader =
-      'varying vec2 strata;\n' +
+      surface +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        [
-          '#include <begin_vertex>',
-          'strata = vec2(position.z+.78*position.x,position.y+.32*position.z-.466*position.x)*.49;',
-        ].join('\n'),
+        `
+      #include <begin_vertex>
+      vec3 u=vec3(.78,0.,1.), v=vec3(-.466,1.,.32);
+      strata=vec2(dot(position,u),dot(position,v))*.49;
+      coatU=normalize(normalMatrix*u);
+      coatV=normalize(normalMatrix*v);`,
       )
     shader.fragmentShader =
-      'varying vec2 strata;\n' +
+      surface +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
-          'vec3 grit=texture2D(map,strata).rgb;',
+          `
+        vec4 coat=texture2D(map,strata);
+        vec4 grain=texture2D(map,strata*2.71+vec2(.53,.19));
+        float gloss=.53+.52*coat.b+.43*coat.a;
+        diffuseColor.rgb*=.39+.68*coat.b+.23*grain.b;`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+        #include <normal_fragment_maps>
+        vec2 slope=(coat.rg-.5)*.50+(grain.rg-.5)*.16;
+        vec3 tilt=coatU*slope.x+coatV*slope.y;
+        normal=normalize(normal+tilt-normal*dot(tilt,normal));`,
         )
         .replace(
           '#include <opaque_fragment>',
-          [
-            'vec3 v=normalize(vViewPosition);',
-            'vec3 n=normalize(normal+vec3(grit.rg-.5,.01)*.47);',
-            'float edge=pow(1.-max(0.,dot(v,n)),3.);',
-            'float cold=smoothstep(-.38,.86,n.y);',
-            'float warm=pow(max(.0,dot(n,normalize(vec3(.6,.74,-.11)))),4.);',
-            'vec3 rim=mix(vec3(.039,.056,.091),vec3(1.,.52,.18),warm);',
-            'vec3 stone=outgoingLight*1.19+vec3(.011,.009,.012)*(.28+cold*1.6);',
-            'stone+=rim*(.27+edge*1.22)*(.22+cold*1.31)+vec3(.017,.015,.014)*grit.b;',
-            'outgoingLight=stone*(.42+grit.r*1.22+.253*grit.g-grit.b*.51);',
-            '#include <opaque_fragment>',
-          ].join('\n'),
+          `
+        // Reflect a world-aligned storm sky off the thin water film. Direct
+        // highlights above already use the scene lights and the perturbed normal.
+        vec3 eye=normalize(vViewPosition);
+        vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+        float edge=1.-clamp(dot(eye,normal),0.,1.);
+        float fresnel=.048+.74*pow(edge,4.);
+        float horizon=ray.y-.105+.09*ray.z;
+        vec3 sky=mix(vec3(.018,.023,.041),vec3(.29,.41,.61),smoothstep(-.13,.045,horizon));
+        sky+=vec3(.58,.72,.92)*exp(-abs(horizon-.06)*21.);
+        float band=exp(-abs(ray.y+.29*ray.x-.48)*42.);
+        float sun=pow(max(0.,dot(ray,normalize(vec3(-.207,.214,-.97)))),74.);
+        vec3 gleam=vec3(1.,.71,.44)*sun*1.57+vec3(.57,.76,1.)*band*.18;
+        outgoingLight+=gloss*(sky*fresnel+gleam*(.71+edge+.52*coat.a));
+        #include <opaque_fragment>`,
         )
   }
 }
