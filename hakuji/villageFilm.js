@@ -107,7 +107,6 @@ function morningWalk(set, haru, look) {
   const sx = -326.38,
     sy = ground(sx, z)
   sayo.root.position.set(sx, sy, z)
-  // The same footpath and heading are used for returning control after a win.
   return (n, t, u, time) => {
     const advance = smoothstep(time, 0, 3.72)
     const x = -322.81 - 2.19 * advance,

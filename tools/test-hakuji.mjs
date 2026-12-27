@@ -9,7 +9,11 @@ const harness = `
   return [haruHome.near(player),mode]
  },
  record(){
-  return {data:JSON.stringify(save),x:player.x,z:player.z,yaw,heading:hero.g.rotation.y,young:hero.young}
+  return {
+   data:JSON.stringify(save),x:player.x,y:player.y,z:player.z,
+   yaw,pitch,room,armLength,heading:hero.g.rotation.y,young:hero.young,
+   site:haruHome.near(player),visible:hero.g.visible
+  }
  },
  pose(){
   return {phase:episode?.phase,state:mode,hero:hero.young,action:$('action').dataset.label}
@@ -261,8 +265,18 @@ await playTest(
       minute: 390,
       hakujiCleared: true,
     })
-    assert.notEqual(outcome.x, first.x)
-    await shot('hj-morning')
+    assert.deepEqual(outcome, { ...first, data: JSON.stringify(saved) })
+    assert.equal(outcome.site, 'tv')
+    assert.equal(
+      (await page.evaluate(() => game.pose())).action,
+      'テレビをつける',
+    )
+    await shot('hj-home')
+    await tap('#use')
+    assert.equal(
+      await page.locator('#panel .primary').textContent(),
+      'もう一度始める',
+    )
     console.log(
       'PASS TV, cockpit touch and keys, hangar, battle, defeat rollback, abort and victory',
     )

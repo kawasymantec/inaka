@@ -1635,17 +1635,20 @@ function televisionMenu() {
     ],
   )
 }
-function visitTelevision() {
-  close()
-  if (!canPlay()) return
-  if (album.point) album.select(null)
-  pin = null
+function positionAtTelevision() {
   yaw = hero.g.rotation.y = tvSite.yaw
   pitch = tvSite.pitch
   room = 1
   homeTilt = shoulder = catView = 0
   armLength = 1.12
   player.set(tvSite.x, footLevel(tvSite.x, tvSite.z), tvSite.z)
+}
+function visitTelevision() {
+  close()
+  if (!canPlay()) return
+  if (album.point) album.select(null)
+  pin = null
+  positionAtTelevision()
   hero.motion.reset()
   hero.motion.update(0.025, 0)
   hud()
@@ -1674,27 +1677,15 @@ async function beginEpisode() {
   function restore(result) {
     episode = null
     if (before.young && !hero.young) setSchoolDays(hero, car, true)
-    player.copy(before.point)
-    hero.g.rotation.y = before.heading
     hero.g.visible = before.visible
     if (result === 'win') {
-      const paddy = { x: -325, z: -986.5 }
-      const point = [0, 0.84, -0.84, 1.69, -1.69]
-        .map((d) => ({ ...paddy, z: paddy.z + d }))
-        .find(
-          (p) =>
-            crowd.canStand(p.x, p.z, 0.32) && !bicycle.blocks(p.x, p.z, 0.34),
-        )
-      if (point) {
-        player.set(point.x, footLevel(point.x, point.z), point.z)
-        yaw = hero.g.rotation.y = pi / 2
-        pitch = 0.127
-        room = homeTilt = shoulder = catView = 0
-        armLength = 3.61
-      }
+      positionAtTelevision()
       save.hakujiCleared = true
       if (!story.timeLocked && !save.errand) save.minute = 390
       persist()
+    } else {
+      player.copy(before.point)
+      hero.g.rotation.y = before.heading
     }
     hero.motion.reset()
     hero.motion.update(0.024, 0)
