@@ -1,10 +1,11 @@
-import { attackKeys, gateSeconds } from './battleRules.js'
+import { attackKeys, gateSeconds, theft, cannon } from './battleRules.js'
 import './battle.css'
 
 const dialogue = [
   [0, 'フミ「あと三歩、川下へ！　サヨ、頼む！」'],
   [2.2, 'サヨ「任せんしゃい！」'],
-  [4.65, '清「冷却よし！」　源「全部持ってけ！」'],
+  [4.64, '清「冷却よし！」'],
+  [5.8, '源「全部持ってけ！」'],
   [6.95, 'ハル「みんな、借りるよ！」'],
   [8.95, 'フミ「炉内温度、限界突破！」'],
   [10.7, '源「ハル！　機体がもたんぞ！」'],
@@ -15,9 +16,10 @@ function instructions(s, near) {
     case 'rise':
       return 'フミ「背中ば見て！　まだ来るよ！」'
     case 'gate':
-      return t < 1.75
-        ? 'サヨ「いかん、装置ば取られた！」'
-        : 'フミ「開き切る前に、あいつごとゲートを撃つよ！」'
+      if (t < theft.below) return 'フミ「ハル、足元！　そこは……」'
+      if (t < theft.lift) return 'サヨ「地下保管庫に、手が……！」'
+      if (t < theft.release) return 'サヨ「いかん、装置ば取られた！」'
+      return 'フミ「開き切る前に、あいつごとゲートを撃つよ！」'
     case 'allies':
       return dialogue.filter((d) => d[0] <= t).at(-1)[1]
     case 'fire':
@@ -219,7 +221,11 @@ export function battleHud(host, sim, orbit, switchView) {
   function pulse(strength) {
     flash = Math.max(flash, strength)
   }
-  const flashEl = q('.hk-flash')
+  const flashEl = q('.hk-flash'),
+    order = q('.hk-order')
+  const reduced = globalThis.matchMedia?.(
+    '(prefers-reduced-motion: reduce)',
+  ).matches
   function draw(dt) {
     const s = sim
     if (root.dataset.mode !== s.mode) root.dataset.mode = s.mode
@@ -260,14 +266,20 @@ export function battleHud(host, sim, orbit, switchView) {
               ' m'
             : '',
     )
+    order.hidden =
+      (s.mode === 'firing' &&
+        (s.elapsed < cannon.pilot + 0.12 || s.elapsed > cannon.blast + 0.83)) ||
+      (s.mode === 'allies' && s.elapsed > 12.23)
     text(ui.line, instructions(s, near))
     ui.line.classList.toggle('hk-risk', !!s.warning && s.mode === 'fight')
     special.classList.toggle('hk-lit', s.ready || charging)
     text(special.firstChild, charging ? '発射' : s.phase >= 2 ? '連携' : '投げ')
     dodge.style.opacity = s.dodge > 0 ? '.4' : '1'
     flash = Math.max(0, flash - dt * 1.4)
-    if (s.mode === 'firing')
-      flash = Math.max(flash, Math.max(0, (s.elapsed - 2.13) * 1.72))
+    if (s.mode === 'firing') {
+      const age = s.elapsed - cannon.blast
+      flash = age < 0 ? 0 : (reduced ? 0.09 : 0.44) * Math.exp(-age * 14)
+    }
     flashEl.style.opacity = String(flash)
   }
   return {

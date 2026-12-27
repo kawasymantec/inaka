@@ -1,6 +1,7 @@
 import { group, rig, porcelain, clamp, PI } from './modelParts.js'
 import { Quaternion, Euler, Vector3 } from 'three'
 import { chassis } from './modelShell.js'
+import { kiln, discharge } from './kiln.js'
 import { armourer } from './modelCeramics.js'
 export { createBeast } from './modelBeast.js'
 const pearl = 0xf4f2ed,
@@ -324,6 +325,7 @@ function legAssembly(ctx, s) {
     { segs: 3, faceted: true },
   )
   const foot = group(shin, 0, -2.089)
+  foot.name = s > 0 ? '白磁一号／左足' : '白磁一号／右足'
   cylinder(foot, dark, 0, -0.01, 0, 0.567, 0.689, 0.559)
   glaze(
     foot,
@@ -374,7 +376,7 @@ function legAssembly(ctx, s) {
       0.032,
       [0.07, 0.268 * j, 0],
     )
-  return { thigh, shin, foot }
+  return { thigh, shin, foot, ankle: new Vector3(), align: new Quaternion() }
 }
 
 function jointAssembly(cylinder) {
@@ -423,6 +425,7 @@ export function createMecha(map = porcelain()) {
   const pelvis = group(root, 0, 4.823),
     chest = group(pelvis, 0, -0.413),
     head = group(chest, 0, 4.887, 0.129)
+  pelvis.name = '白磁一号／腰部'
   head.scale.set(1.052, 1.05, 1.052)
   const anchors = {
     head,
@@ -443,11 +446,13 @@ export function createMecha(map = porcelain()) {
     ...legAssembly(ctx, s),
   }))
   ctx.done()
-  const ankle = new Vector3(),
-    align = new Quaternion(),
+  anchors.feet = parts.map((part) => part.foot)
+  const swing = new Quaternion(),
+    goal = new Vector3(),
     toe = new Euler()
   let time = 0,
-    gait = 0
+    gait = 0,
+    barrel
   function update(dt, pose = {}) {
     const {
       action = 'idle',
@@ -472,9 +477,33 @@ export function createMecha(map = porcelain()) {
     const fall = action === 'fall' ? t : 0,
       launch = value('launch'),
       stun = action === 'stun' ? 0.8 : 0
-    const charge = action === 'charge' ? t : action === 'shoot' ? 1 : 0
+    const firing = action === 'shoot'
+    const loading = action === 'charge' || firing
+    const shot = loading ? discharge(pose, t) : null
+    const charge = action === 'charge' ? t : firing ? 1 - shot.release : 0
+    const draw = shot?.draw ?? 0,
+      braceFire = shot?.brace ?? 0
+    const kickback = shot?.recoil ?? 0,
+      shove = shot?.shove ?? 0
+    const strain = shot?.strain ?? 0,
+      squeeze = shot?.squeeze ?? 0
+    const spreadArms = firing ? sin(PI * clamp((shot.time - 0.06) / 1.39)) : 0
     const standby = action === 'standby' || !power || hatch > 0
-    const combat = standby || action === 'launch' ? 0 : 1
+    // The widened stance is established in flight. Raising the fists
+    // follows compression and must not pull the feet apart on the ground.
+    const launching = action === 'launch'
+    const combat = standby ? 0 : launching ? (pose.guard ?? 0) : 1
+    const stance = launching ? (pose.plant ?? 0) : combat
+    const load =
+      (pose.load ?? 0) +
+      0.161 * charge +
+      0.43 * braceFire +
+      0.129 * squeeze -
+      0.179 * kickback +
+      0.174 * shove +
+      0.018 * strain
+    const brace = pose.brace ?? 0
+    const clock = shot ? shot.time : (pose.idleTime ?? time)
     const guard = combat * (1 - charge) * (1 - fall) * (1 - toss)
     const lean =
       guard * 0.101 +
@@ -484,28 +513,52 @@ export function createMecha(map = porcelain()) {
       0.22 * kick -
       hurt * 0.223 +
       dodge * 0.726 +
-      launch * 0.091
-    const spread = 0.149 + (0.529 - 0.151 * move - 0.21 * kick) * combat
+      launch * 0.091 +
+      (pose.pitch ?? 0) +
+      brace * 0.062 +
+      0.069 * charge +
+      0.118 * braceFire -
+      0.341 * kickback +
+      0.084 * shove +
+      0.032 * squeeze +
+      0.003 * strain
+    const spread = 0.149 + (0.529 - 0.151 * move - 0.21 * kick) * stance
     const yaw =
       combat * 0.019 * (1 - strike) +
       0.203 * osc -
       side * (0.537 * strike - 0.178 * kick + 0.449 * dodge) +
-      0.81 * toss
+      0.81 * toss -
+      0.207 * spreadArms -
+      0.04 * braceFire +
+      0.033 * kickback
     chest.rotation.set(
       lean + fall * 0.984,
       yaw,
-      0.092 * hurt * side + 0.292 * dodge * side,
+      0.092 * hurt * side + 0.292 * dodge * side + 0.043 * spreadArms,
     )
     head.rotation.set(
-      -lean * 0.708 - 0.115 * launch + 0.184 * fall,
-      -yaw * 0.86 + 0.041 * sin(time * 1.09) * combat,
+      -lean * 0.708 -
+        0.115 * launch +
+        0.184 * fall -
+        0.127 * braceFire +
+        0.126 * kickback,
+      -yaw * 0.86 + 0.041 * sin(clock * 1.09) * combat,
       -0.108 * dodge * side,
     )
     bright.color.setScalar(0.06 + 0.94 * clamp(power))
-    flat.emissive.setRGB(0.024 * charge, 0.151 * charge, 0.301 * charge)
+    const heat = shot
+      ? (0.63 * draw + 0.29 * shove + 0.96 * kickback) *
+        (1 - 0.9 * squeeze) *
+        shot.live
+      : 0
+    flat.emissive.setRGB(
+      0.014 * charge + 0.252 * heat,
+      0.057 * charge + 0.085 * heat,
+      0.135 * charge - 0.074 * heat,
+    )
     furnace.visible = charge > 0.02
     furnace.scale.setScalar(
-      0.401 + 0.59 * charge + 0.072 * charge * sin(time * 28),
+      0.401 + 0.59 * charge + 0.051 * charge * sin(clock * 28),
     )
     trunk.visible = hatch > 0
     let hipHeight = 0
@@ -518,16 +571,19 @@ export function createMecha(map = porcelain()) {
       thigh,
       shin,
       foot,
+      ankle,
+      align,
       actuate,
       panel,
     } of parts) {
       const hand = s === side ? strike : 0,
         boot = s === side ? kick : 0
       const front = s < 0 ? 1 : 0
+      const pull = draw * (1 - 0.23 * front)
       actuate(clamp(hatch), charge)
-      panel.position.x = s * charge * 0.929
-      panel.position.z = charge * 0.041
-      panel.rotation.y = 0.188 * charge * s
+      panel.position.x = s * (charge * 0.929 + 0.237 * draw + 0.076 * kickback)
+      panel.position.z = charge * 0.041 - 0.173 * draw
+      panel.rotation.y = (0.188 * charge + 0.18 * draw) * s
       const ready = guard * (1 - hand)
       arm.rotation.set(
         -ready * (1.082 - 0.023 * front) -
@@ -535,31 +591,48 @@ export function createMecha(map = porcelain()) {
           hand * 1.739 +
           toss * (-2.1 + 0.69 * t) -
           0.612 * hurt +
-          0.228 * launch +
-          0.71 * fall,
-        -s * 0.346 * ready + s * hand * 0.129,
+          0.228 * launch -
+          0.48 * brace +
+          0.71 * fall +
+          0.496 * pull -
+          0.312 * spreadArms +
+          0.175 * kickback -
+          shove * (0.13 + 0.09 * front),
+        -s * (0.346 * ready + 0.21 * draw) + s * hand * 0.129,
         s *
           (0.094 +
             ready * 0.197 +
+            0.475 * brace +
             0.125 * hand +
             0.288 * toss +
             0.231 * hurt +
             0.293 * charge +
+            0.592 * spreadArms +
+            0.118 * kickback +
             0.345 * fall),
         'YXZ',
       )
       shoulder.rotation.x = -arm.rotation.x * 0.336
       fore.rotation.x =
         -0.023 -
-        ready * (1.279 - 0.273 * front + 0.063 * cos(time * 1.891 + s)) -
+        ready * (1.279 - 0.273 * front + 0.063 * cos(clock * 1.891 + s)) -
         0.244 * hand -
+        0.513 * brace -
         0.719 * toss -
-        0.191 * charge
-      fist.rotation.set(-0.057 * ready, 0.122 * s, 0.118 * ready * s)
+        0.191 * charge -
+        0.586 * spreadArms -
+        1.328 * draw -
+        0.129 * shove
+      fist.rotation.set(
+        -0.057 * ready + 0.151 * draw,
+        (0.122 + 0.44 * draw) * s,
+        0.118 * ready * s,
+      )
       const step = max(0, s * cos(gait)) * move
+      const planted = launching || loading ? stance : guard
       const knee =
         0.179 +
-        guard * 0.662 +
+        planted * 0.662 +
         0.109 * move +
         step * 0.531 +
         1.139 * dodge +
@@ -571,27 +644,20 @@ export function createMecha(map = porcelain()) {
           boot * 1.286 +
           dodge * 0.118 -
           0.21 * fall -
-          guard * s * 0.185,
-        (s * 0.481 - 0.075) * combat,
+          planted * s * 0.185,
+        (s * 0.481 - 0.075) * stance,
         s * spread,
         'YXZ',
       )
       shin.rotation.x = knee - 0.232 * boot
-      // Cancel the complete leg rotation. Opposite Euler angles were leaving
-      // the sole tilted or floating when the knee flexed out to the side.
       align.setFromEuler(
         toe.set(
           -boot * 1.173 - 0.18 * step,
-          s * (0.078 + 0.432 * combat) - 0.075 * combat,
+          s * (0.078 + 0.432 * stance) - 0.075 * stance,
           0,
           'YXZ',
         ),
       )
-      foot.quaternion
-        .copy(thigh.quaternion)
-        .multiply(shin.quaternion)
-        .invert()
-        .multiply(align)
       ankle
         .copy(foot.position)
         .applyQuaternion(shin.quaternion)
@@ -601,12 +667,47 @@ export function createMecha(map = porcelain()) {
         hipHeight = max(hipHeight, 0.664 - thigh.position.y - ankle.y)
     }
     pelvis.position.set(
-      0.13 * osc - 0.447 * kick * side + 0.487 * dodge * side,
+      0.13 * osc - 0.447 * kick * side + 0.487 * dodge * side + 0.097 * load,
       standby
         ? 4.823
-        : hipHeight + 0.014 * combat * sin(time * 2.04) - 0.07 * fall,
-      0,
+        : hipHeight +
+            0.014 * combat * sin(clock * 2.04) -
+            0.07 * fall +
+            0.211 * (stance - combat) -
+            1.104 * load,
+      -0.241 * load - 0.282 * kickback + 0.267 * shove,
     )
+    if (charge > 0.78 && !barrel) barrel = kiln(ctx)
+    barrel?.(shot, charge, pose.aim)
+    const grounded =
+      launching || loading || (action === 'idle' && !move && !standby)
+    for (const { thigh, shin, foot, ankle, align } of parts) {
+      // Lock each sole to its own mark. Even the normal guard is staggered,
+      // so a single pelvis offset would leave one heel above the ground.
+      if (grounded) {
+        const a = -shin.position.y,
+          b = -foot.position.y
+        goal.copy(ankle).sub(pelvis.position)
+        goal.y = 0.664 - thigh.position.y - pelvis.position.y
+        const cosine = (goal.lengthSq() - a * a - b * b) / (2 * a * b)
+        shin.rotation.x = Math.acos(Math.min(1, max(-1, cosine)))
+        // The first swing is in the knee plane. Rotate the entire chain to
+        // meet the target without disturbing the foot's original toe angle.
+        ankle
+          .copy(foot.position)
+          .applyQuaternion(shin.quaternion)
+          .add(shin.position)
+          .applyQuaternion(thigh.quaternion)
+        swing.setFromUnitVectors(ankle.normalize(), goal.normalize())
+        thigh.quaternion.premultiply(swing)
+      }
+      // Cancel the entire leg rotation before applying toe-out and pitch.
+      foot.quaternion
+        .copy(thigh.quaternion)
+        .multiply(shin.quaternion)
+        .invert()
+        .multiply(align)
+    }
   }
   update(0)
   return { root, anchors, update }

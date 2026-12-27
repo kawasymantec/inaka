@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { person, kindForLook } from '../people.js'
-import { express } from '../heads.js'
+import { express, openMouth } from '../heads.js'
+import { armSolver } from './crewHands.js'
 
-const { sin, cos, hypot, PI, sqrt, abs, max } = Math
-const { clamp } = T.MathUtils
+const { sin, cos, hypot, PI, max } = Math
 const looks = {
   haru: ['haru'],
   gen: [0, 'artisan', 2],
@@ -27,6 +27,7 @@ function costume(role) {
       false,
       look,
       new T.Group(),
+      true,
     )
     p.pivot.traverse((o) => {
       if (o.isMesh) o.userData.crewCast = true
@@ -66,7 +67,6 @@ function costume(role) {
 export function warmCast(...roles) {
   for (const role of roles) costume(role)
 }
-const down = new T.Vector3(0, -1, 0)
 export function actor(role) {
   const src = costume(role)
   const root = new T.Group()
@@ -107,14 +107,17 @@ export function actor(role) {
     return g
   }
   const face = socket(head, 0, old ? 59 : 30, 0)
-  const palms = elbows.map((o, i) =>
-    socket(
-      hands[i] || o,
+  const palms = hands.map((h, i) => {
+    const mark = socket(
+      h,
       (i ? -1 : 1) * (old ? 9 : 4),
-      old ? -30 : -61,
+      old ? -30 : -15,
       old ? -6 : -3,
-    ),
-  )
+    )
+    mark.name = 'contact'
+    return mark
+  })
+  const { relax, reach } = armSolver(parts, root, scale)
   const hand = (side) => palms[side === 'right' ? 1 : 0]
   const pose = (
     t,
@@ -122,6 +125,7 @@ export function actor(role) {
       walk = 0,
       phase = t * 5,
       talk = false,
+      shout,
       yaw = 0,
       nod = 0,
       lean = 0,
@@ -143,6 +147,7 @@ export function actor(role) {
       'YXZ',
     )
     express(src.head, t, talk)
+    if (shout !== undefined) openMouth(src.head, shout)
     if (src.smile) src.smile.value = smile
     let sole = Infinity
     for (let i = 0; i < 2; i++) {
@@ -172,43 +177,9 @@ export function actor(role) {
         k * (old ? 0.24 : 0.154),
       )
       elbows[i].rotation.set(0.33 + 0.24 * walk - 0.016 * pulse, k * 0.05, 0)
-      if (hands[i]) hands[i].rotation.set(0, 0, 0)
+      relax(i)
     }
     pivot.position.y = 0.002 - sole * scale
-  }
-  // Solve the shoulder and elbow in torso space, rather than sliding a prop
-  // between two hand positions. Targets in metres relative to the actor root.
-  const goal = new T.Vector3(),
-    lower = new T.Vector3(),
-    bend = new T.Vector3(),
-    hinge = new T.Vector3()
-  const q = new T.Quaternion(),
-    r = new T.Quaternion()
-  function reach(side, x, y, z, amount = 1) {
-    const i = side === 'right' ? 1 : 0
-    const upper = arms[i],
-      fore = elbows[i]
-    trunk.worldToLocal(root.localToWorld(goal.set(x, y, z)))
-    goal.sub(upper.position)
-    lower.copy(palms[i].position)
-    if (hands[i])
-      lower.applyQuaternion(hands[i].quaternion).add(hands[i].position)
-    const a = -fore.position.y,
-      b = lower.length(),
-      d = clamp(goal.length(), abs(a - b) + 0.3, a + b - 0.3)
-    goal.normalize()
-    const u = (d * d + a * a - b * b) / (2 * d)
-    bend.set(i ? 0.52 : -0.52, -1, 0.272)
-    bend.addScaledVector(goal, -bend.dot(goal)).normalize()
-    hinge
-      .copy(goal)
-      .multiplyScalar(u)
-      .addScaledVector(bend, sqrt(max(0, a * a - u * u)))
-    goal.multiplyScalar(d).sub(hinge)
-    q.setFromUnitVectors(down, hinge.normalize())
-    upper.quaternion.slerp(q, amount)
-    goal.applyQuaternion(q.invert()).normalize()
-    fore.quaternion.slerp(r.setFromUnitVectors(lower.normalize(), goal), amount)
   }
   pose(0)
   return {

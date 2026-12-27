@@ -82,8 +82,12 @@ export function atHome(sitting, broadcast = false, skyWatch = false) {
   for (const s of sides)
     for (const k of sides)
       box(root, 0x502a18, s * 0.63, 0.15, 0.91 + k * 0.291, 0.081, 0.31, 0.072)
-  box(root, 0x1e252b, -0.003, 0.254, 0.56, 0.143, 0.082, 0.079)
-  cylinder(root, blue, 0, 0.246, 0.511, 0.034, 0.026, 0.034, [PI / 2, 0, 0])
+  const plate = group(root, -0.213, 0.249, 0.54)
+  block(plate, 0x1e252b, 0, 0, 0.016, 0.143, 0.09, 0.079)
+  cylinder(plate, brass, 0, 0, -0.026, 0.041, 0.012, 0.041, [PI / 2, 0, 0], 40)
+  cylinder(plate, rubber, 0, 0, -0.032, 0.034, 0.006, 0.034, [PI / 2, 0, 0], 40)
+  const button = group(root, -0.213, 0.249, 0.497)
+  cylinder(button, blue, 0, 0, 0.006, 0.028, 0.012, 0.028, [PI / 2, 0, 0], 40)
   cylinder(root, 0x312021, -0.238, 0.373, 0.672, 0.12, 0.017, 0.12, null, 28)
   block(pad, 0x1c2d4e, 0, 0.057, 0.047, 0.717, 0.11, 0.707)
   block(pad, 0x34456b, 0, 0.079, 0.047, 0.694, 0.068, 0.691)
@@ -142,13 +146,18 @@ export function atHome(sitting, broadcast = false, skyWatch = false) {
   }
   light(0xffb265, -0.82, 1.92, 1.39, 1.12, 3.2)
   light(0xff9f49, 0.21, 1.48, -1.68, 0.37, 2.1)
-  // One separate cloth buffer per scene. The fabric settles over the knees
-  // instead of cutting through the thighs as Haru lowers her weight.
+  glass.position.set(-0.238, 0.4475, 0.672)
+  liquid.position.y = -0.02
+  cubes.forEach((c, i) =>
+    c.position.set(0.013 * cos(2.1 * i), 0.011, 0.016 * sin(2.1 * i)),
+  )
+  if (sitting) {
+    liquid.scale.y = 0.85
+    liquid.position.y = -0.0265
+  }
   if (broadcast || skyWatch) {
     const reaction = skyWatch ? windowReaction(kit, haru) : null
     kit.done()
-    glass.position.set(-0.238, 0.454, 0.672)
-    liquid.position.y = -0.02
     return {
       root,
       act(t, d, frame) {
@@ -168,115 +177,61 @@ export function atHome(sitting, broadcast = false, skyWatch = false) {
       },
     }
   }
-  const { apron, legs, knees, feet, hands } = haru.parts
-  apron.geometry = apron.geometry.clone()
-  apron.userData.crewCast = false
-  apron.material = apron.material.clone()
-  apron.material.map = apron.material.map.clone()
-  apron.material.map.needsUpdate = true
-  const vertices = apron.geometry.attributes.position
-  const rest = vertices.clone()
-  function drape(amount) {
-    for (let i = 0; i < vertices.count; i++) {
-      const y = rest.getY(i),
-        z = rest.getZ(i),
-        u = max(0, -y - 9)
-      vertices.setY(i, y + amount * (0.77 * u + sin(u * 0.021) * 18))
-      vertices.setZ(i, z - amount * (u * 0.793 + sin(u * 0.025) * 7.8))
-    }
-    vertices.needsUpdate = true
-    apron.geometry.computeVertexNormals()
-  }
-  const grip = new T.Vector3()
+  const contact = new T.Vector3()
+  const rimPoint = new T.Vector3()
+  const hold = new T.Quaternion()
+  const handAxis = new T.Euler()
+  const seated = sitting && kneel(haru, pad, relay, button)
   kit.done()
   function act(t, d, frame) {
-    const lower = sitting ? smoothstep(t, 0.03, 1.2) : 0
-    const knee = smoothstep(t, 0.22, 0.92)
-    const weight = smoothstep(t, 0.79, 1.24)
-    const sip = sitting
-      ? 0
-      : smoothstep(t, 0.33, 2.01) * (1 - smoothstep(t, 3.29, 4.89))
-    const tilt = sitting
-      ? 0
-      : smoothstep(t, 1.86, 2.86) * (1 - smoothstep(t, 3.29, 3.94))
-    const turn = sitting ? 0 : smoothstep(t, 5, 6.85)
-    haru.pose(t, {
-      talk: !sitting && t > d - 1.83,
-      nod: sitting
-        ? -0.35 * sin(lower * PI) - 0.12
-        : 0.21 * tilt - 0.192 * (1 - sip) + 0.27 * turn,
-      yaw: sitting ? -0.07 : -0.13 + 0.38 * turn,
-      lean: sitting
-        ? 0.33 * sin(lower * PI)
-        : 0.023 + 0.046 * sip - 0.054 * turn,
-    })
     if (sitting) {
-      const a = 0.12 + 1.13 * lower + 0.05 * sin(PI * lower)
-      const b = -0.13 - (1.45 * knee + 1.28 * lower)
-      const shin = a + b
-      const y = 0.086 + 0.345 * cos(a) + 0.322 * max(0, cos(shin))
-      const z = -0.345 * sin(a) - 0.322 * sin(shin)
-      haru.pivot.position.y = y - 0.743
-      haru.pivot.position.z = z + 0.013
-      haru.pivot.rotation.z = -0.051 * sin(PI * lower)
-      for (let i = 0; i < 2; i++) {
-        legs[i].rotation.x = a
-        knees[i].rotation.x = b
-        feet[i].rotation.x = 0.048 * lower
-      }
-      drape(lower)
-      haru.reach(
-        'left',
-        0.213,
-        0.45,
-        0.517,
-        0.93 * smoothstep(t, 0, 0.58) * (1 - smoothstep(t, 0.84, 1.34)),
-      )
-      for (const side of sides)
-        haru.reach(
-          side > 0 ? 'left' : 'right',
-          side * 0.107,
-          0.303,
-          0.229,
-          0.98 * weight,
-        )
-      pad.scale.y = 1 - 0.23 * weight
-      relay.intensity = smoothstep(t, 1.15, 1.37) * 0.064
-      glass.position.set(-0.238, 0.454, 0.672)
-      frame(
-        [1.61 - 0.38 * lower, 1.126 - 0.644 * lower, 1.414 - 0.395 * lower],
-        [0, 0.84 - 0.28 * lower, 0.097],
-        47 - 5 * lower,
-      )
-    } else {
-      haru.reach('left', 0.17, 1.02, 0.284)
-      hands[1].rotation.x = 0.097 + 0.13 * sip
-      const target = haru.face.localToWorld(grip.set(-0.008, -0.063, 0.116))
-      target.z += 0.049 * tilt
-      const x = lerp(-0.233, target.x - 0.029, sip)
-      const y = lerp(1.058, target.y - 0.062 + 0.055 * tilt, sip)
-      const z = lerp(0.338, target.z + 0.035, sip) + 0.083 * sin(PI * sip)
-      haru.reach('right', x, y, z)
-      haru.hand('right').getWorldPosition(grip)
-      glass.position.copy(grip)
-      glass.position.x += 0.029
-      glass.rotation.x = -tilt * 1.02
-      glass.rotation.z = 0.068 * tilt
-      const push = smoothstep(t, 0.48, 6.42)
-      frame(
-        [-1.134 + 0.38 * push, 1.297 + 0.074 * push, 1.192 - 0.561 * push],
-        [0.017, 1.307 + 0.054 * push, 0.12],
-        28 - 2 * push,
-      )
+      seated(t, d, frame)
+      return
     }
-    const fill = sitting ? 0 : 1 - smoothstep(t, 2.2, 3.46)
-    liquid.scale.y = 0.048 + 0.94 * fill
+
+    // Keep the near edge of the rim on the lower lip throughout the sip.
+    // The wrist holds the barrel, not the rim. Roll the whole grip with the
+    // glass so the fingers do not slide through it as the base comes up.
+    const sip = smoothstep(t, 0.33, 2.01) * (1 - smoothstep(t, 3.34, 4.89))
+    const tilt = smoothstep(t, 1.94, 2.97) * (1 - smoothstep(t, 3.16, 3.65))
+    const turn = smoothstep(t, 4.91, 6.54)
+    const lower = smoothstep(t, 4.12, 5.32)
+    haru.pose(t, {
+      talk: t > 6.17 && t < d - 0.72,
+      nod: 0.175 * tilt - 0.115 * (1 - sip) + 0.24 * turn,
+      yaw: -0.103 + 0.38 * turn,
+      lean: 0.023 + 0.047 * sip - 0.054 * turn,
+    })
+    haru.trunk.rotation.y = 0.106 * turn
+    glass.rotation.set(-0.74 * tilt, -0.103, 0, 'YXZ')
+    haru.face.localToWorld(contact.set(-0.002, -0.067, 0.118))
+    contact.sub(
+      rimPoint.set(0, 0.066, -0.041).applyQuaternion(glass.quaternion),
+    )
+    glass.position.set(
+      lerp(-0.218, contact.x, sip),
+      lerp(1.034, contact.y, sip) - 0.145 * lower,
+      lerp(0.344, contact.z, sip) + 0.052 * sin(PI * sip),
+    )
+    // Rotate the wrist around the axis of the tumbler as the elbow folds.
+    hold.setFromEuler(handAxis.set(0, 0.168 + 1.41 * sip - 0.541 * tilt, 0))
+    hold.premultiply(glass.quaternion)
+    haru.reach('right', ...glass.position, 1, 'grip', 0.039, hold)
+    haru.hand('right').getWorldPosition(glass.position)
+    const push = smoothstep(t, 0.48, 6.42)
+    frame(
+      [-1.134 + 0.38 * push, 1.297 + 0.074 * push, 1.192 - 0.561 * push],
+      [0.017, 1.307 + 0.054 * push, 0.12],
+      28 - 2 * push,
+    )
+    const fill = 1 - smoothstep(t, 2.72, 3.64)
+    liquid.scale.y = 0.85 + 0.36 * fill
     liquid.position.y = -0.063 + 0.043 * liquid.scale.y
     for (const [i, c] of cubes.entries()) {
       c.position.set(
         0.013 * cos(i * 2.1),
-        liquid.position.y + 0.04 * liquid.scale.y + 0.006 + 0.007 * i,
-        0.017 * sin(i * 2.1) + 0.005 * tilt,
+        liquid.position.y + 0.04 * liquid.scale.y + 0.002 + 0.003 * i,
+        0.017 * sin(i * 2.1) - 0.005 * tilt,
       )
       c.rotation.set(
         i + 0.41 * tilt,
@@ -286,6 +241,146 @@ export function atHome(sitting, broadcast = false, skyWatch = false) {
     }
   }
   return { root, act }
+}
+
+// Sole, toe, knee, then heels. The planted foot is the height reference
+// until the shins take the load. All contact points are in metres.
+function kneel(haru, pad, relay, button) {
+  const { apron, legs, knees, feet } = haru.parts
+  const scale = haru.pivot.scale.y
+  const thigh = -knees[0].position.y * scale
+  const shin = -feet[0].position.y * scale
+  const hip = legs[0].position.y * scale
+  const turn = new T.Quaternion()
+  const angle = new T.Euler()
+  // Only the film copy may fold over the knees, not the walkable model.
+  apron.geometry = apron.geometry.clone()
+  apron.userData.crewCast = false
+  apron.material = apron.material.clone()
+  apron.material.map = apron.material.map.clone()
+  apron.material.map.needsUpdate = true
+  const vertices = apron.geometry.attributes.position
+  const rest = vertices.clone()
+  const cloth = new T.Vector3()
+  const unbend = new T.Quaternion()
+  function drape(amount, a) {
+    // Shape a continuous lap over both thighs in hip space, then undo
+    // the torso lean. Leaving the vertices in chest space would drive the
+    // hem backwards through the legs as she reaches for the switch.
+    unbend.copy(haru.trunk.quaternion).invert()
+    for (let i = 0; i < vertices.count; i++) {
+      const x = rest.getX(i)
+      const y = rest.getY(i)
+      const z = rest.getZ(i)
+      const blend = amount * (1 - smoothstep(y, 12, 57))
+      const drop = smoothstep(Math.abs(x), 67, 98)
+      const u = 64 - y * 0.59 - 24 * drop
+      const r = 57 - 89 * drop - 2.3 * cos(x * 0.078)
+      cloth
+        .set(x, r * sin(a) - u * cos(a) - 38, -u * sin(a) - r * cos(a))
+        .applyQuaternion(unbend)
+      vertices.setXYZ(
+        i,
+        lerp(x, cloth.x, blend),
+        lerp(y, cloth.y, blend),
+        lerp(z, cloth.z, blend),
+      )
+    }
+    vertices.needsUpdate = true
+    apron.geometry.computeVertexNormals()
+  }
+
+  return (seconds, d, frame) => {
+    const t = Math.min(seconds, d)
+    const closeup = seconds >= d
+    const press = max(0, seconds - d)
+    const squat = smoothstep(t, 0, 0.68)
+    const roll = smoothstep(t, 0.35, 0.9)
+    const lower = smoothstep(t, 0.6, 1.29)
+    const fold = smoothstep(t, 0.65, 1.13)
+    const touch =
+      smoothstep(press, 0, 0.235) * (1 - smoothstep(press, 0.39, 0.58))
+    const push =
+      smoothstep(press, 0.235, 0.31) * (1 - smoothstep(press, 0.36, 0.43))
+    const bow = 0.55 * squat + 0.175 * roll - 0.085 * lower + 0.047 * touch
+    haru.pose(t + press, {
+      nod: -0.196 - 0.37 * squat - 0.17 * lower,
+      yaw: -0.256 * lower,
+      lean: bow,
+      roll: -0.039 * sin(PI * squat) - 0.042 * lower,
+    })
+
+    pad.scale.y = 0.955 - 0.128 * lower
+    const top = 0.113 * pad.scale.y
+    const a = 0.065 + 0.835 * squat - 0.16 * roll + 0.33 * lower
+    const c = -1.48 * roll - 1.14 * fold
+    const f = -0.065 - 0.606 * squat - 0.996 * roll + 0.096 * fold
+    // Heel lift rolls the sole onto its toe. In the last part of the
+    // movement the instep lies down and the toes extend behind the ankles.
+    const sole =
+      scale *
+      max(
+        19 * cos(c),
+        13 * cos(c) - 63 * sin(c),
+        -3 * cos(c) - 59 * sin(c),
+        -20 * cos(c) - 25 * sin(c),
+      )
+    const kneeY = max(0.085, sole + shin * cos(f))
+    const hipY = top + kneeY + thigh * cos(a)
+    const heel = -0.078 + 0.08 * roll
+    const z = heel - thigh * sin(a) - shin * sin(f)
+    haru.pivot.position.set(
+      0.046 * sin(PI * lower) - 0.018 * sin(PI * squat),
+      hipY - hip,
+      z,
+    )
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1
+      legs[i].rotation.set(a, 0, side * 0.021)
+      knees[i].rotation.x = f - a
+      feet[i].rotation.set(c - f, -side * 0.046, 0)
+    }
+    drape(smoothstep(squat, 0.03, 0.68), a)
+
+    const support = smoothstep(t, 0.06, 0.93)
+    turn.setFromEuler(angle.set(0.268 * (1 - support), -0.083, 0))
+    haru.reach(
+      'left',
+      0.235,
+      0.365 + 0.41 * (1 - support),
+      0.553,
+      support,
+      'rest',
+      undefined,
+      turn,
+    )
+    const ready = smoothstep(t, 0.72, 1.44)
+    turn.setFromEuler(
+      angle.set(0.32 + 0.04 * touch, 0.16 + 0.28 * touch, -0.5, 'YXZ'),
+    )
+    haru.reach(
+      'right',
+      -0.213 - 0.072 * (1 - touch),
+      0.249 + 0.048 * (1 - touch),
+      0.496 + 0.007 * push - 0.103 * (1 - touch),
+      ready,
+      'point',
+      undefined,
+      turn,
+    )
+    button.position.z = 0.497 + 0.007 * push
+    relay.intensity = smoothstep(t, 1.15, 1.37) * 0.064 + 0.172 * push
+    if (closeup) {
+      frame([-0.037, 0.244, 0.382], [-0.213, 0.249, 0.497], 42)
+    } else {
+      const follow = smoothstep(t, 0.11, 1.25)
+      frame(
+        [1.61 - 0.405 * follow, 1.125 - 0.465 * follow, 1.27 - 0.533 * follow],
+        [0, 0.951 - 0.431 * follow, 0.096 + 0.08 * follow],
+        51 - 7 * follow,
+      )
+    }
+  }
 }
 
 // From behind Haru, the comet is visible through the open panel beside

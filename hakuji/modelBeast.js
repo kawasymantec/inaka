@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { combatMotion } from './combatBeast.js'
 import { group, rig, random, clamp, V, PI, tau } from './modelParts.js'
 
 const night = 0x101424,
@@ -936,12 +937,23 @@ export function createBeast() {
       )
     }
     ball(wrist, night, 0, -0.131, 0.219, 0.973, 0.51, 0.745)
+    // The palm stays rigid. Each talon folds around its own knuckle so
+    // the hand can open, hook over the device and carry it in one grip.
+    const digits = []
     for (let j = 0; j < 4; j++) {
       const x = s * (j - 1.5) * 0.485,
         v = 1.22 - Math.abs(j - 1.5) * 0.214
-      const tip = [x * 1.224, -0.26, v]
-      rod(wrist, obsidian, [x * 0.668, 0, 0.1], tip, 0.357, 0.278)
-      ball(wrist, shale, ...tip, 0.316, 0.328, 0.343)
+      const knuckle = group(wrist, x * 1.224, -0.26, v)
+      digits.push(knuckle)
+      rod(
+        wrist,
+        obsidian,
+        [x * 0.668, 0, 0.1],
+        knuckle.position.toArray(),
+        0.357,
+        0.278,
+      )
+      ball(wrist, shale, ...knuckle.position, 0.316, 0.328, 0.343)
       plate(
         wrist,
         tone(),
@@ -951,18 +963,19 @@ export function createBeast() {
         0.212,
       )
       talon(
-        wrist,
-        tip,
-        [x * 1.784, -0.114, v + 0.953],
-        [x * 1.446, -1.405, v + 0.856],
+        knuckle,
+        [0, 0, 0],
+        [x * 0.56, 0.146, 0.953],
+        [x * 0.222, -1.145, 0.856],
         0.286,
       )
     }
+    const thumb = group(wrist, -s * 0.748, -0.234, 0.379)
     talon(
-      wrist,
-      [-s * 0.748, -0.234, 0.379],
-      [-s * 1.445, -0.396, 0.876],
-      [-s * 0.994, -1.143, 1.013],
+      thumb,
+      [0, 0, 0],
+      [-s * 0.697, -0.162, 0.497],
+      [-s * 0.246, -0.909, 0.634],
       0.271,
     )
     anchors[s > 0 ? 'leftHand' : 'rightHand'] = group(wrist, 0, -0.452, 0.76)
@@ -1044,7 +1057,7 @@ export function createBeast() {
         0.263,
       )
     }
-    limbs.push({ s, arm, fore, wrist, hip, calf, ankle })
+    limbs.push({ s, arm, fore, wrist, digits, thumb, hip, calf, ankle })
   }
   // A segmented counterweight, with thinner scutes and spurs towards the tip.
   const tail = []
@@ -1088,7 +1101,8 @@ export function createBeast() {
   const stone = body.children.find((o) => o.isMesh).material
   finishRock(stone)
   let time = 0,
-    gait = 0
+    gait = 0,
+    fight
   function update(dt, pose = {}) {
     const {
       action = 'idle',
@@ -1100,7 +1114,8 @@ export function createBeast() {
     } = pose
     const move = clamp(Math.abs(pose.speed || 0))
     time += dt
-    gait += dt * (2.824 + move * 2.75)
+    const sprint = pose.combat && action === 'rush' && move > 0.7
+    gait += dt * (2.824 + move * 2.75 + (sprint ? 5.8 : 0))
     anchors.stride = Math.floor(gait / Math.PI + 0.5)
     const t = clamp(progress),
       hit = Math.sin(t * PI),
@@ -1115,6 +1130,15 @@ export function createBeast() {
     const roar = value('roar'),
       stun = action === 'stun' ? 1 : 0
     const sway = Math.sin(time * 2.12)
+    core(time, blast, roar)
+    bright.color.setScalar(0.625 + 0.33 * power + 0.1 * blast)
+    crest(phase === 2 && !weak ? 1 : phase, pose.crystals ?? 3, blast)
+    if (pose.combat || pose.thrown !== undefined) {
+      fight ??= combatMotion({ body, torso, neck, skull, jaw, tail, limbs })
+      fight.frame(pose, time, gait, dt)
+      return
+    }
+    fight?.reset()
     body.position.y =
       3.89 +
       0.031 * sway -
@@ -1151,9 +1175,6 @@ export function createBeast() {
       0.232 * roar +
       0.112 * slam -
       0.244 * stun
-    core(time, blast, roar)
-    bright.color.setScalar(0.625 + 0.33 * power + 0.1 * blast)
-    crest(phase === 2 && !weak ? 1 : phase, pose.crystals ?? 3, blast)
     for (const { s, arm, fore, wrist, hip, calf, ankle } of limbs) {
       const swat = s === side ? slam : 0,
         kick = s === side ? boot : 0,
@@ -1213,5 +1234,10 @@ export function createBeast() {
       )
   }
   update(0)
-  return { root, update, anchors }
+  return {
+    root,
+    update,
+    anchors,
+    rig: { body, torso, neck, skull, jaw, tail, limbs },
+  }
 }

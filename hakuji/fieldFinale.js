@@ -1,5 +1,6 @@
 import { Vector3, MathUtils } from 'three'
 import { beam } from './fieldGate.js'
+import { fracture, wave, sheath, splinters, plasma } from './victoryFX.js'
 import { doors, pit, spray } from './liftSilo.js'
 import { rig, random } from './modelParts.js'
 const { sin, cos, PI, max, exp } = Math,
@@ -53,7 +54,7 @@ function riceDoors(scene, arena) {
   deck.done()
   braces(5)
   return (t) => {
-    const clock = 3.94 - 2.17 * clamp((t - 0.08) / 2.24, 0, 1)
+    const clock = 3.94 - 2.17 * clamp((t - 0.28) / 2.57, 0, 1)
     leaves(clock)
     water(clock, t)
   }
@@ -61,6 +62,7 @@ function riceDoors(scene, arena) {
 
 export function victory({
   scene,
+  camera,
   mecha,
   monster,
   gate,
@@ -74,109 +76,318 @@ export function victory({
   const muzzle = new Vector3(),
     target = new Vector3(0, 9.2, -24),
     tip = new Vector3()
-  gate.root.position.copy(target)
+  const hit = new Vector3(),
+    jaws = new Vector3()
   const laser = beam(scene, 0xffae49),
+    rays = sheath(scene),
+    shards = splinters(scene),
+    core = plasma(scene)
+  const heat = fracture(monster),
+    shock = wave(scene),
+    echo = wave(scene)
+  const tide = wave(scene, true),
     split = rupture(gate),
     cover = riceDoors(scene, arena)
-  const farms = arena.homes.filter((b) => b.z === -5 || b.z === 22)
+  const farms = arena.homes.filter(
+    (b) => b.age >= 0 || b.z === -5 || b.z === 22 || b.z === 24,
+  )
+  const { torso, neck, skull, jaw } = monster.rig
+  gate.root.position.copy(target)
+  mecha.root.position.set(0, 0, 12)
+  mecha.root.rotation.y = PI
   return (n, t, u, dt) => {
     const shot = n === 62,
       fire = n === 63,
       restore = n === 64
-    mecha.root.visible = monster.root.visible = gate.root.visible = shot || fire
-    const fall = shot ? t - 0.85 : t + 1.15
-    const wave = shot ? t - 1.49 : t + 0.51
+    const narrow = S(0.99 - camera.aspect, 0, 0.49)
     for (const b of farms) {
-      const delay = b.x === 10 ? 0 : 0.39
-      arena.debris(
-        b,
-        shot || fire ? 1 : restore ? 1 - S(t, delay, 2.21 + delay * 0.4) : 0,
-      )
+      const distance = Math.hypot(b.x, b.z - target.z)
+      const arrive = Math.min(3.02, 0.48 + distance / 24)
+      if (restore) arena.restore(b, clamp((t - arrive) / 1.33, 0, 1))
+      else arena.debris(b, shot || fire ? 1 : 0)
     }
     cover(n === 65 ? t : 0)
+    mecha.root.visible = shot || fire
+    monster.root.visible = shot && t < 3.81
+    gate.root.visible = shot || (fire && t < 3.8)
+    core()
+    tide()
+    shock()
+    echo()
     if (shot || fire) {
-      mecha.root.position.set(0, 0, 12)
-      mecha.root.rotation.y = PI
+      const clock = shot ? t : 4.2 + t
+      const contact = clock - 0.62,
+        pierce = clock - 2.74,
+        gateHit = clock - 3.68
+      const release = S(clock, 4.68, 6.08)
       mecha.update(dt, {
         action: 'shoot',
-        progress: shot ? 0.53 : 0.53 + 0.47 * S(t, 0, 1.1),
+        progress: 1,
+        aim: target,
+        sustain: clock,
+        release,
       })
-      monster.root.position.set(0, 0, -4 - S(fall, 0, 1) * 2.3)
-      monster.update(dt, {
-        action: fall > 0 ? 'fall' : 'roar',
-        progress: S(fall, 0, 1.45),
-      })
-      gate.animate({ time: wave + 2, gate: 1, mode: 'fight' })
-      split(fire ? t - 0.17 : -1)
       mecha.anchors.gun.getWorldPosition(muzzle)
-      tip.copy(muzzle).lerp(target, clamp((wave + 1.18) / 1.18, 0, 1))
-      const width = shot ? S(t, 0.29, 0.41) : 1 - S(t, 0.03, 0.44)
-      laser(muzzle, tip, width * (0.69 + 0.065 * sin(wave * 72)))
-      fx.burst(fall, 0, 7.4, -4, 1.44, rock)
-      fx.plume(fall, 0, 6, -4, 1.34, true)
-      fx.burst(wave, 0, 9, -23, 2.32, blue, 0x8affff)
+      gate.animate({ time: clock + 2, gate: 1, mode: 'fight' })
+      gate.root.rotation.z = 0
+      split(fire ? t - 1.35 : -1)
+      // The jaw resists the shot. The feet stay planted until the shot
+      // burns through the armour. Hold almost still on the first impact.
       if (shot) {
-        const f = S(t, 0.12, 1.88)
-        look(
-          18 - 3 * f,
-          3.3 + 4 * f,
-          17 - 22 * f,
+        const load = S(contact, 0.08, 1.16),
+          recoil = S(pierce, -0.04, 0.41)
+        const jolt = contact > 0 ? sin(21 * contact) * exp(-5 * contact) : 0
+        monster.root.position.set(
           0,
-          6.8,
-          10 - 29 * f,
-          49,
-          0.68,
+          0.42 * recoil,
+          -4 - 0.16 * load - 2.1 * recoil,
         )
-        bloom(tip, 14 + 9 * width, 0xffb35e, 270 * width, 1.68)
-        shake(t - 0.31, 0.29)
-        shake(fall, 0.54)
-        shake(wave, 0.45)
+        monster.update(dt, {
+          action: 'roar',
+          progress: 0.095 + 0.082 * load + 0.279 * recoil,
+          phase: 3,
+          crystals: 0,
+        })
+        torso.rotation.x -= 0.062 * jolt
+        neck.rotation.y *= 0.16
+        skull.rotation.y *= 0.17
+        jaw.rotation.x += 0.073 + 0.205 * load + 0.037 * jolt
+        monster.anchors.jaw.getWorldPosition(jaws)
+        hit
+          .copy(muzzle)
+          .lerp(target, (muzzle.z - jaws.z) / (muzzle.z - target.z))
+        heat(t, hit)
+        tip.copy(hit)
+        if (contact < 0) tip.lerp(muzzle, -contact * 0.565)
+        if (pierce > 0) tip.lerp(target, clamp(pierce / 0.94, 0, 1))
+      } else tip.copy(target)
+      const width =
+        (0.684 + 0.024 * sin(clock * 39) + 0.341 * S(pierce, -0.13, 0.12)) *
+        (1 - S(clock, 4.47, 4.74))
+      laser(muzzle, tip, width)
+      rays(muzzle, tip, width, clock)
+      if (shot) {
+        const blast = max(0, contact),
+          crack = max(0, pierce)
+        const flare =
+          0.38 +
+          0.25 * S(contact, 0, 0.09) +
+          0.52 * exp(-9 * Math.abs(contact)) +
+          0.57 * exp(-7 * Math.abs(pierce))
+        const blastSize =
+          3 + 8 * exp(-6 * Math.abs(contact)) + 12 * exp(-6 * Math.abs(pierce))
+        bloom(tip, blastSize, 0xffb956, 44 + 158 * flare, flare)
+        core(tip, 0.88 + 0.32 * flare, clock, 1.39)
+        shock(
+          hit,
+          blast * 11,
+          (1 - S(blast, 0.12, 0.87)) * 0.97,
+          0xffb751,
+          0,
+          -0.13,
+        )
+        echo(
+          hit,
+          crack * 21,
+          (1 - S(crack, 0.11, 0.76)) * 0.76,
+          0xffcc80,
+          0,
+          0.15,
+        )
+        shards(hit, contact, 'hot')
+        fx.burst(contact, 0, 7.35, -2.67, 0.66, blue)
+        fx.burst(pierce, 0, 7, -5, 1.57, rock)
+        fx.plume(pierce, 0, 6, -5, 1.66, true)
+        if (t < 1.32) {
+          // Match the incoming left-to-right movement. The lens runs up to
+          // the jaw, pauses at contact, then lets the recoil travel through.
+          const f = S(t, 0, 1.31)
+          look(
+            11.8 - 4.7 * f + 0.9 * narrow,
+            5.76 + 0.76 * f,
+            2.25 + 1.96 * f,
+            0,
+            6.95 + 0.58 * f,
+            -0.94 - 1.18 * f + 0.52 * narrow * (1 - f),
+            43 - 8 * f,
+            0.96,
+          )
+          camera.rotateZ(-0.082 + 0.126 * f)
+          shake(contact, 0.226)
+        } else if (t < 2.84) {
+          const f = S(t, 1.32, 2.72)
+          look(
+            5.62 + 2.82 * f + 2.1 * narrow,
+            7.57 + 1.48 * f,
+            2.33 - 4.66 * f,
+            0,
+            7.44 - 0.43 * f,
+            -2.83 - 2.53 * f + 1.61 * narrow * f,
+            30 + 7 * f,
+            1,
+          )
+          camera.rotateZ(0.112 - 0.218 * f)
+          shake(pierce, 0.256)
+        } else {
+          const f = S(t, 2.84, 4.2)
+          look(
+            11.7 - 5.43 * f,
+            10.8 - 3.69 * f,
+            -7.54 - 4.56 * f,
+            0,
+            8.11 + 0.93 * f,
+            -10.34 - 13.66 * f,
+            53 + 9 * f,
+            0.95,
+          )
+          camera.rotateZ(-0.083 * (1 - f))
+          shake(pierce, 0.29)
+          shake(gateHit, 0.32)
+        }
+        if (gateHit >= 0) {
+          fx.burst(gateHit, 0, 9.2, -23.8, 1.05, blue, 0x8affe6)
+          echo(target, gateHit * 16, 0.86, 0xffdfc6)
+        }
       } else {
-        const d = t - 0.17
-        const flare = exp(-Math.abs(d) * 4) + 1.2 * exp(-Math.abs(t - 0.58) * 5)
-        fx.burst(d - 0.23, 0, 8, -22, 2.3, steel)
-        fx.plume(d, 0, 6, -21, 4.23, true)
-        fx.plume(t - 0.56, 0, 1, -19, 5, false, true)
-        look(-6 - 3 * u, 1.27 + 4 * u, 21 + 5 * u, -2, 7 + 3 * u, -17, 52, 0.69)
-        bloom(
-          tmp.set(0, 9, -19),
-          12 + flare * 102,
-          0xffd591,
-          flare * 3900,
-          flare * 2.6,
+        const burst = t - 1.72,
+          blast = max(0, burst)
+        const squeeze = S(t, 0.24, 1.45)
+        const k = 1 - 0.46 * squeeze + 0.89 * S(t, 1.48, 1.9)
+        gate.root.scale.multiplyScalar(k)
+        gate.root.rotation.z = 0.14 * squeeze + 0.11 * S(t, 1.35, 1.72)
+        const light = exp(-Math.abs(burst) * 3.4)
+        const charge = light * (burst < 0 ? 0.38 : 1)
+        shards(target, burst, 'gate')
+        const pulse = S(t, 0.52, 1.35)
+        core(
+          target,
+          (2.32 - 1.75 * squeeze) * pulse + 13.8 * (1 - exp(-5.61 * blast)),
+          clock,
+          (1 - S(blast, 0.35, 1.14)) * (0.65 * pulse + 0.82 * light),
         )
-        shake(d, 0.55)
-        shake(t - 0.58, 1.04)
+        fx.burst(gateHit, 0, 9.2, -23.8, 1.05, blue, 0x8affe6)
+        fx.burst(t - 1.35, 0, 9, -23, 1.91, blue, 0x8affff)
+        fx.burst(burst, 0, 9, -23, 1.97, steel)
+        fx.plume(burst, 0, 6, -22, 2.79, true)
+        fx.plume(burst, 0, 1.2, -21, 1.97, false, true)
+        shock(target, blast * 31, (1 - S(blast, 0.09, 1.24)) * 0.83, 0x90eaff)
+        echo(
+          tmp.copy(target).setZ(-23.48),
+          (1 - squeeze) * 7.67,
+          0.82,
+          0xffca89,
+        )
+        if (burst > 0)
+          echo(
+            tmp.set(0, 0.93, -24),
+            blast * 38,
+            0.8 * (1 - S(blast, 0.17, 1.39)),
+            0xffdb9a,
+            -PI / 2,
+          )
+        bloom(
+          tmp.copy(target).setZ(-22.54),
+          7 + 74 * charge,
+          0xffd694,
+          3650 * charge,
+          0.74 * (1 - S(t, 0.41, 1.28)) + 1.81 * charge,
+        )
+        if (t < 1.72) {
+          look(
+            4.71 - 2.22 * squeeze,
+            8.63 + 1.93 * squeeze,
+            -6.2 - 4.13 * squeeze,
+            0,
+            9.2,
+            -24,
+            61 - 18 * squeeze,
+            0.98,
+          )
+          camera.rotateZ(-0.037 + 0.23 * squeeze)
+          shake(t - 1.35, 0.31)
+        } else {
+          // Pull back onto the machine as the gate falls apart. Let the
+          // ash drift for a full beat after the metal and light have gone.
+          const f = 1 - exp(-1.23 * blast)
+          look(
+            8.04 + 1.9 * f - narrow * (2.92 + 1.87 * f),
+            2.57 + 1.84 * f,
+            20.78 + 4.71 * f + 3.23 * narrow,
+            2.55,
+            7.38 + 1.48 * f,
+            -7,
+            50 - 4 * f,
+            0.91,
+          )
+          shake(burst, 0.66)
+        }
       }
     } else {
       laser()
+      rays()
       if (restore) {
-        const d = 2.18 - t
-        fx.burst(d, 10, 1.5, -5, 0.83, rock, 0x82f2ff)
-        fx.plume(d, 10, 0.36, -4, 1.24, false, true)
+        const age = max(0, t - 0.48)
+        const radius = 24 * age
+        tide(
+          tmp.set(0, 0.84, target.z),
+          radius / 0.885,
+          1 - S(t, 2.56, 3.42),
+          0x79f5ff,
+          -PI / 2,
+        )
+        const gather = 2.57 - t
+        shards(tmp.set(10, 1, -5), t - 0.75, 'restore')
+        fx.burst(gather, 10, 1.5, -5, 0.62, rock, 0x82f2ff)
+        const sweep = S(t, 0.09, 2.73)
         look(
-          2 + 7 * u,
-          2.8 + 2.66 * u,
-          2.76 + 2.4 * u,
-          10,
-          1.76 + u,
-          -5,
-          53,
-          0.87,
+          3.82 + 4.18 * sweep,
+          6.46 - 3.44 * sweep,
+          4.26 + 2.11 * sweep,
+          8 + 2 * sweep,
+          1.48 + 0.68 * sweep,
+          -7.2 + 2.2 * sweep,
+          55 - 12 * sweep,
+          0.97,
         )
+        const flare = S(t, 0.36, 1.43) * (1 - S(t, 2.15, 2.94))
         bloom(
-          tmp.set(10, 1.3 + S(t, 0, 2) * 3, -2),
-          9,
-          0x98ffff,
-          48,
-          1 - S(t, 1.54, 2.27),
+          tmp.set(10, 0.64 + 3.28 * S(t, 1.36, 2.37), -3),
+          12,
+          0x93f7ff,
+          71 * flare,
+          flare * 0.81,
         )
-        shake(t - 2.18, 0.071)
       } else {
-        look(4.7 - 3.8 * u, 17.4 - 7 * u, 28 + 4 * u, 0, -0.44, 20, 48, 0.86)
-        fx.plume(t - 2.28, 0, 0.23, 20, 0.94, false, true)
-        bloom(tmp.set(0, -1.2, 20), 8, 0x42baff, 54 * (1 - S(t, 1.48, 2.32)))
-        shake(t - 2.32, 0.163)
+        shards(tmp, -1)
+        const f = S(t, 0, 3.96)
+        look(
+          5.2 - 3.73 * f,
+          17.2 - 10.1 * f,
+          27.7 + 1.16 * f,
+          0,
+          -0.44 + 0.46 * f,
+          20,
+          48 - 6 * f,
+          0.96,
+        )
+        fx.burst((t - 2.84) * 1.23, 0, 0.19, 20, 0.24, blue, 0xccf3ff)
+        bloom(tmp.set(0, -1.2, 20), 8, 0x42baff, 54 * (1 - S(t, 1.48, 2.83)))
+        shake(t - 2.85, 0.071)
+        const ripple = max(0, t - 2.84)
+        shock(
+          tmp.set(0, 0.054, 20),
+          ripple * 3.17,
+          0.87 * (1 - S(ripple, 0.11, 0.86)),
+          0xc2f9ff,
+          -PI / 2,
+        )
+        echo(
+          tmp.set(0.21, 0.053, 21.61),
+          max(0, t - 3.8) * 1.86,
+          0.32 * (1 - S(t, 3.86, 4.31)),
+          0xa7ddff,
+          -PI / 2,
+        )
       }
     }
   }
@@ -250,12 +461,14 @@ export function invasion({
     })
     const elapsed = land ? t : over ? t + 3 : t - 2.5
     for (const b of farms)
-      arena.debris(
-        b,
-        after ? S(elapsed, b.x > 0 ? 1.17 : 1.88, b.x > 0 ? 2.06 : 2.71) : 0,
-      )
+      if (b.age < 0)
+        arena.debris(
+          b,
+          after ? S(elapsed, b.x > 0 ? 1.17 : 1.88, b.x > 0 ? 2.06 : 2.71) : 0,
+        )
     for (const b of lane)
-      arena.debris(b, over ? S(t, b.z * 0.127, b.z * 0.127 + 0.91) : 0)
+      if (b.age < 0)
+        arena.debris(b, over ? S(t, b.z * 0.127, b.z * 0.127 + 0.91) : 0)
     mecha.root.visible = n !== 76 && n !== 78 && !over
     monster.root.visible = n !== 76 && n !== 77
     if (!after) for (const animate of escort) animate(false)

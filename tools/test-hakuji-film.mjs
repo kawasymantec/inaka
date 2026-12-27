@@ -38,7 +38,9 @@ try {
   )
   await page.goto(vite.resolvedUrls.local[0] + 'index.html')
   const count = await page.evaluate(async (save) => {
-    const { createReel, reels } = await import('/hakuji/shots.js')
+    const { warmValley } = await import('/hakuji/arena.js')
+    const valley = warmValley()
+    const { createReel, reels, frames } = await import('/hakuji/shots.js')
     const { scene, camera, T, renderer } = await import('/engine.js')
     const host = document.createElement('section')
     document.body.append(host)
@@ -58,6 +60,7 @@ try {
         end = false
         set = createReel({
           host,
+          valley,
           name,
           hero,
           camera,
@@ -77,7 +80,7 @@ try {
         throw Error('Wrong cut ' + n)
       let calls = 0
       let pixels
-      for (const dt of [0.19, 0.97]) {
+      for (const dt of [0.19, 0.97, frames[n][0] - 1.23]) {
         set.update(dt)
         const lens = set.camera ?? camera
         if (set.scene) renderer.render(set.scene, lens)
@@ -88,11 +91,16 @@ try {
           throw Error('Camera ' + n)
         calls = renderer.info.render.calls
         if (calls < 1) throw Error('Blank cut ' + n)
-        if (save)
+        if (dt === 0.97 && save)
           pixels = renderer.domElement
             .toDataURL('image/jpeg', 0.84)
             .split(',')[1]
       }
+      if (Number(host.firstElementChild.dataset.cut) !== n)
+        throw Error('Premature transition on cut ' + n)
+      const sub = host.querySelector('.hj-sub')
+      if (!sub.hidden && Number(sub.style.opacity) > 0)
+        throw Error('No hold after subtitle ' + n)
       set.next()
       if (end) {
         set.dispose()

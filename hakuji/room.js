@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { createCrewFilm } from './crewFilm.js'
+import { releaseSet } from './releaseSet.js'
 import { spot, table, floor } from '../haruHome/plot.js'
 
 // Use the same table and rush mat as the walkable house. The floor is local
@@ -9,6 +11,7 @@ export function enterRoom({
   camera,
   render,
   finish,
+  sfx,
   button = false,
 }) {
   const ui = document.createElement('div')
@@ -18,44 +21,11 @@ export function enterRoom({
   host.append(ui)
   const cue = ui.firstElementChild,
     hint = ui.lastElementChild
-  const start = spot(2.35, -2.18),
-    s = spot(table.x - 0.127, table.z + 0.87),
-    edge = spot(table.x - 0.127, table.z + 0.45)
-  const focus = spot(2, -3.08)
-  const cam = spot(1.52, table.z + 0.936),
-    player = hero.g.position
-  const goal = button ? edge : s
-  const target = new T.Vector3(
-    goal.x,
-    floor.y + (button ? 0.251 : 0.08),
-    goal.z,
-  )
-  const pt = target.clone()
   const token = new AbortController(),
     opts = { signal: token.signal }
   let active = false,
-    dirty = true,
     inRange = false,
-    elapsed = 0,
-    aspect = -1
-  if (!button) {
-    player.set(start.x, floor.y, start.z)
-    hero.g.rotation.y = start.yaw + Math.PI * 0.28
-    hero.g.visible = true
-    hero.motion.reset()
-    hero.motion.update(0.03, 0)
-  } else hero.g.visible = false
-  function use() {
-    if (button || inRange) {
-      finish()
-      return
-    }
-    active = true
-    cue.disabled = true
-    cue.textContent = '座卓へ…'
-    hint.textContent = 'ハルが座布団に近づいています'
-  }
-  cue.onclick = use
+    elapsed = 0
   function key(e) {
     if (
       e.repeat ||
@@ -73,45 +43,98 @@ export function enterRoom({
         ['KeyW', 'KeyA', 'ArrowUp', 'ArrowLeft'].includes(e.code))
     ) {
       e.preventDefault()
-      if (!active) use()
+      if (!active) cue.click()
     }
   }
   window.addEventListener('keydown', key, opts)
+  function dispose() {
+    token.abort()
+    ui.remove()
+    hero.g.visible = true
+  }
+
+  if (button) {
+    // Continue the kneeling pose from the last frame. The close-up centres
+    // the switch, keeping a touch on the actual cap equivalent to the cue.
+    const film = createCrewFilm({ name: 'sit' })
+    cue.textContent = '隠しボタンを押す　E'
+    hint.textContent = '座卓の下の青いボタンを押す'
+    cue.style.left = '50%'
+    cue.style.top = '29%'
+    cue.onclick = () => {
+      active = true
+      cue.disabled = cue.hidden = hint.hidden = true
+    }
+    ui.onclick = (e) => {
+      if (e.target !== ui || active) return
+      const distance = Math.hypot(
+        innerWidth / 2 - e.clientX,
+        innerHeight / 2 - e.clientY,
+      )
+      if (distance < Math.max(40, Math.min(innerWidth, innerHeight) * 0.17))
+        cue.click()
+    }
+    return {
+      scene: film.scene,
+      camera: film.camera,
+      update(dt) {
+        if (active) {
+          const prev = elapsed
+          elapsed += dt
+          if (prev < 0.302 && elapsed >= 0.302) sfx('click', 0.74)
+          if (elapsed >= 0.58) return finish()
+        }
+        film.camera.aspect = camera.aspect
+        film.frame(13, 1.5 + elapsed, 1.5, dt)
+      },
+      dispose() {
+        releaseSet(film.scene)
+        dispose()
+      },
+    }
+  }
+
+  const start = spot(2.35, -2.18),
+    s = spot(table.x - 0.127, table.z + 0.87)
+  const focus = spot(2, -3.08)
+  const player = hero.g.position
+  const target = new T.Vector3(s.x, floor.y + 0.08, s.z)
+  const pt = target.clone()
+  let dirty = true,
+    aspect = -1
+  player.set(start.x, floor.y, start.z)
+  hero.g.rotation.y = start.yaw + Math.PI * 0.28
+  hero.g.visible = true
+  hero.motion.reset()
+  hero.motion.update(0.03, 0)
+  function use() {
+    if (inRange) {
+      finish()
+      return
+    }
+    active = true
+    cue.disabled = true
+    cue.textContent = '座卓へ…'
+    hint.textContent = 'ハルが座布団に近づいています'
+  }
+  cue.onclick = use
   function draw() {
     aspect = camera.aspect
-    if (button) {
-      camera.position.set(cam.x, floor.y + 0.199, cam.z)
-      camera.lookAt(target)
-    } else {
-      const a = spot(2.21, -0.21)
-      camera.position.set(a.x, floor.y + 2.14, a.z)
-      camera.lookAt(focus.x, floor.y + 0.46, focus.z)
-    }
+    const a = spot(2.21, -0.21)
+    camera.position.set(a.x, floor.y + 2.14, a.z)
+    camera.lookAt(focus.x, floor.y + 0.46, focus.z)
     camera.updateMatrixWorld()
     const p = pt.copy(target).project(camera)
     cue.style.left = Math.max(21, Math.min(79, (1 + p.x) * 50)) + '%'
-    cue.style.top =
-      Math.max(19, Math.min(75, (1 - p.y) * 50 - (button ? 14 : 8))) + '%'
+    cue.style.top = Math.max(19, Math.min(75, (1 - p.y) * 50 - 8)) + '%'
     render({ focus: player, time: elapsed, minute: 1102 })
     dirty = false
   }
-  cue.textContent = button ? '隠しボタンを押す　E' : '座布団へ　E'
-  hint.textContent = button
-    ? '座卓の下の青いボタンを押す'
-    : '藍色の座布団に近づく'
-  if (button)
-    ui.onclick = (e) => {
-      if (e.target !== ui) return
-      const distance = Math.hypot(
-        ((pt.x + 1) * innerWidth) / 2 - e.clientX,
-        ((1 - pt.y) * innerHeight) / 2 - e.clientY,
-      )
-      if (distance < Math.max(40, innerHeight * 0.067)) use()
-    }
-  else
-    ui.onclick = (e) => {
-      if (e.target === ui && !active && !inRange) use()
-    }
+  cue.textContent = '座布団へ　E'
+  hint.textContent = '藍色の座布団に近づく'
+  ui.onclick = (e) => {
+    if (e.target === ui && !active && !inRange) use()
+  }
   function update(dt) {
     elapsed += dt
     if (active && dt > 0) {
@@ -145,12 +168,5 @@ export function enterRoom({
     }
     if (dirty || aspect !== camera.aspect) draw()
   }
-  return {
-    update,
-    dispose() {
-      token.abort()
-      ui.remove()
-      hero.g.visible = true
-    },
-  }
+  return { update, dispose }
 }

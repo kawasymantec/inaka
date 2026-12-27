@@ -103,12 +103,26 @@ function evening(set, look) {
 function morningWalk(set, haru, look) {
   const sayo = actor('sayo')
   set.add(sayo.root)
+  const wave = new T.Quaternion(),
+    aim = new T.Quaternion(),
+    tilt = new T.Euler()
   const z = -986.5
   const sx = -326.38,
     sy = ground(sx, z)
   sayo.root.position.set(sx, sy, z)
   return (n, t, u, time) => {
-    const advance = smoothstep(time, 0, 3.72)
+    // Six measured steps. Integrate the start and stop ramps, keeping
+    // the gait phase aligned with the distance walked across the paddy.
+    const end = 3.72,
+      lead = 0.39,
+      brake = 0.81
+    const ramp = (t, d) => (t < d ? (t * t) / (2 * d) : t - d / 2)
+    const advance =
+      (ramp(time, lead) - ramp(Math.max(0, time - end + brake), brake)) /
+      (end - (lead + brake) / 2)
+    const gait = 6 * PI * advance
+    const walk =
+      smoothstep(time, 0, lead) * (1 - smoothstep(time, end - brake, end))
     const x = -322.81 - 2.19 * advance,
       h = ground(x, z)
     const climb = sin(time * 1.4) * 0.043
@@ -118,15 +132,19 @@ function morningWalk(set, haru, look) {
       smoothstep(time, 9.5, 10.15) * (1 - smoothstep(time, 11.64, 12.81))
     const smile = smoothstep(time, 13.22, 14.63)
     const slow = smoothstep(time, 1.76, 3.79)
-    haru.root.position.set(x, h, z)
+    haru.root.position.set(x, h, z + 0.026 * walk * Math.cos(gait))
     haru.root.rotation.y = -PI / 2 - 0.117 * slow
     sayo.root.rotation.y = PI / 2 + 0.23 + 0.51 * point
     haru.pose(time, {
-      walk: 0.73 * (1 - slow),
-      phase: 5 * time,
+      walk: 0.73 * walk,
+      phase: gait,
       talk: n === 70 && t > 0.31 && t < 1.26,
       yaw: 0.159 * slow - 0.48 * point,
-      nod: climb + 0.058 * slow - 0.151 * smile + 0.088 * sin(time * 8) * smile,
+      nod:
+        climb +
+        0.058 * slow -
+        0.151 * smile +
+        0.088 * sin(time * 8) * smile * (1 - smoothstep(t, 1.54, 2.62)),
       roll: -0.064 * smile,
       smile,
     })
@@ -137,15 +155,29 @@ function morningWalk(set, haru, look) {
       yaw: -0.17 * point + 0.16 * slow,
       roll: 0.044 * call,
     })
+    const swing = sin(time * 7.2)
+    wave.setFromEuler(tilt.set(-1.17, 0.05, 0.14 * swing, 'ZXY'))
     sayo.reach(
       'right',
-      -0.27,
-      sayo.eyes + 0.084 + sin(time * 6) * 0.053,
-      0.29,
+      -0.28 - 0.047 * swing,
+      sayo.eyes + 0.075 + 0.016 * swing,
+      0.253,
       call,
+      'palm',
+      undefined,
+      wave,
     )
-    sayo.reach('left', 0.45, sayo.eyes - 0.263, 0.54, point)
-    sayo.reach('right', -0.208, 0.93, 0.13, point)
+    aim.setFromEuler(tilt.set(0.09, 0.29, -0.42, 'YXZ'))
+    sayo.reach(
+      'left',
+      0.343 + 0.042 * point,
+      sayo.eyes - 0.261 + 0.036 * point,
+      0.498 + 0.063 * point,
+      point,
+      'point',
+      undefined,
+      aim,
+    )
     const hy = h + haru.eyes,
       ey = sy + sayo.eyes
     switch (n) {

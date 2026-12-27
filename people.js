@@ -309,7 +309,7 @@ function riderPiece(part, pivot, rows) {
   )
 }
 
-function villager(p, index, dye, rider, clothes) {
+function villager(p, index, dye, rider, clothes, articulate) {
   const [shoulder, w] = [
     [67, 42],
     [66, 45],
@@ -369,7 +369,7 @@ function villager(p, index, dye, rider, clothes) {
     legs.push(l)
     knees.push(kn)
     if (!rider) {
-      const sleeve = sleeves(a, el, k, index, sheet, tint)
+      const sleeve = sleeves(a, el, k, index, sheet, tint, articulate)
       if (sleeve.hand) hands.push(sleeve.hand)
       if (sleeve.signal) signal = sleeve.signal
       slacks(
@@ -428,6 +428,7 @@ export function person(
   rider = false,
   look,
   g = place(x, z),
+  articulate = false,
 ) {
   const clothes = wardrobe(look, kind, rider)
   let pivot = group(g),
@@ -451,7 +452,7 @@ export function person(
                     : 3)
   let figure = old
     ? grandmother(pivot)
-    : villager(pivot, index, c, rider, clothes)
+    : villager(pivot, index, c, rider, clothes, articulate)
   let { arms, legs, head, knees, elbows, trunk } = figure
   const shade = shadow(g, 1.17, 0.87)
   pivot.scale.setScalar(

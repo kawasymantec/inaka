@@ -75,7 +75,10 @@ export function doors({ root, arena, box, lamp, random }) {
     grass.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     grass.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     grass.setIndex(indices)
-    const plants = new T.Mesh(grass, riceMaterial(grass))
+    const plants = new T.Mesh(
+      grass,
+      riceMaterial(grass, null, arena.sky.material.uniforms),
+    )
     plants.receiveShadow = true
     g.add(plants)
   }
@@ -245,7 +248,7 @@ export function pit({ root, box, rod, cylinder, lamp }) {
 }
 
 // Hundreds of changing water paths, batched into one instanced mesh.
-export function spray(root, random) {
+export function spray(root, random, feet) {
   const N = 1576
   const mat = new T.MeshBasicMaterial({
     color: 0xcdeaff,
@@ -266,16 +269,36 @@ export function spray(root, random) {
     w: random(),
   }))
   const tap = new T.Object3D()
+  const marks = feet?.map(() => new T.Vector3())
   // During closure the hatch clock reverses while the stream keeps falling.
   return (t, flowTime = t) => {
-    rain.visible = t > 1.83 && t < 8.98
+    // Reuse the launch spray for the two separate impacts in the paddy.
+    // Project the actual sole positions into the water tray's local frame.
+    const splash = feet && t >= 8.5
+    rain.visible = t > 1.83 && t < (splash ? 9.53 : 8.98)
     if (!rain.visible) return
+    if (splash)
+      feet.forEach((foot, i) =>
+        root.worldToLocal(foot.getWorldPosition(marks[i])),
+      )
+    mat.opacity = splash ? 0.157 : 0.33
     const start = smoothstep(t, 1.77, 3.94),
       burst = t > 6.32
     const end = smoothstep(t, 7.48, 8.87)
     for (let i = 0; i < N; i++) {
       const { k, z, s, r, v, w } = drops[i]
-      if (burst) {
+      if (splash) {
+        const mark = marks[i % 2]
+        const age = t - 8.5 - 0.109 * s
+        const speed = 2.76 + w * 5.36
+        const h = age * (speed - 9.52 * age)
+        const radius = 0.98 + age * (2.3 + 2.84 * v)
+        const a = 1.35 * z
+        tap.position.set(mark.x + radius * cos(a), h, mark.z + radius * sin(a))
+        tap.scale.set(r, r * (1.2 + 4.9 * (1 - smoothstep(age, 0.08, 0.43))), r)
+        tap.scale.multiplyScalar(smoothstep(h, 0, 0.24))
+        tap.rotation.set(0.69 * sin(a), 0, -0.69 * cos(a))
+      } else if (burst) {
         const a = Math.max(0, t - 6.31 - s * 0.82)
         const h = a * (6 + 10 * w) - 6.4 * a * a
         const d = (1 + v) * (1 + a * 2.561)
@@ -292,7 +315,7 @@ export function spray(root, random) {
         tap.rotation.z = (-k * 0.059) / (a + 0.076)
         tap.scale.set(r, r * (12 + 30 * a), r)
       }
-      tap.scale.multiplyScalar(1 - end)
+      if (!splash) tap.scale.multiplyScalar(1 - end)
       tap.updateMatrix()
       rain.setMatrixAt(i, tap.matrix)
     }
@@ -306,7 +329,7 @@ export function buildSilo(p) {
   root.position.z = 20
   const open = doors(p),
     braces = pit(p),
-    water = spray(root, random)
+    water = spray(root, random, mecha.anchors.feet)
   scene.add(beast.root)
   beast.root.position.set(0, 0, -5)
   mecha.root.rotation.y = PI
@@ -317,19 +340,32 @@ export function buildSilo(p) {
   return (t, dt) => {
     open(t)
     braces(t)
-    water(t)
     const jump = Math.max(0, t - 6)
     const height =
       t < 6 ? -14 : t >= 8.5 ? 0 : -14 + 19 * jump - 5.36 * jump * jump
-    const dive = sin(PI * smoothstep(t, 8.4, 8.95))
+    // The impact travels up through the knees, then the torso, while
+    // the soles remain still. Recover more slowly than the initial catch.
+    const age = Math.max(0, t - 8.5)
+    const catchFall = 1 - Math.max(0, 1 - age / 0.37) ** 2.31
+    const rebound = sin(PI * smoothstep(age, 0.82, 1.55))
+    const load = catchFall * (1 - smoothstep(age, 0.37, 1.26)) - 0.081 * rebound
+    const dive = sin(PI * smoothstep(age, 0, 0.57))
     const z = 20 - 8 * smoothstep(t, 6.62, 8.5)
-    mecha.root.position.set(0, height - 0.21 * dive, z)
+    mecha.root.position.set(0, height, z)
     if (t > 5.83 && t < 7.52) openSky(mecha.root, smoothstep(t, 6.29, 6.94))
     mecha.update(dt, {
-      action: t < 5.91 ? 'standby' : t < 8.93 ? 'launch' : 'idle',
+      action: t < 5.91 ? 'standby' : 'launch',
+      plant: smoothstep(t, 7.67, 8.46),
+      brace: smoothstep(t, 7.88, 8.59) * (1 - smoothstep(age, 0.41, 1.24)),
+      load,
+      pitch:
+        0.413 * smoothstep(age, 0, 0.448) * (1 - smoothstep(age, 0.448, 1.38)),
+      guard: smoothstep(age, 0.41, 1.653),
+      idleTime: t - 10.5,
       progress: smoothstep(t, 5.89, 8.91),
       power: smoothstep(t, 5.1, 5.55),
     })
+    water(t)
     beast.root.visible = t >= 6.22
     beast.update(dt, { action: 'idle' })
     flare.visible = t >= 5.34 && t < 6
@@ -375,7 +411,7 @@ export function buildSilo(p) {
         0,
         Math.max(0.8, height + 4.73),
         z,
-        59,
+        59 + 11 * narrow * smoothstep(t, 7.65, 8.45),
         0.071 * (1 - f),
       )
     } else {
@@ -384,10 +420,10 @@ export function buildSilo(p) {
       const eyeY = 4.44 + 1.84 * narrow,
         eyeZ = 22 + 3.4 * narrow
       setCamera(
-        lerp(2.4, 7.5, f),
+        lerp(5.2, 7.5, f),
         eyeY - 3 * (1 - f) + jolt,
-        eyeZ - 1.8 * (1 - f),
-        0,
+        eyeZ + 3.15 * (1 - f),
+        -3.1 * narrow * (1 - f),
         5.47,
         -0.24,
         54 + 18 * narrow,

@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { createLift } from './lift.js'
+import { createMecha } from './models.js'
+
+test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開始時の構えにつなぐ', (t) => {
+  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture())
+  Object.assign(globalThis, { innerWidth: 390, innerHeight: 780 })
+  t.after(() => {
+    delete globalThis.innerWidth
+    delete globalThis.innerHeight
+  })
+  let ended = false
+  const clip = createLift({
+    mode: 'up',
+    finish() {
+      ended = true
+    },
+  })
+  t.after(() => clip.dispose())
+  const machine = clip.scene.getObjectByName('白磁一号')
+  const pelvis = machine.getObjectByName('白磁一号／腰部')
+  const feet = ['左', '右'].map((side) =>
+    machine.getObjectByName('白磁一号／' + side + '足'),
+  )
+  const soles = () =>
+    feet.map((foot) => foot.localToWorld(new T.Vector3(0, -0.664, 0)))
+  const knees = () => feet.map((foot) => foot.parent.rotation.x)
+  const pose = () => {
+    machine.updateMatrixWorld(true)
+    const frames = []
+    machine.traverse((o) => {
+      if (o.isGroup) frames.push(o.matrixWorld.clone())
+    })
+    return frames
+  }
+  clip.update(8.49)
+  assert.ok(soles().every((p) => p.y > 0.05))
+  clip.update(0.01)
+  const contact = soles(),
+    standing = pelvis.position.y,
+    extended = knees()
+  assert.ok(contact.every((p) => Math.abs(p.y) < 1e-6))
+  let prior = pose()
+  for (let i = 1; i <= 120; i++) {
+    clip.update(1 / 60)
+    for (const [j, p] of soles().entries()) {
+      assert.ok(p.distanceTo(contact[j]) < 1e-6, '接地した足が滑らない')
+      for (const [x, z] of [
+        [0, 1.3],
+        [0.61, -0.72],
+      ]) {
+        const tip = feet[j].localToWorld(new T.Vector3(x, -0.664, z))
+        assert.ok(Math.abs(tip.y) < 1e-6, 'つま先と踵が地面に沿う')
+      }
+    }
+    const frames = pose()
+    for (const [j, m] of frames.entries()) {
+      assert.ok(
+        new T.Vector3()
+          .setFromMatrixPosition(m)
+          .distanceTo(new T.Vector3().setFromMatrixPosition(prior[j])) < 0.34,
+        '着地後に機体の姿勢が飛ばない',
+      )
+    }
+    prior = frames
+    if (i === 23) {
+      assert.ok(pelvis.position.y < standing - 0.9)
+      assert.ok(knees().every((k, j) => k > extended[j] + 0.75))
+    }
+  }
+  clip.update(1e-6)
+  assert.ok(ended)
+  const idle = createMecha(null)
+  idle.root.position.set(0, 0, 12)
+  idle.root.rotation.y = Math.PI
+  idle.root.updateMatrixWorld(true)
+  let i = 0
+  idle.root.traverse((o) => {
+    if (!o.isGroup) return
+    const previous = prior[i++].elements
+    assert.ok(
+      o.matrixWorld.elements.every((v, j) => Math.abs(previous[j] - v) < 1e-5),
+      '戦闘開始と同じ姿勢',
+    )
+  })
+})

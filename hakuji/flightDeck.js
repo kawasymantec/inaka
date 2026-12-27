@@ -597,5 +597,5 @@ export function flightDeck({
     grip.rotation.x = -lever.rotation.x + 0.16
     for (const p of pointers) p.position.y = 0.105 - 0.21 * position
   }
-  return { fire, lever, moving, powerKey, update }
+  return { fire, lever, grip, moving, powerKey, update }
 }

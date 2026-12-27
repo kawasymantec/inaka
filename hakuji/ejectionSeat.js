@@ -2,6 +2,47 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { group } from './modelParts.js'
 
+// Keep the loose cloth in contact with the lap throughout the change from
+// kneeling to sitting. The walking rig may already have deformed its own copy.
+export function lapCloth(apron, trunk, thigh) {
+  const { smoothstep } = T.MathUtils,
+    { sin } = Math
+  const geometry = apron.geometry.clone()
+  apron.geometry = geometry
+  const dest = geometry.attributes.position
+  const rest = dest.clone()
+  const hip = thigh.position.y - trunk.position.y
+  return (bow) => {
+    const angle = thigh.rotation.x
+    const c = Math.cos(angle),
+      s = sin(angle)
+    const cb = Math.cos(bow),
+      sb = sin(bow)
+    for (let i = 0; i < rest.count; i++) {
+      const y = rest.getY(i)
+      if (y >= 34) continue
+      const x = rest.getX(i),
+        z = rest.getZ(i)
+      const f = (34 - y) / 200
+      const drape = smoothstep(f, 0, 0.215)
+      const hem = smoothstep(f, 0.85, 1)
+      const side = smoothstep(Math.abs(x), 52, 100)
+      const reach = 48 + f * 132
+      const radius = 59 - 16 * f - 23 * side - 10 * hem + 2 * sin(x * 0.16)
+      const up = hip + s * radius - c * reach
+      const front = -c * radius - s * reach
+      dest.setXYZ(
+        i,
+        x,
+        y + drape * (cb * up + sb * front - y),
+        z + drape * (cb * front - sb * up - z),
+      )
+    }
+    dest.needsUpdate = true
+    geometry.computeVertexNormals()
+  }
+}
+
 // Metres. Origin at the top of the seat pan, +Z towards the pedals.
 // Keep the upholstered surfaces out of the polished metal shader, but batch
 // them by moving assembly just like the alloy rails and harness hinges.
@@ -93,9 +134,9 @@ export function ejectionSeat({ root: parent, box, cylinder, rod, emit }) {
   block(shock, onyx, 0, -0.318, -0.01, 0.702, 0.104, 0.551)
   block(shock, steel, 0, -0.281, -0.019, 0.675, 0.064, 0.566)
   block(shock, bronze, 0, -0.268, -0.024, 0.68, 0.013, 0.572)
-  block(root, frame, 0, -0.098, 0.031, 0.605, 0.126, 0.61)
-  block(root, onyx, 0, -0.043, 0.054, 0.539, 0.078, 0.562)
-  block(root, graphite, 0, -0.036, 0.064, 0.464, 0.076, 0.502)
+  block(root, frame, 0, -0.098, -0.017, 0.605, 0.126, 0.514)
+  block(root, onyx, 0, -0.043, 0.006, 0.539, 0.078, 0.466)
+  block(root, graphite, 0, -0.036, 0.016, 0.464, 0.076, 0.406)
   // Five padded ribs taper in plan, with a rolled front edge under the knee.
   for (let i = 0; i < 5; i++)
     block(
@@ -103,21 +144,21 @@ export function ejectionSeat({ root: parent, box, cylinder, rod, emit }) {
       leather,
       0,
       -0.018,
-      -0.119 + i * 0.092,
+      -0.119 + i * 0.072,
       0.411 + (0.024 * i) / 4,
       0.038,
-      0.09,
+      0.07,
     )
-  block(root, graphite, 0, -0.029, 0.31, 0.447, 0.07, 0.096)
-  block(root, steel, 0, -0.104, 0.347, 0.546, 0.081, 0.051)
-  block(root, onyx, 0, -0.099, 0.373, 0.32, 0.056, 0.009)
+  block(root, graphite, 0, -0.029, 0.206, 0.447, 0.07, 0.069)
+  block(root, steel, 0, -0.104, 0.228, 0.546, 0.081, 0.051)
+  block(root, onyx, 0, -0.099, 0.254, 0.32, 0.056, 0.009)
   for (let i = -6; i <= 6; i++)
     box(
       root,
       steel,
       i * 0.022,
       -0.099,
-      0.381,
+      0.262,
       0.009,
       0.043,
       0.007,
@@ -271,11 +312,13 @@ export function ejectionSeat({ root: parent, box, cylinder, rod, emit }) {
       cylinder(root, titanium, s(0.294), -0.121, z, 0.036, 0.174, 0.036)
       cylinder(root, frame, s(0.294), -0.077, z, 0.054, 0.094, 0.054)
     }
-    block(shock, frame, s(0.125), -0.405, 0.124, 0.083, 0.079, 0.802)
-    block(shock, bronze, s(0.125), -0.425, 0.462, 0.141, 0.036, 0.297)
-    block(shock, onyx, s(0.125), -0.413, 0.472, 0.138, 0.021, 0.258)
+    // The heel trays move with the pan, including during damper compression.
+    block(shock, frame, s(0.105), -0.405, 0.124, 0.083, 0.079, 0.764)
+    block(root, steel, s(0.105), -0.351, 0.367, 0.066, 0.082, 0.201)
+    block(root, bronze, s(0.105), -0.316, 0.365, 0.141, 0.036, 0.284)
+    block(root, onyx, s(0.105), -0.294, 0.365, 0.138, 0.021, 0.258)
     for (let j = 0; j < 8; j++)
-      box(shock, steel, s(0.125), -0.4, 0.373 + 0.028 * j, 0.124, 0.009, 0.012)
+      box(root, steel, s(0.105), -0.282, 0.26 + 0.029 * j, 0.124, 0.009, 0.012)
     // Armrest linkage with pivoting switch console and knurled thumb wheels.
     const rest = group(root, s(0.345), 0.073, -0.14)
     rests.push(rest)
@@ -388,15 +431,15 @@ export function ejectionSeat({ root: parent, box, cylinder, rod, emit }) {
         [0.129, 0, 0],
       )
     for (const y of [-0.325, -0.408]) pin(yoke, 0, y, 0.438, 0.006)
-    block(root, frame, s(0.246), -0.092, 0.372, 0.052, 0.071, 0.02)
-    pin(root, s(0.246), -0.092, 0.383, 0.011)
+    block(root, frame, s(0.246), -0.092, 0.253, 0.052, 0.071, 0.02)
+    pin(root, s(0.246), -0.092, 0.264, 0.011)
     for (let j = 0; j < 3; j++)
       box(
         root,
         j === 1 ? onyx : amber,
         s(0.198),
         -0.111 + j * 0.018,
-        0.374,
+        0.255,
         0.037,
         0.007,
         0.004,

@@ -1,5 +1,6 @@
 import { playTest } from './game-test.mjs'
 import assert from 'node:assert/strict'
+import { theft } from '../hakuji/battleRules.js'
 
 // Advance simulation time only. Inputs go through the same DOM pointers,
 // ray tests, keyboard listeners and collision routines as the deployed game.
@@ -105,6 +106,7 @@ await playTest(
       await phase('button')
       await snap('button')
       await tap('.hj-seat')
+      await at(0.64)
       await phase('down')
     }
     assert.deepEqual(await page.evaluate(() => game.tv()), ['tv', 'television'])
@@ -236,20 +238,34 @@ await playTest(
     await page.keyboard.up('d')
     await at(0.31)
     for (let i = 0; i < 3; i++) await press('j', 0.65)
-    await at(4)
+    await at(2.22)
+    await snap('reach')
+    await at(1.96)
+    await snap('seize')
+    await at(1.93)
+    await snap('taken')
+    await at(theft.end - 6.11)
     await snap('gate')
     for (let i = 0; i < 9; i++) {
       if (await page.locator('[data-act=special].hk-lit').count()) break
       await press(i % 2 ? 'k' : 'j', 0.66)
     }
     await special()
-    await at(15)
+    await at(3.21)
+    await snap('sluice')
+    await at(11.79)
     assert.match(
       await page.locator('[data-act=special] b').textContent(),
       /発射/,
     )
     await special()
-    await at(3.6)
+    await at(1.42)
+    await snap('barrel')
+    await at(1.69)
+    await snap('pilot')
+    await at(0.91)
+    await snap('cannon')
+    await at(2.75)
     await phase('win')
     await tap('.hj-skip')
     await phase('victory')

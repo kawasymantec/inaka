@@ -1,6 +1,6 @@
 // Player and enemy decisions tick together in arena metres. Delays are in
 // simulation time, so pausing the episode also freezes attacks and the gate.
-const { sin, cos, hypot, PI, atan2 } = Math
+const { sin, cos, hypot, PI, atan2, abs } = Math
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const fighter = (z, yaw) => ({
   x: 0,
@@ -27,6 +27,31 @@ const dist = (a, b) => hypot(b.x - a.x, b.z - a.z)
 const facing = (a, b) => cos(look(a, b) - a.yaw)
 const move = (a, yaw, length) => shift(a, sin(yaw) * length, cos(yaw) * length)
 export const gateSeconds = 48
+export const shockCenter = 4.6
+export const shockRadius = (u) => 1.41 + 52 * (u - 0.5)
+export const cannon = { pilot: 2.42, silence: 3.38, blast: 3.65, end: 6.6 }
+const durations = {
+  punch: 1.63,
+  charge: 1.66,
+  sweep: 1.98,
+  slam: 2.36,
+  rush: 2.08,
+}
+const patterns = [
+  ['punch', 'sweep', 'slam', 'rush', 'punch', 'slam'],
+  ['charge', 'sweep', 'charge', 'rush', 'charge', 'slam'],
+  ['slam', 'rush', 'sweep', 'charge', 'punch', 'rush'],
+]
+// All cues and the hand-off back to the player use the paused game clock.
+export const theft = {
+  impact: 1.477,
+  below: 1.65,
+  grip: 3.12,
+  lift: 4.16,
+  surface: 5.69,
+  release: 7.21,
+  end: 9.41,
+}
 export const attackKeys = {
   KeyJ: 'punch',
   KeyK: 'kick',
@@ -58,6 +83,7 @@ export function createCombat(event = () => {}) {
     step,
     press,
   }
+  let lineUp
   let last = '',
     cooldown = 1.1,
     iframes = 0,
@@ -67,7 +93,9 @@ export function createCombat(event = () => {}) {
     hit = false
   let warningHit = false,
     lastOrbit = 1,
-    attackNo = 0
+    attackNo = 0,
+    rushLength = 0,
+    impact = false
   const tip = (s, time = 1.15) => {
     sim.tip = s
     sim.tipTime = time
@@ -81,11 +109,12 @@ export function createCombat(event = () => {}) {
   function press(action, axis = 0) {
     if (sim.mode === 'fire' && action === 'special') {
       mode('firing')
-      act(player, 'shoot', 2.6)
+      act(player, 'shoot', cannon.end)
       return true
     }
     if (sim.mode !== 'fight' || sim.hp <= 0) return false
     if (action === 'special' && sim.phase === 3 && sim.ready) {
+      lineUp = { px: player.x, pz: player.z, ex: enemy.x, ez: enemy.z }
       mode('allies')
       act(enemy, 'stun')
       act(player, 'idle')
@@ -212,52 +241,107 @@ export function createCombat(event = () => {}) {
   function enemyStep(dt) {
     const { phase } = sim
     const r = dist(enemy, player)
-    const a = enemy.action
+    const a = enemy.action,
+      u = enemy.progress
+    const angle = look(enemy, player)
     cooldown -= dt
-    enemy.speed = 0
+    enemy.speed = enemy.strafe = 0
     if (a === 'idle') {
-      enemy.yaw = look(enemy, player)
-      if (r > 6.65 && phase !== 2 && !(phase === 3 && attackNo % 2 === 0)) {
-        enemy.speed = 0.88
+      const pattern = patterns[phase - 1]
+      let next = pattern[attackNo % pattern.length]
+      if (r > 10 && attackNo > 0 && next !== 'charge') next = 'rush'
+      const range =
+        next === 'charge'
+          ? Infinity
+          : next === 'rush'
+            ? 21
+            : next === 'slam'
+              ? 8.6
+              : 6.65
+      // Leave the initial opening intact. After a miss, turn and circle
+      // instead of snapping the jaw back through a successful dodge.
+      const delta = Math.atan2(sin(angle - enemy.yaw), cos(angle - enemy.yaw))
+      enemy.yaw += clamp(delta, -dt * 3.2, dt * 3.2)
+      if (r > range) {
+        enemy.speed = 0.89
         move(enemy, enemy.yaw, dt * (phase === 1 ? 3.38 : 4.35))
-      } else if (cooldown <= 0) {
-        const beam = phase === 2 || (phase === 3 && attackNo % 2 === 0)
+      } else if (cooldown <= 0 && abs(delta) < 0.27) {
         attackNo++
-        warningHit = false
-        act(enemy, beam ? 'charge' : 'punch', beam ? 1.66 : 1.63)
+        warningHit = impact = false
+        rushLength = clamp(r - 2.5, 4.6, 17)
+        act(enemy, next, durations[next])
         enemy.side *= -1
-        event(beam ? 'warn' : 'swing')
+        event(
+          next === 'charge' ? 'warn' : next === 'punch' ? 'swing' : 'windup',
+        )
+      } else if (attackNo > 0 && abs(delta) < 1.1 && cooldown > 0.15) {
+        const side = attackNo % 3 === 0 ? -1 : 1
+        enemy.strafe = side
+        enemy.speed = 0.48
+        move(enemy, angle + side * PI * 0.5, dt * 2.16)
       }
-    } else if (a === 'punch') {
+    } else if (a === 'rush') {
+      // Lock the bearing before crouching. A last-second dodge should
+      // leave the beast charging straight past the pilot.
+      const prev = Math.max(0, u - dt / enemy.duration)
+      const travel = (f) =>
+        -1.1 * clamp((f - 0.23) / 0.11, 0, 1) +
+        rushLength * clamp((f - 0.35) / 0.33, 0, 1)
+      const shift = travel(u) - travel(prev)
+      if (shift) {
+        move(enemy, enemy.yaw, shift)
+        enemy.speed = shift > 0 ? 1 : 0.32
+      }
       if (
-        enemy.progress >= 0.43 &&
-        enemy.progress < 0.67 &&
-        r < 8.45 &&
-        facing(enemy, player) > 0.65
+        u >= 0.4 &&
+        u < 0.7 &&
+        dist(enemy, player) < 6.67 &&
+        facing(enemy, player) > 0.53
       )
+        hurt(14)
+    } else if (a === 'slam') {
+      if (u >= 0.5 && !impact) {
+        impact = true
+        event('quake')
+      }
+      // A spreading shockwave, centred a few metres beyond the shoulders.
+      const dx = player.x - enemy.x - sin(enemy.yaw) * shockCenter
+      const dz = player.z - enemy.z - cos(enemy.yaw) * shockCenter
+      if (u >= 0.5 && u < 0.62 && hypot(dx, dz) < shockRadius(u)) hurt(16)
+    } else if (a === 'sweep') {
+      if (u > 0.36 && !impact) {
+        impact = true
+        event('swing')
+      }
+      if (u >= 0.45 && u < 0.66 && r < 8.05 && facing(enemy, player) > -0.19)
+        hurt(11)
+    } else if (a === 'punch') {
+      if (u >= 0.43 && u < 0.67 && r < 8.45 && facing(enemy, player) > 0.65)
         hurt(phase === 1 ? 9 : 12)
     } else if (a === 'beam') {
-      if (
-        facing(enemy, player) > 0 &&
-        Math.abs(sin(look(enemy, player) - enemy.yaw) * r) < 2.22
-      )
+      if (facing(enemy, player) > 0 && abs(sin(angle - enemy.yaw) * r) < 2.22)
         hurt(phase === 2 ? 15 : 13)
     }
-    if (enemy.duration && enemy.progress >= 1) {
+    if (enemy.duration && u >= 1) {
       if (a === 'charge') {
         act(enemy, 'beam', phase === 2 ? 3.15 : 1.6)
         event('beam')
-      } else if (a === 'stun') {
-        sim.ready = false
-        sim.stagger = phase === 1 ? 44 : 63
-        act(enemy, 'idle')
-        cooldown = 0.58
-      } else if (a === 'beam') {
-        act(enemy, 'idle')
-        cooldown = phase === 2 ? 1.38 : 0.88
       } else {
+        if (a === 'stun') {
+          sim.ready = false
+          sim.stagger = phase === 1 ? 44 : 63
+          cooldown = 0.58
+        } else if (a !== 'hit') {
+          cooldown =
+            a === 'beam' && phase === 2
+              ? 1.38
+              : a === 'rush'
+                ? 1.22
+                : a === 'slam'
+                  ? 1.34
+                  : 0.92
+        }
         act(enemy, 'idle')
-        if (a === 'punch') cooldown = 0.92
       }
     }
     sim.exposed = phase === 2 && enemy.action === 'beam'
@@ -267,9 +351,15 @@ export function createCombat(event = () => {}) {
         ? '口に光が集まる！ 横へ回避'
         : enemy.action === 'beam' && phase !== 2
           ? '光線から離れる！'
-          : enemy.action === 'punch' && enemy.progress < 0.45
-            ? '打撃に注意　回避！'
-            : ''
+          : enemy.action === 'rush' && u < 0.41
+            ? '突進が来る！　横へ回避'
+            : enemy.action === 'sweep' && u < 0.45
+              ? '薙ぎ払い！　後ろへ下がる'
+              : enemy.action === 'slam' && u < 0.5
+                ? '両腕を振り下ろす！　着地に合わせて回避'
+                : enemy.action === 'punch' && u < 0.45
+                  ? '打撃に注意　回避！'
+                  : ''
   }
   function step(dt, input = {}) {
     if (sim.mode === 'done' || dt <= 0) return
@@ -286,11 +376,11 @@ export function createCombat(event = () => {}) {
         who.progress = Math.min(1, who.progress + dt / who.duration)
     }
     if (m === 'broken' || m === 'timeout' || m === 'firing') {
-      if (m === 'firing' && t >= 0.5 && !warningHit) {
+      if (m === 'firing' && t >= cannon.blast && !warningHit) {
         event('blast')
         warningHit = true
       }
-      if (t >= (m === 'firing' ? 2.8 : m === 'broken' ? 1.15 : 0.72)) {
+      if (t >= (m === 'firing' ? cannon.end : m === 'broken' ? 1.15 : 0.72)) {
         mode('done')
         event(m === 'firing' ? 'win' : m)
       }
@@ -322,8 +412,8 @@ export function createCombat(event = () => {}) {
       return
     }
     if (m === 'rise' || m === 'gate') {
-      if (m === 'gate' && t > 1.45) sim.phase = 3
-      if (t > (m === 'rise' ? 2.27 : 3.66)) {
+      if (m === 'gate' && t >= theft.release) sim.phase = 3
+      if (t > (m === 'rise' ? 2.27 : theft.end)) {
         act(enemy, 'idle')
         mode('fight')
         cooldown = m === 'rise' ? 0.96 : 1.04
@@ -335,12 +425,22 @@ export function createCombat(event = () => {}) {
       return
     }
     if (m === 'allies') {
-      const yaw = look(player, enemy)
-      player.yaw = yaw
+      // The sluice brings both combatants back to the launch field.
+      // Cut away to Sayo for the approach. Keep the same positions through
+      // the playable trigger, travelling ray, and impact, even near a wall.
+      const u = clamp((t - 0.51) / 2.93, 0, 1)
+      const k = 1 - u * u * (3 - 2 * u)
+      player.x = lineUp.px * k
+      player.z = 12 + (lineUp.pz - 12) * k
+      enemy.x = lineUp.ex * k
+      enemy.z = -4 + (lineUp.ez + 4) * k
       if (t >= 2.56 && t < 4.65) {
-        enemy.y = Math.sin(((t - 2.56) / 2.09) * PI) * 1.22
-        move(enemy, yaw, dt * 3.2)
+        const f = (t - 2.56) / 2.09
+        enemy.y = Math.sin(f * PI) * 1.22
+        enemy.z += 4.28 * (1 - f) ** 2 * clamp(f * 4, 0, 1)
       } else enemy.y = 0
+      player.yaw = look(player, enemy)
+      enemy.yaw = look(enemy, player)
       if (t >= 6.9 && player.action !== 'charge') {
         act(player, 'charge', 3.85)
         event('charge')

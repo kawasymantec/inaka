@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { rig, group } from './modelParts.js'
+import { stomp } from './stomp.js'
 
 const { sin, cos, PI } = Math
 const { smoothstep, lerp } = T.MathUtils
@@ -145,8 +146,7 @@ export function arrival(context) {
   const { scene, arena, monster, bloom, fx, look, shake, tmp } = context
   const { cart, lamp, pole } = equipment(scene)
   const house = arena.homes.find((h) => h.x === 10 && h.z === -5)
-  const foot = monster.anchors.leftFoot
-  const ankleY = foot.position.y
+  const crush = stomp(context, house, cart)
   const gust = { value: 0 }
   const material = arena.crops.material
   const shade = material.onBeforeCompile
@@ -173,7 +173,10 @@ export function arrival(context) {
     pole.visible = n === 9
     gust.value = n === 5 ? lerp(-38, 36, u) : -36
     root.position.set(8, 0, -1.85)
-    foot.position.y = ankleY
+    if (n !== 8) {
+      monster.rig.body.rotation.z = 0
+      for (const { calf } of monster.rig.limbs) calf.rotation.set(0, 0, 0)
+    }
     switch (n) {
       case 5: {
         const x = lerp(-18, 18, u),
@@ -211,20 +214,32 @@ export function arrival(context) {
         break
       }
       case 7: {
-        root.position.set(8, 0, -8.1 + 4.2 * u)
+        const stop = smoothstep(t, 0.65, 2.55)
+        const step = 1 - (1 - u) ** 1.37
+        root.position.set(-0.63 + 2.13 * stop, 0, -8.1 + 5.178 * step)
         update(dt, {
           action: 'roar',
-          progress: smoothstep(t, 0.71, 3.27),
-          speed: 0.44 - 0.44 * smoothstep(t, 0, 1.84),
+          progress: smoothstep(t, 0.71, 2.93),
+          speed: 0.54 * (1 - stop),
         })
-        fx.plume(t + 1, 8, 0, -12, 3, true)
-        fx.plume(t, 8, 0, -7, 1.83, false, true)
-        bloom(tmp.set(9, 5, -11), 13, 0xff5937, 903, 0.74)
+        for (const { s, arm, fore } of monster.rig.limbs) {
+          arm.rotation.z += s * 0.062
+          if (s > 0) {
+            arm.rotation.x -= 0.566
+            fore.rotation.x -= 0.561
+          }
+        }
+        monster.rig.torso.rotation.y += 0.01 * stop
+        monster.rig.neck.rotation.y += 0.142 * stop
+        monster.rig.skull.rotation.x += 0.26 * stop
+        fx.plume(t + 1, 3, 0, -12, 3, true)
+        fx.plume(t, 3, 0, -7, 1.83, false, true)
+        bloom(tmp.set(4, 5, -11), 13, 0xff5937, 903, 0.74)
         look(
-          3.7 - 1.5 * u,
+          1.7 - 1.5 * u,
           1.11 + 0.77 * u,
           19 - u * 4.3,
-          8,
+          4,
           3.93 + 1.53 * u,
           -5,
           36,
@@ -232,36 +247,9 @@ export function arrival(context) {
         shake(t - 0.96, 0.17)
         break
       }
-      case 8: {
-        const age = t - 0.69
-        const fall = smoothstep(t, 0.19, 0.78)
-        update(dt, { action: 'kick', progress: 0.5 + fall * 0.5, side: 1 })
-        foot.position.y += 2.54 * (1 - fall)
-        root.position.z = -1.6 - 1.96 * (1 - fall)
-        arena.debris(house, smoothstep(age, -0.05, 0.531))
-        fx.plume(age, 10, 0, -4, 2.2, false, true)
-        fx.burst(age, 10, 1.2, -5, 1.14, [0x61412c, iron, chrome, 0xccbb9f])
-        const h = max0(age)
-        cart.position.y = 0.17 + max0(4.69 * h - 6.01 * h * h)
-        cart.position.x = 13 + 0.69 * smoothstep(h, 0, 0.81)
-        cart.rotation.set(
-          h < 0.78 ? 0.21 * sin(h * 7.94) : 0,
-          -0.94 - 0.33 * h,
-          -0.36 * sin(PI * min1(h / 0.78)),
-        )
-        look(
-          17.75 - 1.31 * u,
-          1.047 + 0.402 * u,
-          5.81 - 0.86 * u,
-          10.8,
-          3.86 - 2.01 * fall,
-          -4.09,
-          47,
-        )
-        shake(age, 0.36)
-        shake(t - 1.47, 0.093)
+      case 8:
+        crush(t, dt)
         break
-      }
       case 9: {
         const sweep = smoothstep(t, 0.09, 0.65)
         root.position.set(5, 0, -5)
@@ -297,5 +285,3 @@ export function arrival(context) {
     }
   }
 }
-const max0 = (x) => Math.max(0, x),
-  min1 = (x) => Math.min(1, x)

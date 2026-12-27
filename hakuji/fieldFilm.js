@@ -8,12 +8,18 @@ import { novaGate } from './fieldGate.js'
 import { victory, invasion } from './fieldFinale.js'
 
 const { sin, cos, exp } = Math
-export function createFieldFilm({ name }) {
+export function createFieldFilm({ name, valley, damaged }) {
   const news = name === 'news',
     win = name === 'win'
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.052, 340)
-  const arena = createArena(scene, { launch: win, invasion: !news && !win })
+  const arena = createArena(scene, {
+    launch: win,
+    damaged: news ? undefined : damaged,
+    valley,
+    invasion: !news && !win,
+    storm: news ? 0 : 1,
+  })
   const monster = createBeast()
   scene.add(monster.root)
   const fx = fieldFX(scene),
@@ -51,6 +57,22 @@ export function createFieldFilm({ name }) {
       ? victory(context)
       : invasion(context)
   function frame(n, t, duration, dt) {
+    // The pressure front reaches the valley just after the flash. It
+    // recedes with the restoration wave only if Haru destroys the gate.
+    if (news)
+      arena.setStorm(
+        n < 6
+          ? 0
+          : n === 6
+            ? 0.8 * T.MathUtils.smoothstep(t, 0.47, 2)
+            : n === 7
+              ? 0.8 + 0.2 * T.MathUtils.smoothstep(t, 0, 1.2)
+              : 1,
+      )
+    if (win)
+      arena.setStorm(
+        n < 64 ? 1 : n === 64 ? 1 - T.MathUtils.smoothstep(t, 0.48, 3.48) : 0,
+      )
     fx.clear()
     bloom(null, 0)
     play(n, t, T.MathUtils.clamp(t / duration, 0, 1), dt)

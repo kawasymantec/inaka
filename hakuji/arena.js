@@ -1,11 +1,12 @@
 // A self-contained stage keeps the damage to the evacuation zone out of the
 // regular town's saved obstacle map. Units are metres, +Y is up.
 import * as T from 'three'
+import { stormLight, stormSky } from './storm.js'
 const V = T.Vector3
 const { sin, cos, PI } = Math
 const sunDir = new V(-0.207, 0.214, -0.97).normalize()
 
-function sunset(scene, load) {
+function sunset(scene, load, thunder) {
   const sun = new T.DirectionalLight(0xffd097, 3.68)
   sun.position.copy(sunDir).multiplyScalar(91)
   Object.assign(sun.shadow.camera, {
@@ -23,9 +24,11 @@ function sunset(scene, load) {
   sun.shadow.normalBias = 0.075
   const key = new T.DirectionalLight(0xffdfc9, 0.39)
   key.position.set(37, 14, 19)
-  scene.add(sun, key, new T.HemisphereLight(0xd3ddff, 0xbd9c93, 1.14))
+  const hemisphere = new T.HemisphereLight(0xd3ddff, 0xbd9c93, 1.14)
+  scene.add(sun, key, hemisphere)
   scene.fog = new T.FogExp2(0x998fa6, 0.0098)
   scene.background = new T.Color(0xe2ad97)
+  const weather = stormLight(sun, key, hemisphere, scene.fog, thunder)
   const valley = load('yama'),
     peak = load('peak')
   valley.wrapS = T.MirroredRepeatWrapping
@@ -37,6 +40,7 @@ function sunset(scene, load) {
         peak: { value: peak },
         sun: { value: sunDir },
         airClock: { value: 0 },
+        ...weather.uniforms,
       },
       side: T.BackSide,
       depthWrite: false,
@@ -47,6 +51,7 @@ function sunset(scene, load) {
       uniform sampler2D valley,peak;
       uniform vec3 sun;
       uniform float airClock;
+      ${stormSky}
       float hashCell(vec2 p){
         vec3 k=fract(p.xyx*vec3(.1031,.103,.0973));
         k+=dot(k,k.yzx+33.33);
@@ -78,33 +83,39 @@ function sunset(scene, load) {
           (1.-smoothstep(.24,.43,abs(uv.x-.5)))*(1.-smoothstep(.835,.944,uv.y))*smoothstep(.0,.2,uv.y);
         land=mix(land,ridge,cr); mask*=1.-cr;
         float mu=clamp(dot(d,sun),.0,1.);
-        // Dark evergreen ravines, exposed warmer stone, backlit crowns.
-        float base=1.-smoothstep(-.03,.25,h);
-        vec3 rock=land*vec3(.97,.61,.55)+vec3(.013,.021,.045)+base*vec3(.039,.026,.042);
-        rock+=vec3(.28,.148,.023)*smoothstep(.16,.51,land.g);
-        float haze=pow(mu,39.);
-        // Low ridges sit in illuminated air, dark crests stand out above them.
-        float humid=1.-smoothstep(.04,.35,h);
         float glow=pow(mu,12.);
-        vec3 air=mix(vec3(.166,.159,.222),vec3(.49,.229,.118),glow);
-        rock=mix(rock*vec3(.53,.55,.66),air,.153+.42*humid+.053*haze);
-        float lateral=(d.x*sun.z-d.z*sun.x);
-        float shaft=mist(vec2(lateral*24.,.005*airClock+7.1));
-        rock+=vec3(1.,.418,.116)*(.059+.113*shaft)*haze;
-        vec3 up=mix(vec3(.91,.356,.16),vec3(.071,.116,.248),smoothstep(.139,.57,d.y));
-        up=mix(up,vec3(.024,.063,.159),smoothstep(.56,1.,d.y));
-        if(h>.112){
-          vec2 p=d.xz/max(.133,d.y)*vec2(.94,1.63)+vec2(.0042*airClock+11.32,-1.63);
-          float cover=cloudField(p);
-          float body=smoothstep(.432,.68,cover);
-          float edge=smoothstep(.399,.502,cover)-smoothstep(.502,.71,cover);
-          vec3 cloud=mix(vec3(.103,.097,.181),vec3(.54,.21,.14),glow*.97);
-          cloud+=vec3(.95,.397,.132)*edge*(.53+.89*glow);
-          up=mix(up,cloud,smoothstep(.142,.31,h)*(.82*body+.12*edge));
+        float skyline=max(mask,smoothstep(.43,.64,h));
+        vec3 sky=vec3(0.);
+        if(stormLevel<1.) {
+          // Dark evergreen ravines, exposed warmer stone, backlit crowns.
+          float base=1.-smoothstep(-.03,.25,h);
+          vec3 rock=land*vec3(.97,.61,.55)+vec3(.013,.021,.045)+base*vec3(.039,.026,.042);
+          rock+=vec3(.28,.148,.023)*smoothstep(.16,.51,land.g);
+          float haze=pow(mu,39.);
+          // Low ridges sit in illuminated air, dark crests stand out above them.
+          float humid=1.-smoothstep(.04,.35,h);
+          vec3 air=mix(vec3(.166,.159,.222),vec3(.49,.229,.118),glow);
+          rock=mix(rock*vec3(.53,.55,.66),air,.153+.42*humid+.053*haze);
+          float lateral=(d.x*sun.z-d.z*sun.x);
+          float shaft=mist(vec2(lateral*24.,.005*airClock+7.1));
+          rock+=vec3(1.,.418,.116)*(.059+.113*shaft)*haze;
+          vec3 up=mix(vec3(.91,.356,.16),vec3(.071,.116,.248),smoothstep(.139,.57,d.y));
+          up=mix(up,vec3(.024,.063,.159),smoothstep(.56,1.,d.y));
+          if(h>.112){
+            vec2 p=d.xz/max(.133,d.y)*vec2(.94,1.63)+vec2(.0042*airClock+11.32,-1.63);
+            float cover=cloudField(p);
+            float body=smoothstep(.432,.68,cover);
+            float edge=smoothstep(.399,.502,cover)-smoothstep(.502,.71,cover);
+            vec3 cloud=mix(vec3(.103,.097,.181),vec3(.54,.21,.14),glow*.97);
+            cloud+=vec3(.95,.397,.132)*edge*(.53+.89*glow);
+            up=mix(up,cloud,smoothstep(.142,.31,h)*(.82*body+.12*edge));
+          }
+          up+=vec3(1.,.559,.214)*(.316*glow+.64*pow(mu,158.));
+          sky=mix(rock,up,skyline);
+          float unoccluded=1.-smoothstep(.13,.64,stormLevel);
+          sky+=unoccluded*vec3(1.,.56,.212)*(.29*pow(mu,457.)+1.48*pow(mu,2599.)+3.4*smoothstep(.99988,.99994,mu));
         }
-        up+=vec3(1.,.559,.214)*(.316*glow+.64*pow(mu,158.));
-        vec3 sky=mix(rock,up,max(mask,smoothstep(.43,.64,h)));
-        sky+=vec3(1.,.56,.212)*(.29*pow(mu,457.)+1.48*pow(mu,2599.)+3.4*smoothstep(.99988,.99994,mu));
+        sky=overcast(sky,d,h,skyline,land,glow);
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`,
@@ -112,12 +123,12 @@ function sunset(scene, load) {
   )
   sky.renderOrder = 3000
   scene.add(sky)
-  return sky
+  return { sky, weather }
 }
 
 // Thin backlit rice retains a warm translucent tip, but the sun must be
 // occluded by roofs, chimneys and moving bodies on either side of the silo.
-export function riceMaterial(geom, clock) {
+export function riceMaterial(geom, clock, uniforms) {
   const n = geom.getAttribute('position').count
   const normals = new Float32Array(n * 3)
   for (let i = 0; i < n; i++) normals[i * 3 + 1] = 1
@@ -128,23 +139,29 @@ export function riceMaterial(geom, clock) {
   })
   mat.customProgramCacheKey = () => (clock ? 'rice-field' : 'rice-door')
   mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <shadowmap_pars_fragment>',
-        '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `
-        float directSun=getShadowMask();
-        vec3 softBlue=vec3(.134,.209,.283);
-        vec3 rim=vec3(.875,.638,.282);
-        vec3 d=inverseTransformDirection(normalize(-vViewPosition),viewMatrix);
-        float sunward=pow(max(0.,dot(d,vec3(-.207,.214,-.97))),13.);
-        outgoingLight=diffuseColor.rgb*(softBlue+directSun*rim*(.74+.58*sunward));
-        #include <opaque_fragment>
-      `,
-      )
+    shader.uniforms.stormLevel = uniforms?.stormLevel ?? { value: 0 }
+    shader.uniforms.afterglow = uniforms?.afterglow ?? { value: 0 }
+    shader.fragmentShader =
+      'uniform float stormLevel,afterglow;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <shadowmap_pars_fragment>',
+          '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+          float directSun=getShadowMask();
+          vec3 softBlue=vec3(.134,.209,.283);
+          vec3 rim=vec3(.875,.638,.282);
+          vec3 d=inverseTransformDirection(normalize(-vViewPosition),viewMatrix);
+          float sunward=pow(max(0.,dot(d,vec3(-.207,.214,-.97))),13.);
+          vec3 clear=softBlue+directSun*rim*(.74+.58*sunward);
+          vec3 shade=vec3(.169,.242,.333)+directSun*vec3(.185,.241,.317);
+          outgoingLight=diffuseColor.rgb*(mix(clear,shade,stormLevel)+afterglow*vec3(.24,.29,.42));
+          #include <opaque_fragment>
+        `,
+        )
     if (!clock) return
     shader.uniforms.time = clock
     shader.vertexShader =
@@ -163,7 +180,7 @@ export function riceMaterial(geom, clock) {
   return mat
 }
 
-function rice(scene, launch, rng, clock) {
+function rice(scene, launch, rng, clock, weather) {
   // A whole clump is a single instanced triangle fan; different widths,
   // heights and lean avoid the appearance of rows of identical crosses.
   const blades = [],
@@ -188,7 +205,7 @@ function rice(scene, launch, rng, clock) {
   const geom = new T.BufferGeometry()
   geom.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
   geom.setAttribute('color', new T.Float32BufferAttribute(tints, 3))
-  const mat = riceMaterial(geom, clock)
+  const mat = riceMaterial(geom, clock, weather.uniforms)
   const plants = new T.InstancedMesh(geom, mat, 17000),
     m = new T.Matrix4(),
     c = new T.Color()
@@ -201,7 +218,6 @@ function rice(scene, launch, rng, clock) {
         Math.abs(z - 29) < 0.5
       )
         continue
-      if (launch && Math.abs(x) < 5.3 && Math.abs(z - 20) < 5.3) continue
       const h = 0.87 + rng() * 0.33,
         tone =
           sin(x * 0.86 + z * 0.57) * 0.041 +
@@ -210,6 +226,9 @@ function rice(scene, launch, rng, clock) {
       m.makeRotationY(rng() * 5)
         .scale(new V(1, h, 1))
         .setPosition(x + rng() * 0.082, 0, z + rng() * 0.075)
+      // Consume the same random samples with the launch doors open or
+      // closed. The next part of this seed lays out all the houses.
+      if (launch && Math.abs(x) < 5.3 && Math.abs(z - 20) < 5.3) continue
       plants.setMatrixAt(n, m)
       plants.setColorAt(n++, c.setHSL(0.206 + tone * 0.39, 0.71, 0.299 + tone))
     }
@@ -219,19 +238,44 @@ function rice(scene, launch, rng, clock) {
   return plants
 }
 
-export function createArena(scene, { launch = false, invasion = false } = {}) {
+// Keep only the source textures for the life of this episode. Returning to
+// the field after a close-up must not show an empty sky for a frame. Once
+// decoded, clones share image data and can be disposed with individual sets.
+export function warmValley() {
+  const loader = new T.TextureLoader(new T.LoadingManager())
+  return new Map(
+    ['yama', 'peak', 'land3', 'shop0', 'maple'].map((id) => [
+      id,
+      loader.load('./' + id + '.webp'),
+    ]),
+  )
+}
+
+export function createArena(
+  scene,
+  {
+    launch = false,
+    invasion = false,
+    thunder,
+    storm = thunder ? 1 : 0,
+    valley = warmValley(),
+    damaged,
+  } = {},
+) {
   let seed = 997
   const rnd = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const loader = new T.TextureLoader(new T.LoadingManager())
   function load(id) {
-    const t = loader.load('./' + id + '.webp')
+    const source = valley.get(id)
+    const t = source.image ? source.clone() : source
     t.wrapS = t.wrapT = T.RepeatWrapping
     t.colorSpace = T.SRGBColorSpace
     t.anisotropy = 4
     return t
   }
-  const sky = sunset(scene, load)
+  const { sky, weather } = sunset(scene, load, thunder)
+  const { setStorm } = weather
+  setStorm(storm)
   const water = new T.MeshPhongMaterial({
     color: 0x253449,
     shininess: 76,
@@ -240,6 +284,8 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
   const clock = { value: 0 }
   water.onBeforeCompile = (shader) => {
     shader.uniforms.brookClock = clock
+    shader.uniforms.stormLevel = weather.uniforms.stormLevel
+    shader.uniforms.afterglow = weather.uniforms.afterglow
     shader.vertexShader =
       'varying vec3 wet;\n' +
       shader.vertexShader.replace(
@@ -251,7 +297,7 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
       '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
     )
     shader.fragmentShader =
-      'varying vec3 wet;uniform float brookClock;\n' +
+      'varying vec3 wet;uniform float brookClock,stormLevel,afterglow;\n' +
       shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\n' +
@@ -267,7 +313,8 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
           float fresnel=pow(clamp(1.-v.y,0.,1.),2.);
           vec3 sheen=mix(vec3(.03,.036,.082),vec3(.38,.186,.152),smoothstep(.03,.21,ray.y));
           float visibility=getShadowMask();
-          totalEmissiveRadiance+=mix(vec3(.01,.017,.031),sheen,fresnel)*(.25+.75*visibility)+visibility*vec3(1.,.57,.22)*(pow(glint,174.)+1.66*pow(glint,970.));
+          sheen=mix(sheen,vec3(.061,.082,.152)+afterglow*vec3(.178,.283,.474),stormLevel);
+          totalEmissiveRadiance+=mix(vec3(.01,.017,.031),sheen,fresnel)*(.25+.75*visibility)+(1.-stormLevel)*visibility*vec3(1.,.57,.22)*(pow(glint,174.)+1.66*pow(glint,970.));
           `,
       )
   }
@@ -298,7 +345,7 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
   split(242, 242, 0, -0.11, ground)
   split(52, 46, 14, 0, water)
   floor(0, -15, 157, 9, water, -0.023)
-  const crops = rice(scene, launch, rnd, clock)
+  const crops = rice(scene, launch, rnd, clock, weather)
   const blocks = [],
     homes = []
   const blank = new T.Object3D()
@@ -615,7 +662,17 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
       piece(2, 0x76372a, X, top + 0.16, Z, 1.117, 0.398, 1.117)
       piece(0, 0x302331, X, top + 0.365, Z, 0.893, 0.039, 0.893)
     }
-    homes.push({ x, z, w, d, start, end: blocks.length, age: -1 })
+    homes.push({
+      x,
+      z,
+      w,
+      d,
+      id: x + ',' + z,
+      ridge: h + rise + 0.13,
+      start,
+      end: blocks.length,
+      age: -1,
+    })
   }
   for (let s of [-1, 1]) {
     for (let i = 0; i < 8; i++)
@@ -768,6 +825,7 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
         dz = Math.max(0, Math.abs(b.z - pos.z) - b.d * 0.5)
       if (b.age < 0 && dx * dx + dz * dz < r * r) {
         b.age = 0
+        damaged?.add(b.id)
         count++
       }
     }
@@ -778,21 +836,48 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
   const origin = new T.Vector3(),
     attitude = new T.Quaternion(),
     extent = new T.Vector3()
-  function debris(b, progress) {
+  function debris(b, progress, ceiling) {
     if ((b.collapse ?? 0) === progress) return
     b.collapse = progress
     for (let i = b.start; i < b.end; i++) {
       const { matrix } = blocks[i]
-      const k = T.MathUtils.clamp(
-        progress * 1.19 - 0.095 * (1 + sin(i * 71)),
-        0,
-        1,
-      )
+      const k =
+        ceiling !== undefined
+          ? progress
+          : T.MathUtils.clamp(progress * 1.19 - 0.095 * (1 + sin(i * 71)), 0, 1)
       if (k === 0) {
         rock.setMatrixAt(i, matrix)
         continue
       }
       matrix.decompose(origin, attitude, extent)
+      if (ceiling !== undefined) {
+        // The first house is compressed from above. Hold the ridge beam
+        // under the foot as the pitched halves shear outward. Scaling the
+        // world-space vertical component preserves their slope at contact.
+        const ratio = ceiling / b.ridge
+        const scatter = i === b.end - 1 ? 0 : k * k
+        blank.position.set(
+          origin.x + 1.38 * scatter * sin(i * 13),
+          origin.y * ratio,
+          origin.z + scatter * (Math.sign(origin.z - b.z) * 1.55 + cos(i * 5)),
+        )
+        blank.rotation.set(
+          scatter * 0.721 * sin(i * 0.62),
+          scatter * 0.73 * cos(i * 0.47),
+          scatter * 0.25 * sin(i * 1.8),
+        )
+        blank.quaternion.multiply(attitude)
+        blank.scale.copy(extent).multiplyScalar(1 - 0.51 * scatter)
+        blank.updateMatrix()
+        const m = blank.matrix.elements
+        m[1] *= ratio
+        m[5] *= ratio
+        m[9] *= ratio
+        const half = (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])) * 0.5
+        m[13] = Math.min(m[13], ceiling - half)
+        rock.setMatrixAt(i, blank.matrix)
+        continue
+      }
       blank.position.set(
         origin.x + sin(i * 13) * k * 1.8,
         origin.y * (1 - k * k) + sin(PI * k) * (0.7 + 0.72 * cos(i)) + 0.28 * k,
@@ -814,15 +899,72 @@ export function createArena(scene, { launch = false, invasion = false } = {}) {
     }
     rock.instanceMatrix.needsUpdate = true
   }
+  // The restoration wave returns fragments to their own footprint before
+  // solid walls rise. Build upwards from the footing, finishing with tiles.
+  // Only the victory reel invokes this. Combat keeps its ballistic debris.
+  function restore(b, progress) {
+    if (progress <= 0 || progress >= 1) {
+      debris(b, progress <= 0 ? 1 : 0)
+      return
+    }
+    b.collapse = 1 - progress
+    const { smoothstep: S } = T.MathUtils
+    const gather = S(progress, 0, 0.24)
+    for (let i = b.start; i < b.end; i++) {
+      const { matrix, tag } = blocks[i]
+      matrix.decompose(origin, attitude, extent)
+      const base = origin.y < 0.44
+      const timber = tag === 0 && extent.y > 1.8
+      const roof = origin.y > 2.76
+      const start = base ? 0.04 : timber ? 0.13 : roof ? 0.52 : 0.29
+      const rise = S(
+        progress,
+        start,
+        start + (base ? 0.23 : roof ? 0.45 : 0.413),
+      )
+      const k = 1 - gather
+      const x = origin.x + sin(i * 13) * 1.8 * k
+      const z = origin.z + cos(i * 5) * 1.7 * k
+      const floor = origin.y - extent.y * 0.5
+      const y = 0.28 * k + gather * (floor + extent.y * 0.5 * rise)
+      if (rise >= 1) {
+        rock.setMatrixAt(i, matrix)
+        continue
+      }
+      blank.position.set(x, y, z)
+      blank.rotation.set(
+        k * 1.34 * sin(i * 0.62),
+        k * 1.57 * cos(i * 0.47),
+        k * 0.49 * sin(i * 1.8),
+      )
+      blank.quaternion.multiply(attitude)
+      const span = k * 0.31 + gather * S(rise, 0, 0.57) || 0.0001
+      blank.scale.set(
+        extent.x * span,
+        extent.y * (k * 0.13 + rise * gather || 0.0001),
+        extent.z * span,
+      )
+      blank.updateMatrix()
+      rock.setMatrixAt(i, blank.matrix)
+    }
+    rock.instanceMatrix.needsUpdate = true
+  }
   function update(dt, camera) {
     sky.position.copy(camera.position)
     clock.value += dt
     sky.material.uniforms.airClock.value = clock.value
+    weather.update(dt, camera)
     for (const b of homes) {
       if (b.age < 0 || b.age >= 1) continue
       b.age = Math.min(1, b.age + dt * 1.75)
       debris(b, b.age)
     }
   }
-  return { update, smash, homes, crops, water, debris, sky }
+  if (damaged)
+    for (const b of homes)
+      if (damaged.has(b.id)) {
+        b.age = 1
+        debris(b, 1)
+      }
+  return { update, smash, homes, crops, water, debris, restore, sky, setStorm }
 }

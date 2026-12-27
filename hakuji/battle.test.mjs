@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCombat, gateSeconds } from './battleRules.js'
+import { createCombat, gateSeconds, theft, cannon } from './battleRules.js'
 
 const harness = () => {
   const events = []
@@ -33,8 +33,16 @@ const harness = () => {
     for (let i = 0; i < 3; i++) attack('punch', 0.61)
     assert.equal(sim.crystals, 0)
     assert.equal(events.filter((a) => a === 'crack').length, 3)
-    tick(4)
+    assert.equal(sim.mode, 'gate')
+    tick(theft.lift - sim.elapsed)
+    assert.equal(sim.phase, 2)
+    assert.equal(sim.press('punch'), false)
+    tick(theft.end - sim.elapsed - 0.01)
     assert.equal(sim.phase, 3)
+    assert.equal(sim.mode, 'gate')
+    assert.equal(sim.gate, gateSeconds)
+    tick(0.38)
+    assert.equal(sim.mode, 'fight')
   }
   return { sim, tick, events, attack, tutorial }
 }
@@ -82,4 +90,60 @@ test('光線を正面で受ける。正面からは結晶を壊せない', () =>
   attack('punch')
   assert.equal(sim.hp, 85)
   assert.equal(sim.crystals, 3)
+})
+test('打撃、横薙ぎ、両腕の叩きつけ、突進はそれぞれ予告があり、一撃で二重に減らない', () => {
+  const { sim, events, tick } = harness()
+  const actions = []
+  let last
+  for (let i = 0; i < 60 * 15; i++) {
+    tick(1 / 60)
+    const action = sim.enemy.action
+    if (action !== last && action !== 'idle') {
+      assert.ok(sim.warning, action)
+      actions.push(action)
+    }
+    last = action
+  }
+  assert.deepEqual(actions, ['punch', 'sweep', 'slam', 'rush'])
+  assert.equal(events.filter((e) => e === 'quake').length, 1)
+  assert.equal(events.filter((e) => e === 'hurt').length, 4)
+  assert.equal(sim.hp, 100 - 9 - 11 - 16 - 14)
+})
+test('突進を見て横に回避すれば、追尾せず横を通り過ぎる', () => {
+  const { sim, tick } = harness()
+  tick(12.92)
+  assert.equal(sim.enemy.action, 'rush')
+  const { yaw, x, z } = sim.enemy,
+    hp = sim.hp
+  assert.ok(sim.press('dodge', 1))
+  tick(0.9)
+  assert.equal(sim.enemy.yaw, yaw)
+  assert.ok(Math.hypot(sim.enemy.x - x, sim.enemy.z - z) > 3)
+  tick(0.6)
+  assert.equal(sim.hp, hp)
+})
+test('どこで連携しても砲撃と着弾の位置がつながり、砲声は発射直前の静寂の後、一度だけ', () => {
+  for (const pos of [
+    [-42, -34],
+    [42, 36],
+    [0, -24],
+  ]) {
+    const { sim, tick, events } = harness()
+    sim.phase = 3
+    sim.ready = true
+    ;[sim.player.x, sim.player.z] = pos
+    assert.ok(sim.press('special'))
+    tick(14)
+    assert.deepEqual(
+      [sim.player.x, sim.player.z, sim.enemy.x, sim.enemy.z].map((n) => n + 0),
+      [0, 12, 0, -4],
+    )
+    assert.ok(sim.press('special'))
+    tick(cannon.blast - 0.02)
+    assert.ok(!events.includes('blast'))
+    tick(0.04)
+    assert.equal(events.at(-1), 'blast')
+    tick(cannon.end - cannon.blast)
+    assert.deepEqual(events.slice(-2), ['blast', 'win'])
+  }
 })

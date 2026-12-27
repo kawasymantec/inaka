@@ -8,7 +8,13 @@ export function releaseSet(root) {
     r.dispose?.()
   }
   root?.traverse((o) => {
-    if (o.userData.crewCast) return
+    if (o.userData.crewCast) {
+      // Elbow.copy duplicates the skinned sleeve. In-between finger
+      // positions are private to each actor too. The wardrobe owns the rest.
+      if (o.pattern?.articulated) drop(o.geometry)
+      drop(o.graspTransition)
+      return
+    }
     if (!o.isSprite) drop(o.geometry)
     if (o.isInstancedMesh) drop(o)
     drop(o.shadow)

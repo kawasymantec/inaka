@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createArena } from './arena.js'
+import { createArena, warmValley } from './arena.js'
 import { createLift } from './lift.js'
 
 test('格納庫の床の投光器は順に点灯し、機体を見上げてから搭乗すると消える', (t) => {
@@ -67,4 +67,38 @@ test('町家は田面と稲に影を落とし、破壊判定は一棟ごとに�
   assert.ok(houses.instanceMatrix.version > before)
   assert.equal(smash(pos, 200), homes.length - 1)
   assert.equal(smash(pos, 200), 0)
+})
+
+test('発進、戦闘、決着の三場面で山と家並みを保ち、破壊を引き継いでから修復する', (t) => {
+  const loads = t.mock.method(
+    T.TextureLoader.prototype,
+    'load',
+    () => new T.Texture({ width: 40, height: 40 }),
+  )
+  const valley = warmValley()
+  const damaged = new Set(['10,-5'])
+  function stage(launch) {
+    const scene = new T.Scene()
+    const field = createArena(scene, { valley, launch, damaged })
+    const blocks = scene.children.find((o) =>
+      o.geometry?.hasAttribute('surface'),
+    )
+    return { ...field, blocks }
+  }
+  const lift = stage(true),
+    battle = stage(false)
+  assert.equal(lift.homes.filter((h) => h.age === 1).length, 1)
+  assert.deepEqual(lift.homes, battle.homes)
+  assert.equal(battle.smash({ x: 10, z: -5 }, 1), 0)
+  const home = battle.homes[1]
+  assert.equal(battle.smash(home, 1), 1)
+  const final = stage(true)
+  assert.equal(loads.mock.callCount(), 5)
+  assert.equal(final.homes[1].age, 1)
+  const matrices = (stage) =>
+    stage.blocks.instanceMatrix.array.slice(home.start * 16, home.end * 16)
+  const before = matrices(lift)
+  assert.notDeepEqual(matrices(final), before)
+  for (let i = 0; i <= 50; i++) final.restore(final.homes[1], i / 50)
+  assert.deepEqual(matrices(final), before)
 })

@@ -8,6 +8,8 @@ import { createMecha, createBeast } from './models.js'
 import { createArena } from './arena.js'
 import { drop, touchdown, seal, closed, docked } from './boarding.js'
 import { buildRoute } from './liftRoute.js'
+import { armSolver } from './crewHands.js'
+import { lapCloth } from './ejectionSeat.js'
 import { buildSilo } from './liftSilo.js'
 
 const { sin } = Math
@@ -56,7 +58,11 @@ function beams() {
 function pilot(seat, hero) {
   if (!hero) return () => {}
   const pivot = hero.pivot.clone()
-  seat.add(pivot)
+  // The cradle faces -Z, the same seated IK as the other shots faces +Z.
+  const root = new T.Group()
+  seat.add(root)
+  root.rotation.y = Math.PI
+  root.add(pivot)
   // Child paths refer to the actual player, including hairpin and costume.
   const dupe = (part) =>
     part === hero.pivot
@@ -65,43 +71,28 @@ function pilot(seat, hero) {
   const trunk = dupe(hero.trunk),
     head = dupe(hero.head)
   pivot.visible = true
-  pivot.quaternion.identity()
-  pivot.position.set(0, 0.28 - hero.legs[0].position.y * pivot.scale.y, 0.115)
-  for (const [j, k] of sides.entries()) {
-    dupe(hero.legs[j]).rotation.set(1.205, 0.025 * k, 0)
-    dupe(hero.knees[j]).rotation.set(-2.81, 0, 0)
-    dupe(hero.feet[j]).rotation.set(0.12, k * 0.11, 0)
-    dupe(hero.hands[j]).rotation.set(0.29, k * 0.73, -k * 0.09)
-  }
-  if (!hero.young) {
-    const apron = dupe(hero.apron)
-    // Fold the lower apron over the tops of the thighs. Never write into
-    // the shared actor's dynamic buffer.
-    apron.geometry = apron.geometry.clone()
-    const a = apron.geometry.attributes.position
-    for (let i = 0; i < a.count; i++) {
-      const lap = smoothstep(-a.getY(i), -8, 9)
-      const d = Math.max(0, -a.getY(i) - 10)
-      a.setY(
-        i,
-        a.getY(i) + 0.74 * d + 9.6 * sin((Math.min(d, 156) * Math.PI) / 156),
-      )
-      a.setZ(
-        i,
-        a.getZ(i) -
-          0.685 * d -
-          8 * lap -
-          8 * sin((Math.min(d, 70) * Math.PI) / 70),
-      )
-    }
-    apron.geometry.computeVertexNormals()
-  }
+  pivot.rotation.set(0, Math.PI, 0)
+  pivot.position.set(0, 0.367 - hero.legs[0].position.y * pivot.scale.y, -0.115)
   const arms = hero.arms.map(dupe),
     elbows = hero.elbows.map(dupe),
     knot = dupe(hero.knot)
   const legs = hero.legs.map(dupe),
     knees = hero.knees.map(dupe),
     feet = hero.feet.map(dupe)
+  const drape = !hero.young && lapCloth(dupe(hero.apron), trunk, legs[0])
+  const hands = hero.hands.map(dupe)
+  for (const hand of hands) {
+    const palm = new T.Group()
+    palm.name = 'contact'
+    hand.add(palm)
+  }
+  const { reach: place, relax } = armSolver(
+    { arms, elbows, hands, trunk, pivot },
+    root,
+    pivot.scale.y,
+  )
+  const lapPitch = new T.Quaternion().setFromEuler(new T.Euler(0.618, 0, 0))
+  const panelPitch = new T.Quaternion().setFromEuler(new T.Euler(0.027, 0, 0))
   const hip = pivot.position.y
   function pose(t) {
     const wind = smoothstep(t, 3.25, 3.9) * (1 - smoothstep(t, 6.7, 7.8))
@@ -114,15 +105,15 @@ function pilot(seat, hero) {
     const impact = Math.max(0, t - touchdown)
     const dip = sin(impact * 13) * Math.exp(-impact * 5.4)
     const bow =
-      -0.06 +
+      -0.11 +
       0.09 * wind +
-      0.097 * reach -
+      0.147 * reach -
       0.21 * air -
       0.31 * dip +
       0.048 * brace +
       0.013 * sin(4.4 * t)
-    pivot.position.y = hip - 0.182 * reach
-    pivot.position.z = 0.115 * (1 - reach)
+    pivot.position.y = hip - 0.269 * reach
+    pivot.position.z = -0.115 * (1 - reach)
     trunk.rotation.set(bow, 0, 0)
     head.rotation.set(
       -bow +
@@ -135,24 +126,44 @@ function pilot(seat, hero) {
       0,
     )
     for (const [j, k] of sides.entries()) {
-      legs[j].rotation.set(1.205 + 0.342 * bend + 0.226 * air, 0.025 * k, 0)
-      knees[j].rotation.x = -2.81 + 1.184 * unfold
+      legs[j].rotation.set(1.07 + 0.477 * bend + 0.226 * air, 0.025 * k, 0)
+      knees[j].rotation.x = -2.64 + 1.014 * unfold
       feet[j].rotation.set(
-        0.12 - 0.084 * reach - 0.29 * air,
+        -1.05 + 1.086 * unfold + 0.25 * air,
         k * (0.11 - 0.073 * reach),
         0,
       )
-      arms[j].rotation.set(
-        0.19 + 0.037 * reach + 0.62 * air - 0.14 * dip,
+      const open = smoothstep(t, 14.56 + 0.047 * k, 15.57 + 0.05 * k)
+      const settle = smoothstep(t, 15.68 + 0.051 * k, 16.56 + 0.01 * k)
+      const catchRest = smoothstep(t, 16.79 + 0.045 * k, 17.45 + 0.045 * k)
+      arms[j].rotation.set(0.73 + 0.08 * k, 0, k * (0.62 + 0.07 * k))
+      elbows[j].rotation.set(0.39 - 0.06 * k, k * 0.08, 0)
+      relax(j)
+      hands[j].rotation.set(0.16, k * 0.94, -k * 0.07)
+      const lift = smoothstep(t, 13.86, 14.54)
+      const side = j ? 'right' : 'left'
+      place(
+        side,
+        -k * (0.106 + lift * 0.03),
+        0.389 + lift * 0.095,
+        0.071 + lift * 0.061,
+        1 - open,
+        'palm',
         0,
-        k * (0.1 + 0.67 * air + 0.09 * reach),
+        lapPitch,
       )
-      elbows[j].rotation.set(
-        0.73 + 0.64 * reach - 0.41 * air,
-        k * (0.37 - 0.32 * reach),
+      place(
+        side,
+        -k * 0.34,
+        0.411 - 0.061 * catchRest,
+        0.193 + 0.016 * catchRest,
+        settle,
+        'palm',
         0,
+        panelPitch,
       )
     }
+    if (drape) drape(bow)
     if (!hero.young)
       knot.rotation.set(
         -wind * 1.3 + air * 0.94,
@@ -165,6 +176,8 @@ function pilot(seat, hero) {
 }
 
 export function createLift({
+  valley,
+  damaged,
   mode,
   host,
   hero,
@@ -230,7 +243,7 @@ export function createLift({
   const stage = up
     ? buildSilo({
         ...props,
-        arena: createArena(scene, { launch: true }),
+        arena: createArena(scene, { launch: true, storm: 1, valley, damaged }),
         beast,
       })
     : buildRoute(props)
@@ -353,10 +366,12 @@ export function createLift({
       }
       scene.traverse((o) => {
         if (!o.isSprite) release(o.geometry)
+        release(o.graspTransition)
         if (o.isInstancedMesh) release(o)
         if (o.shadow) release(o.shadow)
         release(o.material?.uniforms?.valley?.value)
         release(o.material?.uniforms?.peak?.value)
+        release(o.material?.uniforms?.squall?.value)
         if (!o.material || shared.has(o.material)) return
         for (const m of [o.material].flat()) {
           if (!shared.has(m)) {

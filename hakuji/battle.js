@@ -2,8 +2,10 @@ import { openSky } from './finishes.js'
 import * as T from 'three'
 import { createMecha, createBeast } from './models.js'
 import { mesh, novaGate, beam } from './fieldGate.js'
-import { createCombat } from './battleRules.js'
+import { createSalvo } from './salvo.js'
+import { createCombat, shockCenter, shockRadius } from './battleRules.js'
 import { createArena } from './arena.js'
+import { createTheft } from './theft.js'
 import { battleHud } from './battleHud.js'
 import { createFlightDeck } from './visor.js'
 const { sin, cos, PI } = Math
@@ -61,18 +63,32 @@ function sparks(scene) {
     },
   }
 }
-export function createBattle({ host, renderer, finish, sfx = () => {} }) {
+export function createBattle({
+  host,
+  renderer,
+  finish,
+  fx: mix,
+  valley,
+  damaged,
+  sfx = () => {},
+}) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.12, 340)
-  const arena = createArena(scene),
+  const arena = createArena(scene, {
+      storm: 1,
+      valley,
+      damaged,
+      thunder: (strength) => {
+        if (sim.mode === 'fight') sfx('thunder', strength)
+      },
+    }),
     haru = createMecha(),
     monster = createBeast()
   scene.add(haru.root, monster.root)
   openSky(haru.root)
   const fx = sparks(scene),
     gate = novaGate(scene),
-    blue = beam(scene, 0x36b8ff),
-    orange = beam(scene, 0xff701e)
+    blue = beam(scene, 0x36b8ff)
   const flare = new T.PointLight(0x64dcff, 0, 23)
   scene.add(flare)
   const shot = mesh(scene, new T.SphereGeometry(1, 15, 10), 0x8af4ff, 0.68)
@@ -84,6 +100,11 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
   shadow.material.depthWrite = false
   const beastShadow = shadow.clone()
   scene.add(beastShadow)
+  const raid = createTheft({ scene, monster, arena, gate, sfx })
+  const salvo = createSalvo({ scene, haru, gate, sfx })
+  const ripple = mesh(scene, new T.RingGeometry(0.91, 1, 58), 0xffda89, 0.57)
+  ripple.rotation.x = -PI / 2
+  let cutCamera = null
   const sim = createCombat(event)
   const { player: p, enemy: e } = sim
   const A = new V(),
@@ -158,18 +179,20 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
       beam: 'laser',
       charge: 'rumble',
       warn: 'alarm',
-      gate: 'gate',
       link: 'bell',
       blast: 'gun',
       open: 'roar',
       dodge: 'step',
       swing: 'servo',
+      quake: 'shock',
+      windup: 'rumble',
     }
     if (sounds[name]) sfx(sounds[name])
     if (['hit', 'combo', 'hurt', 'crack', 'slam', 'blast'].includes(name)) {
       shake = name === 'blast' ? 0.64 : name === 'slam' ? 0.51 : 0.25
       const hit = name === 'hurt' ? haru : monster
-      if (name === 'crack') monster.anchors.weak.getWorldPosition(tmp)
+      if (name === 'blast') haru.anchors.gun.getWorldPosition(tmp)
+      else if (name === 'crack') monster.anchors.weak.getWorldPosition(tmp)
       else
         tmp
           .copy(hit.root.position)
@@ -182,13 +205,17 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
       )
       if (name === 'hurt') hud.pulse(0.64)
     }
-    if (name === 'gate') {
-      const angle = Math.atan2(e.x - p.x, e.z - p.z)
-      gate.root.position.set(e.x + sin(angle) * 22, 18, e.z + cos(angle) * 22)
-      gate.root.rotation.y = angle + PI
-      gate.root.visible = true
-      arena.smash(e, 8)
+    if (name === 'quake') {
+      shake = 0.47
+      ripple.position.set(
+        e.x + sin(e.yaw) * shockCenter,
+        0.19,
+        e.z + cos(e.yaw) * shockCenter,
+      )
+      fx.burst(ripple.position, 0xd2b08b, 40, 1.57)
+      if (arena.smash(ripple.position, 3.25)) sfx('smash')
     }
+    if (name === 'gate') raid.begin(sim)
   }
   function follow(dt, initial = false) {
     const aspect =
@@ -213,13 +240,6 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
     let back = 10 + 3.4 * narrow - near * (8.7 + 3.4 * narrow)
     let factor = clamp(0.72 - near * 0.18, 0.4, 0.72)
     let high = 5.47
-    if (sim.mode === 'gate') {
-      eye = 7.3
-      side = 9 - 2 * narrow
-      high = 10
-      back = 11 + 4 * narrow
-      factor = 0.95
-    }
     if (sim.mode === 'rise' || sim.mode === 'throw') {
       eye = 6.25
       side = 10
@@ -337,17 +357,20 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
     monster.root.position.copy(B)
     haru.root.rotation.y = p.yaw
     monster.root.rotation.y = e.yaw
-    monster.root.rotation.x =
-      m === 'throw' && t > 0.42 && t < 1.33
-        ? -PI * sin(((t - 0.42) / 0.91) * PI) * 0.52
-        : 0
     shadow.position.copy(A)
     shadow.position.y = 0.034
     beastShadow.position.copy(B)
     beastShadow.position.y = 0.034
-    haru.update(dt, p)
+    haru.update(
+      dt,
+      p.action === 'charge' || m === 'firing'
+        ? { ...p, aim: gate.root.position }
+        : p,
+    )
     monster.update(dt, {
       ...e,
+      combat: m === 'fight',
+      thrown: m === 'throw' ? t : undefined,
       phase,
       weak: phase === 2,
       crystals: sim.crystals,
@@ -356,7 +379,11 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
       [A, p.speed, haru],
       [B, e.speed, monster],
     ]) {
-      if (v.y < 1.5 && arena.smash(v, 2.54)) {
+      if (
+        (m !== 'allies' || t < 0.51 || t > 3.44) &&
+        v.y < 1.5 &&
+        arena.smash(v, 2.54)
+      ) {
         sfx('smash')
         shake = 0.36
         fx.burst(tmp.copy(v).addScaledVector(yaxis, 1), 0xbe9578, 50, 1.5)
@@ -379,34 +406,25 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
         )
       }
     }
-    if (m === 'allies' || m === 'fire' || m === 'firing') {
-      // The sluice drags the beast onto the firing line. Freeze the clock
-      // and keep the reactor open until the player deliberately fires.
-      const angle = Math.atan2(
-        gate.root.position.x - p.x,
-        gate.root.position.z - p.z,
+    if (m === 'allies' && t >= 0.53) {
+      gate.root.position.lerp(
+        end.set(0, 9.2, -24),
+        clamp(1 - Math.exp(-dt * 2.4), 0, 1),
       )
-      const k = clamp(dt * 2.15, 0, 1)
-      if (m === 'allies' && t >= 2.56) {
-        gate.root.position.y = lerp(gate.root.position.y, 9.2, k)
-        gate.root.rotation.y = angle + PI
-      }
-      if (m === 'allies' && t >= 2.56 && t < 6.9) {
-        const distance = Math.max(
-          10,
-          Math.min(20, A.distanceTo(gate.root.position) * 0.43),
-        )
-        e.x = lerp(e.x, p.x + sin(angle) * distance, k)
-        e.z = lerp(e.z, p.z + cos(angle) * distance, k)
-        p.yaw = angle
+      gate.root.rotation.set(0, 0, 0)
+      if (t > 2.56 && t < 4.92)
         fx.burst(tmp.copy(B).addScaledVector(yaxis, 0.45), 0xd7f3ff, 4, 1.23)
-      }
     }
     gate.animate(sim)
     shot.visible = false
     flare.intensity = 0
     blue()
-    orange()
+    ripple.visible =
+      e.action === 'slam' && e.progress >= 0.5 && e.progress < 0.72
+    if (ripple.visible) {
+      ripple.scale.setScalar(shockRadius(e.progress))
+      ripple.material.opacity = 0.61 * (1 - (e.progress - 0.5) / 0.22) ** 2
+    }
     if (e.action === 'charge' || e.action === 'beam') {
       monster.anchors.jaw.getWorldPosition(from)
       end.set(from.x + sin(e.yaw) * 85, 1, from.z + cos(e.yaw) * 85)
@@ -427,34 +445,29 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
             fx.burst(tmp, 0xfddbb1, 23)
       }
     }
-    if (p.action === 'charge' || m === 'firing') {
+    if (p.action === 'charge' && p.progress < 0.81) {
       haru.anchors.gun.getWorldPosition(from)
       shot.visible = true
       shot.position.copy(from)
-      shot.material.color.setHex(0xff9f4b)
-      shot.scale.setScalar(0.3 + 1.07 * (m === 'firing' ? 1 : p.progress))
+      shot.material.color.setHex(0xffad44)
+      shot.scale.setScalar(0.075 + 0.18 * p.progress)
       flare.position.copy(from)
       flare.color.setHex(0xff8a26)
-      flare.intensity = 99
-      if (m === 'firing' && t > 0.5) {
-        const w = clamp((t - 0.5) * 2.9, 0, 1)
-        orange(from, gate.root.position, 2.25 * w)
-        if (sim.time > burst) {
-          burst = sim.time + 0.08
-          fx.burst(tmp.copy(B).addScaledVector(yaxis, 7), 0xffdd7b, 15, 2)
-        }
-      }
+      flare.intensity = 13 * p.progress
     }
+    if (m === 'firing' && t >= 2.65) mix?.ambience(null)
     fx.update(dt)
     follow(dt, initial)
     if (deck) headView(speed)
-    arena.update(dt, inCabin() ? visor : camera)
+    cutCamera = raid.frame(sim, camera) ?? salvo.frame(sim, camera, dt)
+    arena.update(dt, cutCamera ?? (inCabin() ? visor : camera))
     hud.draw(dt)
   }
   function dispose() {
     if (disposed) return
     disposed = true
     hud.dispose()
+    salvo.dispose()
     deck?.dispose()
     const resources = new Set()
     scene.traverse((node) => {
@@ -473,9 +486,11 @@ export function createBattle({ host, renderer, finish, sfx = () => {} }) {
   }
   update(0, true)
   return {
-    scene,
+    get scene() {
+      return salvo.scene ?? scene
+    },
     get camera() {
-      return inCabin() ? visor : camera
+      return cutCamera ?? (inCabin() ? visor : camera)
     },
     get overlay() {
       return inCabin() ? deck : null

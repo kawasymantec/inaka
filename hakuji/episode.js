@@ -1,3 +1,4 @@
+import { warmValley } from './arena.js'
 import { drawStage } from './visor.js'
 import { createWeight } from './weight.js'
 import { warmCast } from './crewCast.js'
@@ -55,6 +56,10 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     paused = false,
     dead = false
   const props = {
+    valley: warmValley(),
+    // Damage belongs to this episode only, including the first house
+    // under the beast's foot if the introduction was skipped.
+    damaged: new Set(['10,-5']),
     host,
     hero,
     renderer,

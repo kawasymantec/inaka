@@ -177,7 +177,7 @@ export function buildPod() {
     ring,
     screen,
   })
-  const { fire, lever, moving, powerKey } = deck
+  const { fire, lever, grip, moving, powerKey } = deck
   const capFrame = canopy({
     root,
     box,
@@ -405,7 +405,7 @@ export function buildPod() {
         )
     }
   }
-  const reach = reachControls({ root, rod, emit, marks, lever })
+  const reach = reachControls({ root, emit, marks, grip })
   done()
   const metals = new Set(),
     printed = []
@@ -448,13 +448,14 @@ export function buildPod() {
     spill.color.setHex(0x3fddff)
     for (const material of metals)
       material.userData.hallLight.value = 0.071 + 0.431 * bulbs
-    moving.position.z = stage > 1 || (stage === 1 && busy) ? -0.012 : 0
-    const travel = stage < 2 ? 0 : stage === 2 ? f : 1
-    lever.rotation.x = -0.79 + 1.59 * travel
-    deck.update(dials, travel)
-    gem.position.z = 0.08 - (stage > 3 || (stage === 3 && f > 0) ? 0.019 : 0)
+    reach(stage, age, f, time, busy, (press) => {
+      moving.position.z = -0.012 * (stage > 1 ? 1 : stage === 1 ? press : 0)
+      const travel = stage < 2 ? 0 : stage === 2 ? f * press : 1
+      lever.rotation.x = -0.79 + 1.59 * travel
+      deck.update(dials, travel)
+      gem.position.z = 0.08 - 0.019 * (stage > 3 ? 1 : stage === 3 ? press : 0)
+    })
     lens.lamp.value = stage < 3 ? 0.025 : stage === 3 ? 0.63 + 0.43 * f : 0.83
-    reach(stage, age, f, time, busy)
     trail.geometry.setDrawRange(
       0,
       6 * Math.floor(64 * (stage < 3 ? 0 : stage === 3 ? f : 1)),

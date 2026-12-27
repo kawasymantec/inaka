@@ -143,24 +143,29 @@ function sled(props) {
     lamp(g, k * 0.346, -0.099, 0.024, 0.692, 0.151, 0x00cfff, 0.92)
     const rail = group(g, k * 0.318, 0.356, 0)
     belt.push(rail)
-    cylinder(g, cast, k * 0.321, 0.176, 0, 0.022, 0.352)
-    cylinder(g, steel, k * 0.321, 0.318, 0, 0.032, 0.081)
+    cylinder(rail, cast, k * 0.003, -0.18, 0, 0.022, 0.352)
+    cylinder(rail, steel, k * 0.003, -0.038, 0, 0.032, 0.081)
     let last
     for (let i = 0; i <= 16; i++) {
       const a = (i * PI) / 16
-      const v = [k * 0.317 * (sin(a) - 1), -0.041 * cos(a), -0.328 * cos(a)]
+      // A broad corner clears the apron across both knees.
+      const v = [
+        k * 0.317 * (Math.sqrt(sin(a)) - 1),
+        -0.041 * cos(a),
+        -0.361 * Math.sign(cos(a)) * Math.sqrt(Math.abs(cos(a))),
+      ]
       if (last) rod(rail, 0xb5b5b7, last, v, 0.016, 0.016, 10)
       last = v
     }
-    box(rail, steel, -0.293 * k, -0.042, -0.326, 0.048, 0.064, 0.043)
-    box(rail, black, -0.294 * k, -0.042, -0.349, 0.045, 0.039, 0.009)
+    box(rail, steel, -0.293 * k, -0.042, -0.359, 0.048, 0.064, 0.043)
+    box(rail, black, -0.294 * k, -0.042, -0.382, 0.045, 0.039, 0.009)
     for (let i = -1; i <= 1; i++)
       box(
         rail,
         stripe,
         -0.294 * k + i * 0.014,
         -0.042,
-        -0.355,
+        -0.388,
         0.007,
         0.035,
         0.004,
@@ -172,10 +177,14 @@ function sled(props) {
     riding,
     pose(t) {
       sitter(t)
-      const loosen =
-        1 - smoothstep(t, 2.48, 3.14) + 2.43 * smoothstep(t, 14.05, 14.61)
+      // Open laterally, then drop both guards clear of her legs before the
+      // cushion slides away. A rotating hoop swept straight through her body.
+      const split =
+        0.095 * (1 - smoothstep(t, 2.48, 3.14)) +
+        0.368 * smoothstep(t, 14.05, 14.39)
+      const lower = smoothstep(t, 14.38, 14.68)
       for (const [i, k] of side.entries())
-        belt[i].rotation.y = -k * 0.62 * loosen
+        belt[i].position.set(k * (0.318 + split), 0.356 - 0.526 * lower, 0)
     },
   }
 }

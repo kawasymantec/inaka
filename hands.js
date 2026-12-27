@@ -223,6 +223,9 @@ function fingers(part, side, skin, spread, detail, haru = false) {
     digits?.push({
       first,
       stride: n + 1,
+      fractions: rings.map(([f]) => f),
+      length,
+      curl,
       joints: rings.map(([f]) =>
         f === 0 ? 0 : f < 0.4 ? 1 : f < 0.72 ? 2 : 3,
       ),
@@ -332,7 +335,12 @@ function fingers(part, side, skin, spread, detail, haru = false) {
   if (digits)
     return {
       digits,
-      thumb: { first: start, stride: n + 2, rows: thumb.length },
+      thumb: {
+        first: start,
+        stride: n + 2,
+        rows: thumb.length,
+        path: thumb.map((row) => row[0]),
+      },
     }
 }
 const rest = new T.Quaternion()
@@ -342,12 +350,21 @@ export function fixedHand(part, side, y, skin, scale) {
   part.origin(y, scale)
   fingers(part, side, skin, 0, false)
 }
-export function handAt(elbow, side, y, sheet, skin, scale = 1, signal = false) {
+export function handAt(
+  elbow,
+  side,
+  y,
+  sheet,
+  skin,
+  scale = 1,
+  signal = false,
+  articulate = false,
+) {
   const hand = group(elbow, 0, y, 0)
   const pattern = () =>
     scale > 1.5 ? tailor(sheet, 1312, 1199) : tailor(sheet)
   const palm = pattern()
-  const grip = fingers(palm, side, skin, 0, true, scale > 1.5)
+  const grip = fingers(palm, side, skin, 0, true, scale > 1.5 || articulate)
   const palmMesh = palm.finish(hand)
   if (grip) {
     palmMesh.geometry.userData.grip = grip

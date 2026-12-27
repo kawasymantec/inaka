@@ -27,7 +27,7 @@ try {
     async ({ script, save }) => {
       const { createWeight } = await import(script)
       const rate = 48000,
-        seconds = 23
+        seconds = 42
       const ctx = new OfflineAudioContext(2, seconds * rate, rate)
       const noise = ctx.createBuffer(1, rate, rate)
       noise
@@ -76,8 +76,17 @@ try {
         [19.22, 'resume'],
         [19.31, 'step'],
         [20.09, 'smash'],
-        [20.21, 'exit'],
-        [21, 'engine'],
+        [23.9, 'thunder'],
+        [28.06, 'focus'],
+        [28.65, 'still'],
+        [29.65, 'gun'],
+        [30.29, 'jet'],
+        [34.04, 'collapse'],
+        [35.15, 'splinter'],
+        [35.52, 'shock', 1.22],
+        [39, 'thunder'],
+        [39.11, 'exit'],
+        [40, 'engine'],
       ]
       const later = cues.map(([at, name, level, pan]) =>
         ctx.suspend(at).then(() => {
@@ -86,6 +95,9 @@ try {
             case 'cockpit':
             case 'fight':
               fx.ambience(name)
+              break
+            case 'still':
+              fx.ambience(null)
               break
             case 'pause':
               fx.stop()
@@ -147,10 +159,23 @@ try {
     levels[17] > 0.01 && levels[21] > 0.02 && levels[26] > 0.02,
     'step, roar and crash',
   )
+  assert.ok(
+    levels[41] > 0.01 && levels[42] > 0.002,
+    'collapsing floor and late debris',
+  )
+  assert.ok(levels[48] > 0.01 && levels[51] > 0.002, 'thunder and delayed roll')
   assert.equal(levels[37], 0, 'mixer paused during collision')
   assert.ok(levels[39] > 0.001, 'mixer resumed')
   assert.ok(
-    levels.slice(41).every((l) => l === 0),
+    levels[57] > levels[58] * 2 && levels[59] > levels[58] * 2,
+    'quiet beat between spin-up and ignition',
+  )
+  assert.ok(
+    levels[61] > 0.01 && levels[70] > 0.01 && levels[71] > 0.01,
+    'sustained jet and gate collapse',
+  )
+  assert.ok(
+    levels.slice(79).every((l) => l === 0),
     'nothing leaks after exit',
   )
 } finally {

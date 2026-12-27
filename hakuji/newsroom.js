@@ -31,34 +31,37 @@ function studio(morning) {
   softbox.position.set(-1, 2, 3)
   scene.add(softbox)
   light(0x77c3ff, -0.513, h + 0.102, -0.417, 0.89, 1.494)
-  lens.position.set(0, h - 0.167, 1.827)
-  lens.lookAt(0, h - 0.158, 0)
+  const portrait =
+    caster.head.getObjectByName('portrait').levels[0].object.material.map
+  const desk = h - 0.403
+  const handAngle = new T.Quaternion()
+  const upright = new T.Vector3(0, 1, 0)
   // Desk, reading copy and two short broadcast microphones.
-  block(root, 0x213448, 0, h - 0.488, 0.383, 1.841, 0.183, 0.446)
-  block(root, 0xdbd9d5, 0, h - 0.385, 0.381, 1.849, 0.04, 0.461)
+  block(root, 0x213448, 0, desk - 0.112, 0.503, 1.841, 0.183, 0.273)
+  block(root, 0xdbd9d5, 0, desk - 0.019, 0.493, 1.849, 0.038, 0.323)
   for (let j = 0; j < 4; j++)
     box(
       root,
       0xfff6e4,
-      -0.202,
-      h - 0.363 + 0.001 * j,
-      0.376,
-      0.28,
+      -0.218,
+      desk + 0.0005 + 0.001 * j,
+      0.445,
+      0.298,
       0.001,
-      0.221,
-      [0, 0.075 * j, 0],
+      0.212,
+      [0, 0.033 * (3 - j), 0],
     )
   for (const s of sides) {
-    const x = -0.218 + 0.237 * s
-    cylinder(root, rubber, x, h - 0.352, 0.407, 0.039, 0.029)
+    const x = -0.218 + 0.243 * s
+    cylinder(root, rubber, x, desk + 0.014, 0.437, 0.032, 0.028)
     rod(
       root,
       steel,
-      [x, h - 0.34, 0.407],
-      [x - 0.025 * s, h - 0.194, 0.366],
+      [x, desk + 0.026, 0.437],
+      [x - 0.025 * s, desk + 0.165, 0.387],
       0.005,
     )
-    ball(root, rubber, x - 0.025 * s, h - 0.194, 0.366, 0.014, 0.023, 0.015)
+    ball(root, rubber, x - 0.025 * s, desk + 0.165, 0.387, 0.014, 0.023, 0.015)
   }
   box(root, 0x316ea2, 0, h - 0.009, -0.86, 3.85, 2.25, 0.12)
   for (let j = 0; j < 24; j++) {
@@ -152,20 +155,40 @@ function studio(morning) {
       763,
     )
   })
-  const info = plane(root, caption, 0, h - 0.345, 0.583, 0.823, 0.078)
+  const info = plane(root, caption, 0, h - 0.405, 0.681, 0.764, 0.072)
   k.done()
   return {
     scene,
     lens,
     frame(t, d) {
+      // Open on the in-studio chart until the portrait texture has decoded.
+      // Even a cold first visit cannot expose an untextured face.
+      if (portrait.image?.width) {
+        lens.position.set(0, h - 0.185, 1.827)
+        lens.lookAt(0, h - 0.177, 0)
+      } else {
+        lens.position.set(0.379, h - 0.083, 0.55)
+        lens.lookAt(0.379, h - 0.083, -0.336)
+      }
+      const read = 1 - smoothstep(t, 0.11, 0.63)
       caster.pose(t, {
-        talk: t > 0.12 && t < d - 0.18,
-        nod: -0.17 + 0.172 * smoothstep(t, 0, 0.5) - 0.066 * sin(t * 7),
-        yaw: 0.026 * sin(t * 2) + 0.168 * smoothstep(t, d - 1.27, d - 0.21),
+        talk: t > 0.36 && t < d - 0.68,
+        nod: -0.083 - 0.275 * read + 0.009 * sin(t * 4),
+        yaw: 0.118 - 0.087 * read + 0.018 * sin(1.87 * t),
+        lean: 0.038 + 0.023 * read,
       })
       for (const s of sides)
-        caster.reach(s > 0 ? 'left' : 'right', s * 0.122, h - 0.368, 0.314)
-      info.position.y = h - 0.342 - 0.093 * (1 - smoothstep(t, 0, 0.28))
+        caster.reach(
+          s > 0 ? 'left' : 'right',
+          s * 0.091,
+          desk + 0.004,
+          0.371,
+          1,
+          'rest',
+          undefined,
+          handAngle.setFromAxisAngle(upright, -0.316 * s),
+        )
+      info.position.y = h - 0.377 - 0.096 * (1 - smoothstep(t, 0.18, 0.53))
       if (morning) {
         icon.position.set(0.088, 0.042, 0.034)
         icon.rotation.z = t * 0.37

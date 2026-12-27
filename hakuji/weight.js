@@ -6,7 +6,7 @@ const samples = {
   lock: [1.07, 0.84, 0.083, 0.62],
   start: [1.06, 1, 0.106, 5.8],
   step: [0.88, 1.04, 0.098, 1.04],
-  smash: [1.24, 0.87, 0.026, 2.34],
+  smash: [1.33, 0.74, 0.026, 2.57],
   roar: [0.83, 0.95, 0.071, 4.2],
   engine: [0.82, 0.96, 0.095, 4.7],
 }
@@ -294,9 +294,47 @@ export function createWeight({
         air(0.12, 720, 0.52, 0.74)
         break
       case 'smash':
-        mass(43, 1.41, 0.8, 0.038)
-        steel(0.012, 152, 0.55)
-        debris(1410, 8, 0.51)
+        // Roof impact, buckling beams, then the delayed weight of the
+        // upper floor. The higher modes carry through a phone speaker.
+        mass(48, 1.78, 0.94)
+        air(0.016, 426, 0.81, 2.31, 0.73, 0.013)
+        for (const t of [0.076, 0.153, 0.244]) {
+          const hz = 246 + Math.random() * 145
+          air(t, hz * 3.1, 0.27, 1.23, 0.8)
+          ring(t, hz, hz * 0.46, 0.21, 0.19, 0.003, 'triangle')
+        }
+        mass(61, 1.74, 0.68, 0.368)
+        air(0.31, 187, 2.76, 2.9, 0.86, 0.26)
+        air(0.44, 550, 2.28, 1.26, 0.68, 0.13)
+        debris(925, 11, 0.56)
+        break
+      case 'thunder':
+        // Irregular rolls and a softer return from the opposite ridge.
+        // The sky schedules this *after* the flash on the simulation clock.
+        air(0, 1530, 0.417, 0.96)
+        air(0.016, 428, 1.32, 1.82, 0.58, 0.019)
+        air(0.012, 115, 4.4, 4.13, 0.7, 0.043)
+        air(0.04, 271, 4.15, 1.53, 0.66, 0.11)
+        ring(0.028, 74, 38, 1.58, 0.21, 0.068, 'triangle')
+        for (const t of [0.094, 0.31, 0.72, 1.05, 1.36, 1.88, 2.38]) {
+          const when = t + Math.random() * 0.11
+          air(
+            when,
+            72 + Math.random() * 36,
+            3.53,
+            3.68 / (1 + t),
+            0.75,
+            0.16 + Math.random() * 0.26,
+          )
+          air(
+            when + 0.07,
+            205 + Math.random() * 76,
+            2.93,
+            1.46 / (1 + t),
+            0.76,
+            0.032 + Math.random() * 0.19,
+          )
+        }
         break
       case 'engine':
       case 'start':
@@ -313,6 +351,25 @@ export function createWeight({
       case 'roar':
         air(0.012, 468, 2.94, 1.37, 0.95, 0.31)
         ring(0, 87, 46, 2.83, 0.214, 0.296, 'triangle')
+        break
+      case 'focus':
+        // Wind the drive up, then cut it off just before ignition.
+        ring(0, 64, 171, 1.17, 0.24, 0.93, 'triangle')
+        ring(0.09, 322, 1084, 1.06, 0.076, 0.84)
+        air(0.05, 1160, 1.16, 0.89, 0.81, 0.96)
+        air(0, 233, 1.2, 1.64, 0.72, 0.98)
+        break
+      case 'jet':
+        air(0, 215, 2.99, 1.66, 0.66, 0.58)
+        air(0.009, 880, 2.35, 1.14, 1.1, 0.27)
+        ring(0.04, 63, 41, 2.64, 0.27, 0.29, 'triangle')
+        air(0.81, 416, 1.87, 1.24, 0.64, 0.52)
+        break
+      case 'collapse':
+        air(0, 272, 1.71, 2.36, 0.66, 1.35)
+        air(0.35, 1100, 1.25, 1.31, 0.84, 0.95)
+        ring(0.02, 82, 59, 1.62, 0.34, 1.22, 'triangle')
+        ring(0.19, 297, 904, 1.37, 0.091, 1.1)
         break
       case 'gun':
       case 'shock':

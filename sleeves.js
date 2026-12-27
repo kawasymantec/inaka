@@ -53,7 +53,15 @@ function armPhoto(points, t, s, shade) {
   ]
 }
 
-export function sleeves(arm, elbow, side, index, sheet, tint) {
+export function sleeves(
+  arm,
+  elbow,
+  side,
+  index,
+  sheet,
+  tint,
+  articulate = false,
+) {
   const old = index === 8,
     cop = index === 1
   const sew = () => (old ? tailor(sheet, 1312, 1199) : tailor(sheet))
@@ -145,7 +153,7 @@ export function sleeves(arm, elbow, side, index, sheet, tint) {
     [0.983, 4.94, 6.31, 0.98, 0.98],
     [1, 4.84, 6.24, 1, 0.989],
   ].map(([f, x, z, t, a]) => [f * reach, x * weight, z * weight, 0, 0, t, a])
-  const attached = !old && !cop
+  const attached = !old && !cop && !articulate
   const n = attached ? 6 : 10
   lower.section(
     rows,
@@ -157,5 +165,14 @@ export function sleeves(arm, elbow, side, index, sheet, tint) {
   if (attached) fixedHand(lower, side, -reach, flesh, weight)
   elbowSkin(elbow, lower, rows, n, reach, attached)
   if (attached) return {}
-  return handAt(elbow, side, -reach, sheet, flesh, weight, cop && side === 1)
+  return handAt(
+    elbow,
+    side,
+    -reach,
+    sheet,
+    flesh,
+    weight,
+    cop && side === 1,
+    articulate,
+  )
 }
