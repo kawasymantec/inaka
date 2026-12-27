@@ -159,7 +159,7 @@ export function huntVisit({
         '<small>' +
         (log.rewarded
           ? '最高記録　' + log.best + ' 点'
-          : '本番で初めて成功すると「山桜」の文様が手に入る。') +
+          : '本番で初めて成功すると「山桜」の文様が手に入り、里で猟銃を使えるようになる。') +
         '</small>',
       [
         ['本番に挑む', () => start(false)],
@@ -199,7 +199,9 @@ export function huntVisit({
         (round.practice ? '練習' : '本番') +
         '　・　西の見晴台</div>' +
         (fresh
-          ? '<div class="hv-award">' + cherry + '染付の文様　山桜</div>'
+          ? '<div class="hv-award">' +
+            cherry +
+            '染付の文様　山桜</div><p>猟銃を入手しました。徒歩のときは、メニューの「猟銃」か H キーで持ち替えます。画面の中央に撃てます。「構える」で一人称に切り替わります。人里で発砲すると駐在さんに追われます。</p>'
           : '') +
         '<p>' +
         words +
@@ -212,7 +214,7 @@ export function huntVisit({
         ' 点</span></div>',
       round.success && !round.practice
         ? [
-            ['山道に戻る', () => guide(null,fresh)],
+            ['山道に戻る', () => guide(null, fresh)],
             ['もう一度', () => start(false)],
           ]
         : [

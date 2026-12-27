@@ -202,6 +202,12 @@ export function collides(
   wading = false,
 ) {
   if (!cam && (outside(x, z) || (!wading && inRiver(x, z, r)))) return true
+  return !!obstacleAt(x, z, r, cam, eyeY)
+}
+
+// The projectile needs to distinguish a shop display from a solid wall.
+// Use exactly the same broad phase, overhangs and heights as the camera.
+export function obstacleAt(x, z, r, cam, eyeY) {
   const list = solids.get(key(x, z))
   if (list)
     for (const b of list) {
@@ -209,7 +215,7 @@ export function collides(
         continue
       if (b.top !== undefined) {
         if (cam && eyeY !== null && eyeY > b.underside - r && eyeY < b.top + r)
-          return true
+          return b
         continue
       }
       if (
@@ -217,9 +223,8 @@ export function collides(
         (!b.height || (eyeY !== null && eyeY > ground(b.x, b.z) + b.height + r))
       )
         continue
-      return true
+      return b
     }
-  return false
 }
 
 // Absolute height at which falling drops first meet the roof or the

@@ -14,10 +14,8 @@ import { clamp, ease } from './rules.js'
 
 // The instrument is drawn in the same scene so the light on the polished
 // stock changes with the sun, as it does throughout the rest of the valley.
-export function createViewModel(parent) {
-  const rig = group(parent),
-    mount = group(rig),
-    body = group(mount)
+export function rifleBody(parent) {
+  const body = group(parent)
   const walnut = new T.MeshLambertMaterial({
     map: texture(128, 256, (c, w, h) => {
       c.fillStyle = '#60371c'
@@ -129,7 +127,23 @@ export function createViewModel(parent) {
     0.015,
     0.0595,
   )
+  // The butt and guard are also seen from behind in the village.
+  const stock = box(body, walnut, 0, -0.099, 0.216, 0.052, 0.084, 0.276)
+  stock.rotation.x = 0.115
+  const pad = box(body, black, 0, -0.116, 0.359, 0.055, 0.091, 0.014)
+  pad.rotation.x = 0.115
+  const grip = box(body, walnut, 0, -0.127, 0.073, 0.041, 0.08, 0.042)
+  grip.rotation.x = -0.32
+  line(body, steel, [0, -0.09, 0.045], [0, -0.14, 0.024], 0.004)
+  line(body, steel, [0, -0.14, 0.024], [0, -0.14, -0.032], 0.004)
+  line(body, steel, [0, -0.14, -0.032], [0, -0.097, -0.055], 0.004)
   bake(body)
+  return body
+}
+export function createViewModel(parent) {
+  const rig = group(parent),
+    mount = group(rig),
+    body = rifleBody(mount)
   body.traverse((o) => {
     o.castShadow = o.receiveShadow = false
   })

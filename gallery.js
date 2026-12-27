@@ -323,7 +323,8 @@ function bay(g, x, w, style, lattice, type) {
     if (!open) box(wing, boards, 0, 1.69, -0.66, opening, 1.91, 0.06)
   } else {
     box(wing, boards, 0, 1.61, -0.413, opening, 2.17, 0.077)
-    surface(wing, darkGlass, 0, 1.719, -0.17, opening, 1.87)
+    surface(wing, darkGlass, 0, 1.719, -0.17, opening, 1.87).userData.backing =
+      true
   }
   if (!open) insideBay(group(wing, 0, 0, 0, pi), w - 0.186)
   surface(wing, glass, 0, 1.69, 0.013, opening, 1.85)
@@ -446,7 +447,9 @@ export function gallery(
     ],
   )
   // A solid back volume, side walls, upper floor and ceiling enclose the room.
-  obstacle(0, -(d + depth) / 2 + 0.375, w, d - depth + 0.75)
+  // Movement blocks include the full depth of shelves, not just the rear
+  // board. A projectile can reach the actual glazing and pieces inside.
+  obstacle(0, -(d + depth) / 2 + 0.375, w, d - depth + 0.75).display = true
   box(g, boards, 0, h * 0.5 - 0.35, -(d + depth) / 2, w, h + 0.68, d - depth)
   box(g, oldBeam, 0, (h + 2.86) * 0.5, -depth * 0.5, w, h - 2.84, depth)
   box(g, planks, 0, 2.868, -depth * 0.5, w, 0.124, depth)
@@ -462,7 +465,8 @@ export function gallery(
     const u = s * (w * 0.5 - 0.068)
     box(g, boards, u, 1.43, -depth * 0.5, 0.128, 2.91, depth)
     obstacle(u, -depth * 0.5, 0.16, depth)
-    obstacle(s * (opening + side) * 0.5, -0.318, side + 0.096, 0.967)
+    obstacle(s * (opening + side) * 0.5, -0.318, side + 0.096, 0.967).display =
+      true
     const n = Math.max(1, Math.round(side / 3.58))
     for (let j = 0; j < n; j++) {
       const xx = s * (opening * 0.5 + (side * (j + 0.5)) / n)

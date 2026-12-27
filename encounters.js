@@ -121,6 +121,7 @@ const replies = {
   damage: 'ハルさん、壊したもんは弁償せんばよ。',
   collision: 'ハルさん、そがん飛ばしたら危なかよ。',
   stone: 'こら、ハルさん！ 人に向けて投げたらいかん。',
+  rifle: 'ハルさん！ こんなとこで撃ったら危なかよ。',
   bump: 'ハルさん、走るときは前ばよう見てね。',
 }
 const yen = (amount) => '¥' + amount.toLocaleString('ja-JP')

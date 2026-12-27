@@ -574,6 +574,9 @@ for (const material of [
 export function pottery(g, x, y, z, model, h, style = 0, summer = false) {
   const mat = glazes[style % glazes.length]
   const hung = model === 'medallion'
+  // The foot shadow, outside and painted well travel through different
+  // renderer batches. One identifier retires them together on impact.
+  const vessel = { model, parts: [] }
   if (!hung) {
     const radius = h * (model === 'cup' ? 1.4 : model === 'bowl' ? 2.4 : 0.95)
     const shadow = mesh(
@@ -586,6 +589,7 @@ export function pottery(g, x, y, z, model, h, style = 0, summer = false) {
       radius,
       radius * 0.88,
     )
+    shadow.userData.vessel = vessel
     shadow.rotation.x = -pi / 2
     shadow.castShadow = false
   }
@@ -601,6 +605,7 @@ export function pottery(g, x, y, z, model, h, style = 0, summer = false) {
       : paintedDisplay[itemNumber++ % paintedDisplay.length]
     const face = mesh(g, disc, pattern, x, cy, z, s, s, s)
     face.rotation.x = o.rotation.x
+    o.userData.vessel = face.userData.vessel = vessel
     if (!hung && !flat)
       box(g, 0x2e2119, x, y + 0.025, z + 0.01, s * 1.32, 0.04, s * 0.89)
     return
@@ -617,4 +622,5 @@ export function pottery(g, x, y, z, model, h, style = 0, summer = false) {
             : vase
   const o = mesh(g, geo, mat, x, y, z, h, h, h)
   o.rotation.y = model === 'kyusu' ? 0 : style * 0.827
+  o.userData.vessel = vessel
 }

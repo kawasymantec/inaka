@@ -83,6 +83,12 @@ import { reflections } from './reflections.js'
 import { createCrowd } from './crowd.js'
 import { countryRide } from './countryRide.js'
 import { createTrail } from './hunt/trail.js'
+import { createWildlife, wildSites } from './wildlife/index.js'
+import { createBugHunt } from './bugs/index.js'
+import { fragileHit, breakFragile, updateFragile } from './shatter.js'
+import { createRoamingRifle } from './hunt/roaming.js'
+import { fishingSpot } from './fishing/site.js'
+import { species } from './fishing/record.js'
 import { hunter, mountainDistrict } from './hunt/site.js'
 import {
   huntGoal,
@@ -93,6 +99,7 @@ import {
 } from './hunt/visit.js'
 import {
   carBlocked,
+  obstacleAt,
   vehicleBody,
   overlaps,
   roadMargin,
@@ -437,6 +444,10 @@ let driving = false,
   joystick = [0, 0],
   drag = null,
   lookTime = 0
+let armed = false,
+  catching = false,
+  fishing = null,
+  castFrom = null
 const keys = new Set(),
   fingers = new Map(),
   particles = [],
@@ -678,6 +689,7 @@ function hud() {
           ['Shift', '走る'],
           ['F', '乗車'],
           ['Q', '投石'],
+          ...(save.tale.hunt.rewarded ? [['H', '猟銃']] : []),
           ['V', '写真'],
           ['G', '縁日'],
           ['M', '地図'],
@@ -752,6 +764,7 @@ function close() {
   release()
 }
 function panel(name, title, body, actions) {
+  holster()
   audio.silence()
   delete $('panel').dataset.resident
   delete $('panel').dataset.track
@@ -1098,6 +1111,16 @@ function instructions() {
         ['列の端で切り返す', 'E'],
         ['視点・報告・休憩', 'C・Enter・Esc'],
       ]) +
+      group('川釣り・虫取り・狩猟', [
+        ['虫取り網を出す・しまう', 'I'],
+        ['輪が緑になったら網を振る', 'Q'],
+        ['川辺で釣る・釣り場の案内', 'P'],
+        ['投げる・ウキが沈んだら合わせる', 'Space'],
+        ['巻く・引きが強ければ離す', 'Space 長押し'],
+        ['猟銃を持つ・しまう（狩猟の本番成功後）', 'H'],
+        ['構える・下ろす', 'X／右クリック'],
+        ['望遠・撃つ（どちらの視点でも）', 'Z・Q'],
+      ]) +
       group('写真と散策', [
         ['地図', 'M'],
         ['縁日で遊ぶ', 'G'],
@@ -1116,6 +1139,7 @@ function instructions() {
   )
 }
 function menu() {
+  holster()
   if (fields.gardening) return fields.toolbox()
   const tally = (label, current, total) =>
     '<div><span>' +
@@ -1145,6 +1169,16 @@ function menu() {
       '</div>',
     [
       ['続ける', close],
+      ...(save.tale.hunt.rewarded && canEquip()
+        ? [['猟銃を持つ（H）', equipRifle]]
+        : []),
+      ...(canPlay()
+        ? [
+            ['川釣り（P）', fishingMenu],
+            ['虫取り（I）', equipNet],
+            ['山の動物と狩猟', huntingGuide],
+          ]
+        : []),
       ...(onFoot() && !heat && !work.busy
         ? [
             [
@@ -1211,7 +1245,7 @@ function menu() {
           panel(
             'menu',
             '最初から遊びますか？',
-            '<p>物語・所持金・器手帖・縁日の記録と景品をリセットします。</p>',
+            '<p>物語・所持金・器手帖・縁日の記録と景品・釣果・虫図鑑・狩猟記録と猟銃の入手状況をリセットします。</p>',
             [
               ['やめる', menu],
               [
@@ -1348,8 +1382,220 @@ function readCalendar(i) {
     ['読み終える', close],
   ])
 }
+const wildlife = createWildlife()
+const net = createBugHunt({
+  player,
+  hero,
+  save,
+  sound: audio,
+  persist() {
+    persist()
+    hud()
+  },
+  release,
+  exit: holster,
+})
+const rifle = createRoamingRifle({
+  player,
+  hero,
+  car,
+  crowd,
+  cyclist,
+  breakables,
+  smash,
+  splash,
+  alertCop,
+  sound: audio,
+  exit: holster,
+  wildlife,
+  award({ id, name, yen }) {
+    save.quarry[id]++
+    save.money += yen
+    persist()
+    hud()
+    notify(
+      name +
+        '　駆除の謝礼 ＋' +
+        yen +
+        '円　通算 ' +
+        save.quarry[id] +
+        (id === 'hare' ? ' 羽' : ' 頭'),
+    )
+  },
+})
+
+function huntingGuide() {
+  const unlocked = save.tale.hunt.rewarded
+  panel(
+    'menu',
+    '山の動物と狩猟',
+    (unlocked
+      ? '<p>メニューの「猟銃を持つ」で持ち替えます。「撃つ」で画面の中央に発砲。「構える」で一人称になり、「望遠」で遠くの獲物を狙えます。</p>'
+      : '<p>西の山道で修一さんと話し、橙の目印を三つたどります。見晴台で狩猟の本番に成功すると、猟銃が手に入ります。</p>') +
+      '<p>田んぼや山の草地で、草を食べる動物を探そう。近づきすぎたり銃声がしたりすると逃げ、しばらくすると戻ります。人家や住民の近くで発砲すると、駐在さんに追われます。</p>' +
+      '<p>' +
+      wildSites
+        .map(
+          ({ id, animal, yen }) =>
+            animal +
+            '　' +
+            save.quarry[id] +
+            (id === 'hare' ? ' 羽' : ' 頭') +
+            '　謝礼 ' +
+            yen +
+            '円',
+        )
+        .join('<br>') +
+      '</p>',
+    [
+      unlocked
+        ? ['猟銃を持つ', equipRifle]
+        : ['猟師の見張り場へ案内', () => setPin(hunter)],
+      ...wildSites.map((site) => [
+        site.animal + '　' + site.name + 'へ案内',
+        () => setPin(site),
+      ]),
+      ['戻る', menu],
+    ],
+  )
+}
+function canEquip() {
+  return (
+    onFoot() &&
+    !stopScene &&
+    !scenic &&
+    !work.busy &&
+    !fields.gardening &&
+    !fields.machining &&
+    !hero.motion.busy &&
+    !hero.motion.praying
+  )
+}
+function equipRifle() {
+  if (!save.tale.hunt.rewarded)
+    return notify('西の見晴台で狩猟の本番に成功すると猟銃が手に入ります')
+  if (!canEquip()) return notify('徒歩で手が空いたら構えられます')
+  close()
+  treat.clear()
+  armed = true
+  document.body.classList.add('roaming-rifle')
+  rifle.equip()
+}
+function equipNet() {
+  if (!canPlay() || !canEquip())
+    return notify('徒歩で手が空いたら虫取りができます')
+  close()
+  treat.clear()
+  catching = true
+  document.body.classList.add('catch-bugs')
+  net.equip()
+}
+function holster() {
+  if (!armed && !catching) return
+  if (armed) rifle.holster()
+  if (catching) net.holster()
+  armed = catching = false
+  document.body.classList.remove('roaming-rifle', 'catch-bugs')
+  pitch = clamp(pitch, -0.38, 0.84)
+  release()
+  hud()
+  interact()
+}
+
+const fishingBank = {
+  name: '鍋島藩窯橋の浅瀬',
+  x: 68.71,
+  z: 19.66,
+  yaw: -2.885,
+  pitch: 0.58,
+}
+function riverOffer() {
+  // Only rescan the channel after a step or a change of view. Check
+  // again on entry, in case a bridge or the bank cuts off the cast.
+  if (
+    !castFrom ||
+    hypot(player.x - castFrom.x, player.z - castFrom.z) > 0.24 ||
+    abs(yaw - castFrom.yaw) > 0.18
+  )
+    castFrom = { x: player.x, z: player.z, yaw, spot: fishingSpot(player, yaw) }
+  return castFrom.spot
+}
+function fishingMenu() {
+  const book = save.fishing
+  const best = species
+    .map(
+      ({ name, id }) =>
+        name +
+        '　' +
+        (book.best[id] ? (book.best[id] / 10).toFixed(1) + ' cm' : '未記録'),
+    )
+    .join('<br>')
+  const here = fishingSpot(player, yaw)
+  panel(
+    'menu',
+    '川釣り',
+    (here
+      ? '<p>ここから竿を出せます。</p>'
+      : '<p>川岸か浅瀬で「釣る」が出るところまで近づいてください。</p>') +
+      '<p>ウキが沈んだら合わせます。魚が強く引いたら指を離し、糸の張りを緑の範囲に保って巻きます。</p>' +
+      '<p>これまでの釣果　' +
+      book.count +
+      ' 匹<br>' +
+      best +
+      '</p>',
+    [
+      ...(here ? [['ここで釣る', startFishing]] : []),
+      ['鍋島藩窯橋の浅瀬へ案内', () => setPin(fishingBank)],
+      ['戻る', menu],
+    ],
+  )
+}
+async function startFishing() {
+  if (!canPlay() || mode === 'fishing') return
+  if (hero.motion.praying || hero.motion.busy)
+    return notify('手が空いたら釣りができます')
+  const spot = fishingSpot(player, yaw)
+  if (!spot) return fishingMenu()
+  close()
+  mode = 'fishing'
+  $('hud').inert = true
+  $('toast').textContent = ''
+  treat.clear()
+  if (pin === fishingBank) pin = null
+  try {
+    const { openFishing } = await import('./fishing/index.js')
+    if (mode !== 'fishing') return
+    fishing = openFishing({
+      spot,
+      player,
+      hero,
+      save,
+      sound: audio,
+      persist,
+      exit: stopFishing,
+    })
+    document.body.classList.add('river-fishing')
+    audio.environment(t, 0, night, 0, false, weather.rain)
+  } catch (error) {
+    console.error(error)
+    stopFishing()
+    notify('川釣りを読み込めませんでした。もう一度お試しください')
+  }
+}
+function stopFishing() {
+  fishing?.dispose()
+  fishing = null
+  document.body.classList.remove('river-fishing')
+  close()
+  hud()
+  interact()
+  audio.environment(t, waterDistance, night, room, false, weather.rain)
+}
+
 function canPlay() {
   return (
+    !armed &&
+    !catching &&
     onFoot() &&
     !work.busy &&
     !heat &&
@@ -1558,10 +1804,12 @@ async function startHunt(practice) {
   if (!canPlay() || mode === 'hunt') return
   close()
   mode = 'hunt'
+  wildlife.root.visible = false
   $('hud').inert = true
   $('toast').textContent = ''
   if (isHuntPin(pin)) pin = null
   const restore = () => {
+    wildlife.root.visible = true
     solar.showers.value = weather.rain
     updateSoundIcon()
     close()
@@ -1677,6 +1925,7 @@ const story = createStory({
 })
 function interact() {
   action = null
+  if (armed || catching) return
   let label = '',
     k = 'E'
   const floor = onFoot() && shopAt(player.x, player.z)
@@ -1815,6 +2064,10 @@ function interact() {
       persist()
     }
   }
+  if (!action && canPlay() && !hero.motion.praying && riverOffer()) {
+    label = '川釣りをする'
+    action = startFishing
+  }
   if (
     transfer ||
     bicycle.changing ||
@@ -1846,9 +2099,11 @@ function interact() {
           : '乗る'
         : action === chats.chat
           ? '話す'
-          : action
-            ? '調べる'
-            : '地図'
+          : action === startFishing
+            ? '釣る'
+            : action
+              ? '調べる'
+              : '地図'
   }
 }
 function use() {
@@ -1895,6 +2150,7 @@ function releaseStop() {
 }
 function clearHeat(stopped) {
   if (stopped && heat) {
+    holster()
     const fine = min(save.money, heat * 300)
     const delivery = job >= 0
     endRun(false, true)
@@ -2059,10 +2315,25 @@ function releaseStone() {
   const echoAim = story.echo.aim(p, aim)
   if (echoAim) ({ a, d } = echoAim)
   const origin = hero.motion.stoneOrigin()
-  const endX = p.x - sin(a) * d,
-    endZ = p.z - cos(a) * d
+  // A small assist in the direction Haru is facing lets a short throw
+  // reach a window or a display shelf, without stealing story casts or
+  // sending the rock through the first solid wall on the way.
+  let pane
+  if (!echoAim && best === 0.24) {
+    const dir = new T.Vector3(-sin(aim), 0, -cos(aim))
+    for (const lift of [0, 0.11, -0.115, 0.24, -0.23]) {
+      dir.y = lift
+      const hit = fragileHit(origin, dir.clone().normalize(), 10)
+      if (!hit || hit.distance < 0.36) continue
+      pane = hit.point
+      d = hit.distance
+      break
+    }
+  }
+  const endX = pane?.x ?? p.x - sin(a) * d,
+    endZ = pane?.z ?? p.z - cos(a) * d
   const flight = echoAim?.flight ?? clamp(d / 13.4, 0.18, 0.9)
-  const level = waterAt(endX, endZ) ?? footing(endX, endZ) + 0.217
+  const level = pane?.y ?? waterAt(endX, endZ) ?? footing(endX, endZ) + 0.217
   particles.push({
     o: ball(scene, 0x555057, origin.x, origin.y, origin.z, 0.062, 0.043, 0.054),
     vx: (endX - origin.x) / flight,
@@ -2073,8 +2344,12 @@ function releaseStone() {
   })
   audio.hit(2000, 0.15, 0.12)
 }
+const stoneLast = new T.Vector3(),
+  stoneVelocity = new T.Vector3(),
+  stoneRay = new T.Vector3()
 function effects(dt) {
   updateCargo(dt)
+  updateFragile(dt)
   for (let b of breakables)
     if (!b.g.visible && b.back < t && dist(b) > 7) b.g.visible = true
   let damage = 0,
@@ -2089,6 +2364,7 @@ function effects(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
     let u = particles[i],
       p = u.o.position
+    if (u.kind === 'stone') stoneLast.copy(p)
     p.x += u.vx * dt
     p.y += u.vy * dt
     p.z += u.vz * dt
@@ -2109,12 +2385,25 @@ function effects(dt) {
         hitPerson = true
         damage++
         u.life = 0
-      } else if (
-        collides(p.x, p.z, 0.06, true, p.y) ||
-        (overlaps(p.x, p.z, crowd.parked(), 0.06) &&
-          p.y < car.position.y + 1.77)
-      )
-        u.life = 0
+      } else {
+        const wall = obstacleAt(p.x, p.z, 0.06, true, p.y)
+        const length = stoneLast.distanceTo(p)
+        stoneVelocity.set(u.vx, u.vy + dt * 10, u.vz)
+        const fragile = fragileHit(
+          stoneLast,
+          stoneRay.copy(stoneVelocity).normalize(),
+          length + (wall?.display ? 1.15 : 0),
+        )
+        if (fragile && breakFragile(fragile, stoneVelocity)) {
+          damage++
+          u.life = 0
+        } else if (
+          wall ||
+          (overlaps(p.x, p.z, crowd.parked(), 0.06) &&
+            p.y < car.position.y + 1.77)
+        )
+          u.life = 0
+      }
       if (u.life > 0) {
         const level = waterAt(p.x, p.z)
         if (level !== undefined) {
@@ -2138,6 +2427,33 @@ function jump() {
   if (onFoot()) hero.motion.jump()
 }
 function input(code) {
+  if (!mode && (armed || catching)) {
+    if (code === 'KeyQ') return armed ? rifle.fire() : net.swing()
+    if (armed && code === 'KeyZ') return rifle.zoom()
+    if (armed && code === 'KeyX') return rifle.aim()
+    if (code === 'Escape' || code === (armed ? 'KeyH' : 'KeyI'))
+      return holster()
+    if (
+      ![
+        'KeyG',
+        'KeyM',
+        'KeyJ',
+        'KeyV',
+        'KeyB',
+        'KeyF',
+        'KeyT',
+        'KeyE',
+        'KeyP',
+        'KeyI',
+        'KeyH',
+      ].includes(code)
+    )
+      return
+    holster()
+  }
+  if (!mode && !scenic && code === 'KeyH') return equipRifle()
+  if (!mode && !scenic && code === 'KeyI') return equipNet()
+  if (!mode && code === 'KeyP' && canPlay()) return fishingMenu()
   if (fields.gardening && !mode && ['KeyV', 'KeyB', 'KeyG'].includes(code))
     return fields.toolbox()
   if (code === 'KeyY' && !mode) {
@@ -2224,6 +2540,7 @@ addEventListener('keydown', (e) => {
   }
   if (
     fields.machining ||
+    mode === 'fishing' ||
     mode === 'hunt' ||
     mode === 'fair' ||
     mode === 'workshop' ||
@@ -2289,23 +2606,50 @@ function holdControl(element, down, up, move) {
   function end(e) {
     if (fingers.get(element) !== e.pointerId) return
     fingers.delete(element)
-    up()
+    up(e)
   }
   element.onpointerup = end
   element.onpointercancel = end
   element.onlostpointercapture = end
 }
+function lookScale() {
+  return armed && rifle.zoomed ? 0.31 : zoom()
+}
+function tilt(value) {
+  return clamp(
+    value,
+    armed || catching ? -1.28 : scenic ? -0.96 : driving ? -0.18 : -0.38,
+    armed || catching || scenic ? 1.32 : 0.84,
+  )
+}
+canvas.addEventListener('contextmenu', (e) => {
+  if (armed) e.preventDefault()
+})
 holdControl(
   canvas,
-  (e) => (drag = { x: e.clientX, y: e.clientY }),
-  () => (drag = null),
+  (e) =>
+    (drag = {
+      x: e.clientX,
+      y: e.clientY,
+      tap: (armed || catching) && e.pointerType === 'mouse',
+      button: e.button,
+    }),
   (e) => {
-    yaw -= (e.clientX - drag.x) * 0.005 * zoom()
-    pitch = clamp(
-      pitch + (e.clientY - drag.y) * 0.004 * zoom(),
-      scenic ? -0.96 : driving ? -0.18 : -0.38,
-      scenic ? 1.32 : 0.84,
-    )
+    if (drag?.tap && e.type === 'pointerup') {
+      if (armed && drag.button === 2) rifle.aim()
+      if (drag.button === 0) {
+        if (armed) rifle.fire()
+        if (catching) net.swing()
+      }
+    }
+    drag = null
+  },
+  (e) => {
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    if (dx || dy) drag.tap = false
+    yaw -= dx * 0.005 * lookScale()
+    pitch = tilt(pitch + dy * 0.004 * lookScale())
     drag.x = e.clientX
     drag.y = e.clientY
     lookTime = 1.2
@@ -2545,6 +2889,7 @@ function canStep(p, x, z) {
 }
 function update(dt) {
   t += dt
+  if (fishing) return fishing.step(dt, t)
   if (fields.machining) return fields.machine.step(dt)
   if (stopScene) {
     if (stopScene.update(dt, t)) releaseStop()
@@ -2559,12 +2904,8 @@ function update(dt) {
   let x = clamp(key('KeyD') - key('KeyA') + joystick[0], -1, 1),
     z = clamp(key('KeyS') - key('KeyW') + joystick[1], -1, 1),
     fast = key('ShiftLeft') || key('ShiftRight')
-  yaw += (key('ArrowLeft') - key('ArrowRight')) * dt * 2.2 * zoom()
-  pitch = clamp(
-    pitch + (key('ArrowDown') - key('ArrowUp')) * dt * zoom(),
-    scenic ? -0.96 : driving ? -0.18 : -0.38,
-    scenic ? 1.32 : 0.84,
-  )
+  yaw += (key('ArrowLeft') - key('ArrowRight')) * dt * 2.2 * lookScale()
+  pitch = tilt(pitch + (key('ArrowDown') - key('ArrowUp')) * dt * lookScale())
   lookTime -= dt
   if (heat && scenic) toggleFinder()
   if (transfer) yaw = transfer.update(dt, yaw, soundStep)
@@ -2598,12 +2939,15 @@ function update(dt) {
       crowd.stumble,
       (dx, dz) =>
         crowd.walk(player, dx, dz, !guided && fast, guided ? null : canStep),
+      armed ? yaw : null,
     )
     const events = hero.motion.update(
       dt,
       crowd.stumble,
-      work.busy ? work.target() : attention(),
-      !fields.gardening &&
+      armed ? null : work.busy ? work.target() : attention(),
+      !armed &&
+        !catching &&
+        !fields.gardening &&
         !work.busy &&
         !treat.active &&
         save.errand !== circular,
@@ -2613,7 +2957,10 @@ function update(dt) {
     if (events.takeoff) audio.hit(556, 0.091, 0.133)
     if (events.stone) releaseStone()
   }
-  fields.update(dt, yaw, onFoot() && !heat && !scenic)
+  if (armed) rifle.step(dt, t)
+  if (catching) net.step(dt, t)
+  wildlife.update(dt, t, pos())
+  fields.update(dt, yaw, onFoot() && !heat && !scenic && !armed && !catching)
   treat.update(
     dt,
     onFoot() &&
@@ -2854,6 +3201,12 @@ function frameCamera() {
     stopScene.frame(camera)
     return pos()
   }
+  if (armed) return rifle.frame(yaw, pitch)
+  if (catching) return net.frame(yaw, pitch)
+  if (fishing) {
+    fishing.frame(camera)
+    return player
+  }
   if (talkShot) {
     talkShot(camera, exchangeTime)
     return pos()
@@ -3051,7 +3404,10 @@ const landing = {
   '#falls': cascades,
   '#creek': creek,
   // Gravel bar by Nabeshima Bridge, facing the walkable shallows.
-  '#shallows': { x: 68.71, z: 19.66, yaw: -2.885, pitch: 0.58 },
+  '#shallows': fishingBank,
+  '#fishing': fishingBank,
+  '#bugs': { ...fishingBank, pitch: 0.15 },
+  '#wildlife': wildSites[0],
   '#river': { x: 39.01, z: 261.23, yaw: 3.05, pitch: 0.347 },
   '#garden': { x: 83.3657, z: 65.9796, yaw: 1.82527, pitch: 0.609825 },
   '#bloom':
@@ -3155,6 +3511,7 @@ if (location.hash === '#haru17') schoolScene.open()
 document.addEventListener('visibilitychange', () => {
   opening.visibility()
   if (document.hidden) {
+    fishing?.blur()
     release()
     audio.suspend(opening.active)
   }
@@ -3181,18 +3538,34 @@ renderer.setAnimationLoop((now) => {
     render()
     return
   }
-  if (mode && !fields.machining && !(mode === 'dialogue' && speaking)) return
+  if (
+    mode &&
+    !fishing &&
+    !fields.machining &&
+    !(mode === 'dialogue' && speaking)
+  )
+    return
   tune(renderer, dt)
   while (dt > 1e-7) {
     let s = min(0.025, dt)
     if (mode === 'dialogue') converse(s)
     else update(s)
-    if (mode && mode !== 'dialogue' && !fields.machining) break
+    if (mode && mode !== 'dialogue' && !fishing && !fields.machining) break
     dt -= s
   }
   render()
   if (!$('loading').hidden) {
     $('loading').hidden = true
+    if (location.hash === '#fishing') startFishing()
+    if (location.hash === '#bugs') equipNet()
+    if (location.hash === '#wildlife') {
+      if (save.tale.hunt.rewarded) equipRifle()
+      else
+        notify(
+          'この田んぼにはイノシシが出ます。メニューの「山の動物と狩猟」から猟師の見張り場へ。',
+          5800,
+        )
+    }
     if (location.hash === '#yomise') openBooths()
     if (location.hash === '#nabeshima') counter.gallery()
     if (location.hash === '#tale') story.notes()

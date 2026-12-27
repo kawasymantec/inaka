@@ -1,6 +1,7 @@
 // Timber, limewash and stone keep the same grain scale as nearby houses.
 import { T, cladding, texture, mesh, bake } from '../engine.js'
 import { woodwork } from '../architecture.js'
+import { bindFragile } from '../shatter.js'
 
 export const beams = woodwork(1.03, 2.43, 0xba9f85)
 export const pine = woodwork(1.26, 2.68, 0xfce7bd)
@@ -66,7 +67,10 @@ export function pack(g) {
   const inv = g.matrixWorld.clone().invert()
   const matrix = new T.Matrix4()
   for (const parts of groups.values()) {
-    if (parts.length < 2) continue
+    if (parts.length < 2) {
+      bindFragile(parts)
+      continue
+    }
     const [m] = parts
     const draw = new T.InstancedMesh(m.geometry, m.material, parts.length)
     draw.castShadow = m.castShadow
@@ -75,6 +79,7 @@ export function pack(g) {
       draw.setMatrixAt(i, matrix.multiplyMatrices(inv, o.matrixWorld))
       o.removeFromParent()
     }
+    bindFragile(parts, draw)
     g.add(draw)
   }
   function trim(parent) {

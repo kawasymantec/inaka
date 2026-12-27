@@ -837,6 +837,7 @@ export const glow = new T.SpriteMaterial({
   depthWrite: false,
 })
 import { detailBatch, showDetails } from './detailBatches.js'
+import { bindFragile, detailRevision } from './shatter.js'
 import { gardenPlots, focusGarden, plantFocus } from './gardenFlowers.js'
 const details = []
 function optimize() {
@@ -869,7 +870,10 @@ function optimize() {
   walk(scene)
   gardens.finish(details)
   for (let list of batch.values()) {
-    if (list.length < 3 && !list[0].material.userData.fine) continue
+    if (list.length < 3 && !list[0].material.userData.fine) {
+      bindFragile(list)
+      continue
+    }
     const first = list[0]
     const range = first.material.userData.fine
     let combined
@@ -877,6 +881,7 @@ function optimize() {
       const detail = detailBatch(list, range)
       details.push(detail)
       combined = detail.object
+      bindFragile(list, combined, detail)
     } else {
       combined = new T.InstancedMesh(
         first.geometry,
@@ -887,6 +892,7 @@ function optimize() {
       combined.receiveShadow = first.receiveShadow
       list.forEach((o, i) => combined.setMatrixAt(i, o.matrixWorld))
       combined.computeBoundingSphere()
+      bindFragile(list, combined)
     }
     for (const o of list) o.removeFromParent()
     const center = combined.boundingSphere.center
@@ -945,7 +951,8 @@ const detailFrustum = new T.Frustum(),
   detailProjection = new T.Matrix4()
 const detailPosition = new T.Vector3(1e5, 1e5, 1e5),
   detailView = new T.Quaternion()
-let angleOfView = 0,
+let previousDetails = 0,
+  angleOfView = 0,
   previousAspect = 0
 let lastX = -10000,
   lastZ = -10000
@@ -955,11 +962,13 @@ export function cull(x, z) {
   // dishes, roof caps and fittings from each draw, not just hide their tile.
   const eye = camera.position
   if (
+    previousDetails !== detailRevision ||
     detailPosition.distanceToSquared(eye) > 0.0225 ||
     Math.abs(detailView.dot(camera.quaternion)) < 0.999918 ||
     angleOfView !== camera.fov ||
     previousAspect !== camera.aspect
   ) {
+    previousDetails = detailRevision
     detailPosition.copy(eye)
     detailView.copy(camera.quaternion)
     if (angleOfView !== camera.fov) focusGarden(camera.fov)

@@ -24,6 +24,7 @@ const replies = {
   ],
   car: ['痛っ！　駐在さん呼ぶよ！', '危なか！　止まって！'],
   stone: ['こら、何ば投げよると！', '危なか、やめんね！'],
+  rifle: ['危なか！ 銃ば下ろして！', 'ハルさん、撃ったらいかん！'],
   witness: ['ちょっと、大丈夫ね？', 'おーい、駐在さん！'],
 }
 export function createCrowd(people, walkers, car, alertCop) {
@@ -199,8 +200,8 @@ export function createCrowd(people, walkers, car, alertCop) {
     }
     return false
   }
-  function stone(p, vx, vz) {
-    if (cyclist?.stone(p)) return true
+  function stone(p, vx, vz, kind = 'stone') {
+    if (cyclist?.stone(p, kind)) return true
     for (const a of cast) {
       if (
         length(a.p, p) > a.r + 0.13 ||
@@ -209,7 +210,7 @@ export function createCrowd(people, walkers, car, alertCop) {
       )
         continue
       const d = hypot(vx, vz) || 1
-      react(a, 'stone', vx / d, vz / d, 1, 4.1)
+      react(a, kind, vx / d, vz / d, 1, 4.1)
       witness(a)
       return true
     }
@@ -221,6 +222,31 @@ export function createCrowd(people, walkers, car, alertCop) {
     const f = min(8, max(2.3, (1.95 - abs(u)) * 4.9))
     const force = kind === 'horn' ? max(f, 4.5) : f
     react(a, kind, body.c * side, -body.s * side, 0.55, force)
+  }
+  // Bystanders turn and recoil once, even when the shot only hits scenery.
+  function gunshot(p) {
+    let nearest = null,
+      distance = 14
+    for (const a of cast) {
+      const d = length(p, a.p)
+      if (d > 14 || a.wait > 0 || !a.actor.g.visible) continue
+      const strength = 1 - d / 20
+      const force = a.actor.shop ? 0 : 1.4 * strength
+      react(
+        a,
+        'rifle',
+        (a.p.x - p.x) / (d || 1),
+        (a.p.z - p.z) / (d || 1),
+        strength,
+        force,
+        true,
+      )
+      if (d < distance) {
+        nearest = a
+        distance = d
+      }
+    }
+    if (nearest) say(nearest, 'rifle')
   }
   function horn(body = parked()) {
     cyclist?.horn()
@@ -358,6 +384,7 @@ export function createCrowd(people, walkers, car, alertCop) {
     update,
     draw,
     stone,
+    gunshot,
     horn,
     parked,
     free,

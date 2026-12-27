@@ -2,7 +2,7 @@
 // Reuse one fan of tapered, twisted leaves and vary its heading, height,
 // colour and wind phase per hill. Roots remain fixed to the real bed.
 import { T, camera, ground, scene } from './engine.js'
-import { paddyLevel, rowSpacing } from './irrigation.js'
+import { hillSpacing, rowSpacing } from './irrigation.js'
 import { plantRoom } from './planting.js'
 import { bindTracks, trackShader } from './wheelTracks.js'
 const { sin, cos, floor, PI } = Math
@@ -106,7 +106,7 @@ const blade = `
     offset+=lean*(y+.014-along/(1.+upright));
     y=(y+.014)*upright-along-.014;
   }
-  if(trackArea.w>0.){
+  if(trackArea.w>0. || browseArea.w>0.){
     // Pin each root to the bank. The tips keep the direction of the
     // wind while the wheels fold the stalks nearly level with the bed.
     float bent=max(compression(p),compression(p+offset));
@@ -293,24 +293,21 @@ export function nearRice(rows, time, dewShader) {
           if ((x - u) ** 2 + (z - v) ** 2 > (reach + 1) ** 2) continue
           const c = cos(angle),
             s = sin(angle)
+          const mask = strip.masks[i / 4]
           for (let j = -2; j <= 2; j++)
             for (let k = -1; k <= 1; k++) {
+              if (!(mask & (1 << (5 * (k + 1) + j + 2)))) continue
               const key =
                 cos(u * 171.19 + v * 71.49 + 31.127 * j + 12.291 * k) *
                 11563.138
               const rnd = key - floor(key)
-              const l = j * 0.2818 + 0.026 * (rnd - 0.5),
+              const l = j * hillSpacing + 0.026 * (rnd - 0.5),
                 d = k * rowSpacing + 0.011 * sin(key)
               const a = u + c * l + s * d,
                 b = v - s * l + c * d
               if ((x - a) ** 2 + (z - b) ** 2 > reach ** 2 || n >= size)
                 continue
               const y = ground(a, b)
-              const water = paddyLevel(a, b)
-              // The whole parcel is planted, but only level stretches can
-              // hold water. A dry slope still needs every hill represented
-              // in the distant rows. Keep shorter wild blades on raised lips.
-              const bank = water !== undefined && y > water + 0.003
               const vigour =
                 sin(a * 0.23 + b * 0.16) + 0.53 * sin(b * 0.69 - a * 0.38)
               const gain =
@@ -324,7 +321,7 @@ export function nearRice(rows, time, dewShader) {
                 bends.get(hillId(rootPoint.getX(n), rootPoint.getZ(n)))
               growth.setXYZW(
                 n,
-                gain * (bank ? 0.32 + 0.24 * rnd : 1),
+                gain,
                 0.5 + 0.499 * cos(key * 26.9),
                 bend?.[0] || 0,
                 bend?.[1] || 0,

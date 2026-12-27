@@ -122,7 +122,7 @@ export function countryRide(crowd, alertCop) {
     wait = max(wait, 1.2)
     contact(reason)
     reply(
-      reason === 'stone'
+      reason === 'stone' || reason === 'rifle'
         ? '何しよっと、危なかよ！'
         : reason === 'car'
           ? '止まって！　ぶつかるよ！'
@@ -142,9 +142,9 @@ export function countryRide(crowd, alertCop) {
     }
     return true
   }
-  function stone(q) {
+  function stone(q, kind = 'stone') {
     if (!blocks(q.x, q.z, 0.1) || q.y < p.y || q.y > p.y + 1.85) return false
-    brake('stone')
+    brake(kind)
     return true
   }
   function horn() {

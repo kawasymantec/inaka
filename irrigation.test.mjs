@@ -25,6 +25,8 @@ try {
     paddyLevel,
     waterDepth,
     floodedBlock,
+    riceCover,
+    riceMask,
     paddyRadius,
     paddyHorizon,
   } = await vite.ssrLoadModule('/irrigation.js')
@@ -64,6 +66,18 @@ try {
   assert.equal(paddyLevel(84.7, 61), undefined)
   const h = paddyLevel(59.61, -46.51)
   assert.ok(h > ground(59.61, -46.51))
+  // The bund between two levels, the roadside edge, and a long northern
+  // terrace used to all have rice. Check roots, not just group centres.
+  for (const [x, z] of [
+    [60, -55.5],
+    [63.55, -51],
+    [-325, -986.5],
+  ]) {
+    assert.ok(riceCover(x, z) < 0.57)
+    assert.equal(riceMask(x, z, 1, 0) & (1 << 7), 0)
+  }
+  assert.equal(riceMask(59.61, -46.51, 1, 0), 0x7fff)
+  assert.equal(riceMask(-265.55, -315.18, 0, 1), 0x7fff)
   let covered = 0,
     flooded = 0,
     wetArea = 0,
@@ -109,6 +123,12 @@ try {
           ne = y - ground(i + 1, z)
         const sw = y - ground(i, z + 1),
           se = y - ground(i + 1, z + 1)
+        // No vertex in the raised rim can be used for rice, including
+        // isolated corners along a diagonal.
+        if (nw <= 0) assert.equal(riceCover(i, z), 0)
+        if (ne <= 0) assert.equal(riceCover(i + 1, z), 0)
+        if (sw <= 0) assert.equal(riceCover(i, z + 1), 0)
+        if (se <= 0) assert.equal(riceCover(i + 1, z + 1), 0)
         rim(a, b - 1, y, nw, ne)
         rim(a, b + 1, y, sw, se)
         rim(a - 1, b, y, nw, sw)

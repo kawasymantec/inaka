@@ -4,7 +4,18 @@ import { readDisplay } from './haruHome/display.js'
 import { readFair } from './fair/program.js'
 import { readFarmBest } from './farming/earnings.js'
 import { readFarmPlot } from './farming/rules.js'
+import { readBugs } from './bugs/record.js'
+import { wildSites } from './wildlife/sites.js'
+import { readFishing } from './fishing/record.js'
 import { readGardens } from './gardening/rules.js'
+function readQuarry(raw) {
+  return Object.fromEntries(
+    wildSites.map(({ id }) => {
+      const count = raw?.[id]
+      return [id, Number.isSafeInteger(count) && count > 0 ? count : 0]
+    }),
+  )
+}
 // Persist only known fields. Older saves, a full storage quota or a missing
 // feature must never prevent someone from starting the game.
 export const key = 'inaka-summer-v1'
@@ -22,6 +33,9 @@ export function readProgress(steps, errands) {
     farmBest: readFarmBest(),
     farmPlot: null,
     gardens: readGardens(),
+    fishing: readFishing(),
+    bugs: readBugs(),
+    quarry: readQuarry(),
     display: readDisplay(),
     visitedHome: false,
     tale: readTale(),
@@ -49,6 +63,9 @@ export function readProgress(steps, errands) {
     save.farmBest = readFarmBest(item.farmBest)
     save.farmPlot = readFarmPlot(item.farmPlot)
     save.gardens = readGardens(item.gardens)
+    save.fishing = readFishing(item.fishing)
+    save.bugs = readBugs(item.bugs)
+    save.quarry = readQuarry(item.quarry)
     save.display = readDisplay(item.display, save.pots)
     save.visitedHome = item.visitedHome === true
     if (Array.isArray(item.extras))

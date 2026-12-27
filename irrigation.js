@@ -10,6 +10,7 @@ const index = (x, z) => x + 800 + (z + 1400) * stride
 const east = 1,
   south = stride
 let levels
+let fieldCover
 // At range the coarser terrain must not pierce the thin water layer.
 // The flags follow the same four-metre blocks as the elevation model.
 const wetBlocks = new Uint8Array(350 * 500)
@@ -47,6 +48,59 @@ export function paddyRows(polygon) {
 
 const { max, min, floor, ceil, abs, round } = Math
 export const waterDepth = 0.046
+
+// The one-metre grading lattice distinguishes three pieces of land:
+// a flooded bed, the dry lip around it, and unirrigated hillside fields.
+// Interpolate on the very same diagonal as ground() and the terrain shader.
+export function riceCover(x, z) {
+  if (!fieldCover || x <= -799 || x >= 599 || z <= -1399 || z >= 599) return 0
+  const i = floor(x),
+    j = floor(z),
+    k = index(i, j)
+  const u = x - i,
+    v = z - j
+  if (!u && !v) return fieldCover[k]
+  const a = fieldCover[k + east],
+    b = fieldCover[k + south]
+  return u + v <= 1
+    ? fieldCover[k] * (1 - u - v) + a * u + b * v
+    : fieldCover[k + east + south] * (u + v - 1) + a * (1 - v) + b * (1 - u)
+}
+
+// Mark an apron around even the narrow diagonal banks and the corners of
+// adjoining parcels. Scan along each edge rather than its bounding box.
+function border(polygon) {
+  for (let i = 1; i < polygon.length; i++) {
+    const [x, z] = polygon[i - 1],
+      [X, Z] = polygon[i]
+    const n = max(1, ceil(4 * Math.hypot(X - x, Z - z)))
+    for (let h = 0; h <= n; h++) {
+      const a = x + ((X - x) * h) / n,
+        b = z + ((Z - z) * h) / n
+      for (let u = max(-799, ceil(a - 1)); u <= min(599, a + 1); u++)
+        for (let v = max(-1399, ceil(b - 1)); v <= min(599, b + 1); v++)
+          if ((u - a) ** 2 + (v - b) ** 2 <= 1) fieldCover[index(u, v)] = 0
+    }
+  }
+}
+
+export const hillSpacing = 0.2818
+// One bit per hill. The three near rows and both coarser meshes must
+// agree even if only a corner of the group lies above the waterline.
+export function riceMask(x, z, c, s) {
+  let mask = 0
+  for (let row = -1; row <= 1; row++) {
+    const a = x + s * row * rowSpacing,
+      b = z + c * row * rowSpacing
+    for (let j = -2; j <= 2; j++) {
+      const u = a + c * j * hillSpacing,
+        v = b - s * j * hillSpacing
+      if (riceCover(u, v) >= 0.57) mask |= 1 << (5 * (row + 1) + j + 2)
+    }
+  }
+  return mask
+}
+
 export function paddyLevel(x, z) {
   if (!levels || x <= -799 || x >= 599 || z <= -1399 || z >= 599) return
   const k = index(floor(x), floor(z))
@@ -166,6 +220,12 @@ export function irrigate(lots, trees = []) {
   // Batch adjacent squares on one level into strips. Because the bed at
   // the rim rises above the surface, the soil occludes the water naturally.
   const tiles = new Map()
+  // Tree exclusions have been baked into levels. Reuse that scratch
+  // buffer. A terrace vertex and its one-cell apron start out unplanted.
+  fieldCover = blocked.fill(1)
+  for (const k of sites)
+    for (const j of [k - south, k, k + south])
+      fieldCover[j - 1] = fieldCover[j] = fieldCover[j + 1] = 0
   let band = 0
   for (let i = 0; i < sites.length; i++) {
     if (i >= bands[band].end) band++
@@ -175,6 +235,7 @@ export function irrigate(lots, trees = []) {
       z = floor(k / stride) - 1400
     const target = h * 0.01 + bedOffset(k, h, x, z)
     adjustGround(x, z, target - ground(x, z))
+    if (target < h * 0.01) fieldCover[k] = 1
     if (
       h !== levels[k + east] ||
       h !== levels[k + south] ||
@@ -215,5 +276,7 @@ export function irrigate(lots, trees = []) {
     area += j - k
     ponds++
   }
+  for (const [, polygon, kind] of osm.fields)
+    if (kind === 'farmland') border(polygon)
   return { tiles, count, area, squares: sites.length, strips: ponds }
 }

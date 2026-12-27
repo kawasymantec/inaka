@@ -132,6 +132,7 @@ export function showDetails(batch, eye, frustum) {
     changed = 0
   loop: for (let i = 0; i < batch.count; i++) {
     const id = nearby ? nearby[i] : i
+    if (batch.hidden?.[id]) continue
     const k = id * 4
     const cx = centers[k],
       cy = centers[k + 1],

@@ -186,6 +186,7 @@ const masks = [
 export function glaze(mat, type = 'pane', style = 0) {
   mat.userData.reflects = true
   const patch = type === 'side' ? masks[style] : null
+  if (type !== 'truck') mat.userData.windowPane = patch || type
   mat.customProgramCacheKey = () => 'imari-' + type
   mat.onBeforeCompile = (shader) => {
     bindReflection(shader)

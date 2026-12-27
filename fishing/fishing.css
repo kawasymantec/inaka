@@ -1,0 +1,306 @@
+#fishing {
+  --edge: clamp(15px, 4vmin, 40px);
+  --sea: #99f0d9;
+  --ivory: #fff9e4;
+  --gold: #ffdb8a;
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  color: var(--ivory);
+  background: linear-gradient(
+    #061716ba,
+    transparent 24%,
+    transparent 60%,
+    #030e13a3
+  );
+  outline: none;
+  text-shadow: 0 1px 5px #091e28;
+  font-variant-numeric: tabular-nums;
+}
+#fishing,
+#fishing * {
+  touch-action: none;
+}
+#fishing button {
+  color: var(--ivory);
+  padding: 0 15px;
+  min-height: 44px;
+  font-size: 14px;
+  border: 1px solid #ffeecc8c;
+  background: #111e20cc;
+  border-radius: 30px;
+  -webkit-tap-highlight-color: transparent;
+}
+#fishing button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+#fishing kbd {
+  color: inherit;
+  padding: 3px 5px;
+  margin-left: 3px;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 600 11px/1 sans-serif;
+  opacity: 0.74;
+}
+@media (pointer: coarse) {
+  #fishing kbd {
+    display: none;
+  }
+}
+.fl-top,
+.fl-bottom {
+  display: flex;
+  position: absolute;
+  left: max(var(--edge), env(safe-area-inset-left));
+  right: max(var(--edge), env(safe-area-inset-right));
+  justify-content: space-between;
+  gap: 10px;
+}
+.fl-top {
+  top: max(var(--edge), env(safe-area-inset-top));
+  align-items: center;
+}
+.fl-title {
+  font: 800 clamp(24px, 4vmin, 37px)/1.24 var(--serif);
+  letter-spacing: 0.11em;
+}
+.fl-label {
+  font-size: 12px;
+  color: var(--sea);
+  margin-bottom: 4px;
+}
+.fl-title small {
+  font: 600 13px/1 sans-serif;
+  letter-spacing: 0.04em;
+}
+.fl-bottom {
+  bottom: max(calc(var(--edge) + 14px), env(safe-area-inset-bottom));
+  align-items: flex-end;
+}
+.fl-guide {
+  width: min(390px, 100%);
+  padding: 13px 16px;
+  background: linear-gradient(105deg, #091b20ed, #0b171bba);
+  border-left: 3px solid var(--sea);
+  border-radius: 1px 10px 10px 1px;
+  text-shadow: none;
+}
+#fish-status {
+  display: block;
+  font-size: clamp(16px, 2.6vmin, 23px);
+  line-height: 1.48;
+  color: var(--sea);
+  letter-spacing: 0.02em;
+}
+#fish-hint {
+  display: block;
+  font-size: 14px;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+#fishing #fish-action {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  background: var(--gold);
+  color: #281e0c;
+  font-size: clamp(16px, 2.5vmin, 21px);
+  border: 1px solid #fff0bd;
+  padding: 0;
+  width: clamp(88px, 17vmin, 124px);
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  box-shadow:
+    0 3px 17px #0006,
+    inset 0 0 0 4px #58320d0a;
+}
+#fishing #fish-action.fl-held,
+#fishing[data-phase='bite'] #fish-action {
+  background: var(--sea);
+}
+#fishing:is([data-phase='cast'], [data-phase='wait']) #fish-action {
+  background: #132827de;
+  color: var(--ivory);
+}
+.fl-meter,
+.fl-record,
+.fl-bite {
+  display: none;
+}
+#fishing[data-phase='fight'] .fl-meter {
+  display: block;
+}
+.fl-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.38;
+}
+.fl-caption strong {
+  color: var(--sea);
+}
+.fl-meter {
+  margin-top: 9px;
+}
+.fl-warn :is(#fish-hint, .fl-caption:first-child strong) {
+  color: #ffb376;
+}
+.fl-tension,
+.fl-progress,
+.fl-bite div {
+  height: 10px;
+  border-radius: 10px;
+  margin: 5px 0 13px;
+  position: relative;
+  background: linear-gradient(90deg, #ca9d66 30%, #65d6b5 30% 72%, #ef855c 72%);
+}
+.fl-tension i {
+  position: absolute;
+  height: 21px;
+  width: 6px;
+  left: 0;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px solid #162f37;
+  border-radius: 6px;
+  background: white;
+  box-shadow: 0 1px 5px #04212b80;
+}
+.fl-progress,
+.fl-bite div {
+  height: 5px;
+  background: #ffffff45;
+  margin: 12px 0 4px;
+}
+.fl-progress i,
+.fl-bite i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--sea);
+  border-radius: 6px;
+  transform-origin: left;
+}
+#fishing:is([data-phase='landed'], [data-phase='ready']) .fl-record {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid #ffffff3b;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-size: 12px;
+  line-height: 1.5;
+}
+.fl-record span {
+  white-space: pre;
+  text-align: center;
+}
+.fl-record span::first-line {
+  color: #cfddd7;
+  font-size: 11px;
+}
+.fl-record span + span {
+  border-left: 1px solid #ffffff30;
+}
+@media (max-height: 500px) {
+  .fl-record span {
+    white-space: nowrap;
+  }
+}
+#fishing[data-phase='landed'] #fish-status {
+  color: var(--gold);
+}
+#fishing[data-phase='bite'] .fl-bite {
+  display: block;
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-weight: bold;
+  white-space: nowrap;
+  padding: 11px 18px;
+  font-size: 18px;
+  border-radius: 11px;
+  background: #142125e3;
+}
+.fl-bite div {
+  margin-top: 6px;
+}
+@media (max-width: 510px), (max-height: 480px) {
+  .fl-guide {
+    padding: 9px 11px;
+  }
+  #fish-status {
+    font-size: 15px;
+  }
+  #fish-hint {
+    font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .fl-guide {
+    padding: 8px;
+  }
+  #fishing #fish-action {
+    width: 78px;
+    font-size: 15px;
+  }
+  #fish-status {
+    font-size: 14px;
+  }
+  #fish-hint {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  #fishing {
+    --edge: 10px;
+  }
+  .fl-guide {
+    width: min(355px, 70%);
+    padding: 7px 10px;
+  }
+  #fish-status {
+    line-height: 1.26;
+  }
+  #fish-hint {
+    line-height: 1.26;
+  }
+  .fl-meter {
+    margin-top: 5px;
+  }
+  .fl-meter .fl-tension {
+    margin: 4px 0 6px;
+  }
+  .fl-meter .fl-progress {
+    margin: 9px 0 3px;
+  }
+  #fishing[data-phase='fight'] .fl-caption:first-child {
+    display: none;
+  }
+  .fl-top {
+    align-items: flex-start;
+  }
+  .fl-title {
+    font-size: 21px;
+  }
+  .fl-label {
+    margin-bottom: 0;
+  }
+  #fishing .fl-record {
+    margin-top: 4px;
+    padding-top: 3px;
+  }
+  .fl-bottom {
+    bottom: max(21px, env(safe-area-inset-bottom));
+  }
+}

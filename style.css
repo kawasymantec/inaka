@@ -1165,9 +1165,17 @@ body:has(#overlay:not([hidden]) .dialogue)
   visibility: hidden;
 }
 
+body.river-fishing #hud,
 body.scenic #hud {
   background: none;
 }
+body.river-fishing #hud > :not(#credit),
+body.catch-bugs #hud > :not(#mobile, #mapButton, #credit, #status),
+body.catch-bugs #mobile > :not(#stick),
+body.roaming-rifle
+  #hud
+  > :not(#mobile, #mapButton, #credit, #status, #wanted, #reaction),
+body.roaming-rifle #mobile > :not(#stick),
 body.scenic #hud > :not(#credit, #mobile),
 body.scenic #mobile > :not(#stick),
 body.scenic #toast {

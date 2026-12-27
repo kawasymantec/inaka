@@ -2,6 +2,7 @@
 // strips of rice. R holds the tyre marks. G is the lighter bend underneath
 // the chassis. These recover separately when the truck has moved on.
 import * as T from 'three'
+import { bindBrowse, browseShader } from './wildlife/trample.js'
 
 const size = 256,
   scale = 8
@@ -127,17 +128,19 @@ export function wheelTracks() {
 
 export const tracks = wheelTracks()
 export function bindTracks(shader) {
+  bindBrowse(shader)
   shader.uniforms.trackArea = { value: tracks.area }
   shader.uniforms.trackMap = { value: tracks.texture }
 }
 export const trackShader = `
+${browseShader}
 uniform sampler2D trackMap;
 uniform vec4 trackArea;
 float compression(vec2 p) {
   vec2 uv=(p-trackArea.xy)*trackArea.z;
   float edge=max(abs(uv.x-.5),abs(uv.y-.5));
-  if(trackArea.w==0.||edge>=.5) return 0.;
+  if(trackArea.w==0.||edge>=.5) return browse(p);
   vec2 pressure=textureLod(trackMap,uv,0.).rg;
-  return max(pressure.x,pressure.y)*(1.-smoothstep(.39,.5,edge));
+  return max(browse(p),max(pressure.x,pressure.y)*(1.-smoothstep(.39,.5,edge)));
 }
 `

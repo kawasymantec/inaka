@@ -1,0 +1,220 @@
+#roaming-rifle {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #fffaed;
+  text-shadow: 0 1px 4px #060c11a8;
+  --rr-lens: 41vmin;
+  --rr-edge: max(16px, min(2.6vmin, 32px));
+}
+body.roaming-rifle > canvas {
+  cursor: crosshair;
+}
+#roaming-rifle .rr-cross,
+#roaming-rifle .rr-scope,
+#roaming-rifle .rr-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+#roaming-rifle .rr-cross {
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(0 0 1px #090b09) drop-shadow(0 0 2px #10100b);
+  stroke-width: 1.4;
+  color: #fff5c9;
+}
+#roaming-rifle .rr-scope {
+  width: calc(2 * var(--rr-lens));
+  height: calc(2 * var(--rr-lens));
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 3vmin #0c1116bd,
+    0 0 0 2px #cab38d73,
+    0 0 0 7px #0a1115c9,
+    0 0 0 125vmax #060b105e;
+  border: 1px solid #0b1517e5;
+}
+#roaming-rifle .rr-scope::before,
+#roaming-rifle .rr-scope::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    #0a0e10 0,
+    #080b0eab calc(50% - 17px),
+    transparent calc(50% - 17px) calc(50% + 17px),
+    #080b0eab calc(50% + 17px),
+    #0a0e10
+  );
+  filter: drop-shadow(0 0.5px 0 #e5eef850);
+}
+#roaming-rifle .rr-scope::after {
+  transform: rotate(90deg);
+}
+#roaming-rifle .rr-pulse {
+  width: 65vmin;
+  height: 65vmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    #fff4c697,
+    #fbc27257 30%,
+    #ffd48900 94%
+  );
+}
+#roaming-rifle .rr-stock {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  left: max(var(--rr-edge), env(safe-area-inset-left));
+  top: max(var(--rr-edge), env(safe-area-inset-top));
+  background: var(--glass);
+  padding: 8px 13px 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+}
+#roaming-rifle .rr-stock b {
+  font: 700 18px/1.2 var(--serif);
+  letter-spacing: 0.12em;
+}
+#roaming-rifle .rr-stock span {
+  color: #ffe4a7;
+  padding-left: 10px;
+  border-left: 1px solid #fff4;
+}
+#roaming-rifle .rr-stock i {
+  position: absolute;
+  background: var(--gold);
+  inset: auto 0 0;
+  height: 2px;
+  transform-origin: left;
+}
+#roaming-rifle .rr-controls {
+  position: absolute;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  right: max(var(--rr-edge), env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#roaming-rifle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  gap: 9px;
+  color: inherit;
+  padding: 11px 16px;
+  font-size: 15px;
+  border-radius: 32px;
+  border: 1px solid #fffb;
+  background: #14242ac7;
+  box-shadow: 0 2px 10px #080f152c;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+#roaming-rifle button kbd {
+  color: inherit;
+  border-color: currentColor;
+  margin: 0;
+  background: none;
+  opacity: 0.82;
+}
+#roaming-rifle button[data-act='shoot'] {
+  background: #ffce65e8;
+  color: #322714;
+  font-size: 17px;
+}
+#roaming-rifle button[aria-pressed='true'] {
+  background: #173740e6;
+  color: #ffe2a5;
+  border-color: currentColor;
+}
+#roaming-rifle button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+#roaming-rifle button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 4px;
+}
+@media (pointer: coarse), (max-width: 860px) {
+  #roaming-rifle .rr-stock {
+    font-size: 11px;
+    padding: 7px 10px 8px;
+    gap: 7px;
+  }
+  #roaming-rifle .rr-stock b {
+    font-size: 15px;
+  }
+  #roaming-rifle .rr-stock span {
+    padding-left: 7px;
+  }
+  #roaming-rifle .rr-controls {
+    display: grid;
+    grid-template-columns: 58px 74px;
+    align-items: end;
+    justify-items: center;
+    gap: 8px;
+    right: max(19px, env(safe-area-inset-right));
+  }
+  #roaming-rifle button {
+    width: 58px;
+    height: 58px;
+    font-size: 13px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #roaming-rifle button kbd {
+    display: none;
+  }
+  #roaming-rifle button[data-act='shoot'] {
+    width: 74px;
+    height: 74px;
+    font-size: 15px;
+  }
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  #roaming-rifle .rr-controls {
+    display: flex;
+    gap: 7px;
+    bottom: max(21px, env(safe-area-inset-bottom));
+  }
+  #roaming-rifle button[data-act='shoot'] {
+    width: 64px;
+    height: 64px;
+  }
+  #roaming-rifle button {
+    width: 52px;
+    height: 52px;
+  }
+}
+/* Keep Haru and the animal clear of the thumb controls in portrait. */
+@media (orientation: portrait) {
+  body.roaming-rifle #mapButton {
+    top: max(65px, calc(env(safe-area-inset-top) + 56px));
+    bottom: auto;
+    left: max(20px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+  body.roaming-rifle #mini {
+    width: clamp(62px, 20vw, 95px);
+    border-width: 2px;
+  }
+  body.roaming-rifle #district {
+    font-size: 10px;
+  }
+  body.roaming-rifle #stick {
+    opacity: 0.56;
+  }
+  body.roaming-rifle #stick:active {
+    opacity: 1;
+  }
+}

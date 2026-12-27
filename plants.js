@@ -1,5 +1,11 @@
 import { variedSurfaceShader } from './groundPattern.js'
-import { paddyRows, paddyLevel, rowSpacing, rowInset } from './irrigation.js'
+import {
+  paddyRows,
+  paddyLevel,
+  rowSpacing,
+  rowInset,
+  riceMask,
+} from './irrigation.js'
 import { nearRice } from './riceLeaves.js'
 import { bankFans } from './gardenBanks.js'
 import { closePlants, groundZoom, plantFocus } from './gardenFlowers.js'
@@ -224,11 +230,16 @@ riceTufts.onBeforeCompile = (shader) => {
   shader.uniforms.time = time
   shader.uniforms.observer = { value: camera.position }
   shader.vertexShader =
-    'uniform vec3 observer;uniform float time;attribute vec4 hill;attribute vec2 slope;attribute float row;varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
+    'uniform vec3 observer;uniform float time;attribute vec4 hill;attribute vec2 slope;attribute float row;attribute float planted;flat varying int keep;varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
   #include <begin_vertex>
+  // Each atlas strip depicts five clumps. The transverse strip passes
+  // through the three centre clumps, so its end pairs share one bit.
+  int flags=int(planted);
+  keep=row<3. ? ((flags >> (5*int(row))) & 31) :
+      (3*((flags >> 2)&1) + 4*((flags >> 7)&1) + 24*((flags >> 12)&1));
   float c=cos(hill.w),s=sin(hill.w);
   drill=vec4(s,c,dot(hill.xz,vec2(s,c)),hill.y+.046);
   vec3 key=fract(vec3(hill.xzx)*vec3(.1873,.3763,.2187)+row*.3579);
@@ -258,13 +269,17 @@ riceTufts.onBeforeCompile = (shader) => {
     )
   shader.fragmentShader =
     trackShader +
-    'varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
+    'flat varying int keep;varying vec4 crop;varying vec4 cell;varying vec4 drill;\n' +
     shader.fragmentShader
       .replace(
         '#include <map_fragment>',
         `
     vec2 q=vMapUv;
     q.x-=q.y*(1.-q.y)*crop.z*.83;
+    // Test before mirroring the artwork so that the clipped edge always
+    // faces the same bank, independent of the randomly selected variant.
+    int clump=int(clamp(q.x*5.,0.,4.));
+    if((keep & (1 << clump))==0)discard;
     q.x=mix(q.x,1.-q.x,crop.w);
     vec2 atlas=(clamp(q,.008,.992)+cell.xy)*.5;
     vec4 stem=texture2D(map,atlas,.21);
@@ -288,7 +303,7 @@ riceTufts.onBeforeCompile = (shader) => {
     diffuseColor.a*=stem.a*(1.+.31*farField-.21*gaps)*(1.-.79*open);
     // A 1.475 m strip can span both tracks. Trim the silhouette at the
     // actual fragment instead of pressing only the ends of the strip.
-    if(trackArea.w>0. && length(vViewPosition)<48.){
+    if((trackArea.w>0. || browseArea.w>0.) && length(vViewPosition)<48.){
       vec2 pt=cameraPosition.xz-worldEye.xz*length(vViewPosition);
       float bent=compression(pt);
       diffuseColor.a*=1.-smoothstep(1.05,1.16,q.y+1.13*bent);
@@ -798,7 +813,9 @@ export function riceFields() {
           if (roadMargin(x, z) > -0.83 || riverMargin(x, z) > -0.47) continue
           if (plantRoom(x, z) < 1.17) continue
           const k = Math.floor(x / 37) * 1000 + Math.floor(z / 37)
-          if (!rows.has(k)) rows.set(k, { roots: [], slope: [] })
+          const mask = riceMask(x, z, c, s)
+          if (!mask) continue
+          if (!rows.has(k)) rows.set(k, { roots: [], slope: [], masks: [] })
           const row = rows.get(k)
           const turn = bearing
           const y = ground(x, z),
@@ -828,13 +845,14 @@ export function riceFields() {
           }
           row.roots.push(x, floor, z, turn)
           row.slope.push(dx, dz)
+          row.masks.push(mask)
         }
       }
     }
   }
   refreshHills = nearRice(rows, time, dewShader)
   planted = rows
-  for (const { roots, slope } of rows.values()) {
+  for (const { roots, slope, masks } of rows.values()) {
     const geo = new T.InstancedBufferGeometry()
     geo.setIndex(template.index)
     for (const [key, value] of Object.entries(template.attributes))
@@ -842,6 +860,10 @@ export function riceFields() {
     geo.instanceCount = roots.length / 4
     const hill = new T.InstancedBufferAttribute(new Float32Array(roots), 4)
     geo.setAttribute('hill', hill)
+    geo.setAttribute(
+      'planted',
+      new T.InstancedBufferAttribute(new Uint16Array(masks), 1),
+    )
     geo.setAttribute(
       'slope',
       new T.InstancedBufferAttribute(new Float32Array(slope), 2),

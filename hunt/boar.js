@@ -333,10 +333,12 @@ export function createBoar(parent) {
       time,
       alert,
       fall = 0,
+      placement = null,
     ) {
-      const point = clearing(side, depth)
+      const point = placement || clearing(side, depth)
       base.position.set(point.x, ground(point.x, point.z), point.z)
       base.rotation.y =
+        placement?.yaw ??
         huntSite.yaw + (direction < 0 ? PI : 0) + 0.22 * cos(side * 0.51)
       const rise = floor(0.5, 0) - floor(-0.5, 0),
         slope = floor(0, 0.5) - floor(0, -0.5)

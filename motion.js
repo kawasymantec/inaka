@@ -197,14 +197,16 @@ export function createMotion(actor) {
   }
   // Rotate with smaller adjusting steps. Stop before changing direction on
   // a tight U-turn. Keep some weight moving through a shallow bend.
-  function move(dt, x, z, stumble, advance) {
+  function move(dt, x, z, stumble, advance, facing = null) {
     if (!(hypot(p.x - lastX, p.z - lastZ) < 1)) reset()
     const input = hypot(x, z)
     if (input > 0.04) {
       heading = atan2(-x, -z)
       still = 0
     } else still += dt
-    if (cast < 0.48) heading = aim
+    // A drawn rifle permits sidesteps while facing the reticle.
+    if (facing !== null) heading = facing
+    else if (cast < 0.48) heading = aim
     const delta = angle(heading - g.rotation.y)
     const rate = clamp(delta * 12, -6.4, 6.4)
     turnRate = damp(turnRate, rate, 20, dt)

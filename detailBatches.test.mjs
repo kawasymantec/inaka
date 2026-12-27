@@ -99,3 +99,42 @@ console.log('Detail views checked', views)
     assert.ok(batch.object.count <= batch.object.instanceMatrix.count)
   }
 }
+
+// Clear a single source slot of a compacted display. An unmoved camera
+// must lose exactly that cup or shadow, even when the view is saturated.
+// Turning away and returning must not put the missing piece back.
+{
+  const geometry = new T.BoxGeometry(0.26, 0.17, 0.26)
+  const list = Array.from({ length: 64 }, (_, i) => ({
+    geometry,
+    material,
+    matrixWorld: new T.Matrix4().makeTranslation(
+      i < 5 ? 0 : i * 3,
+      1,
+      -2 - i * 0.32,
+    ),
+  }))
+  const batch = detailBatch(list, 8)
+  batch.hidden = new Uint8Array(list.length)
+  const frustum = new T.Frustum()
+  function visible(x) {
+    camera.position.set(x, 1, 0)
+    camera.rotation.y = 0
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    )
+    showDetails(batch, camera.position, frustum)
+    return [...batch.active.slice(0, batch.object.count)]
+  }
+  assert.deepEqual(visible(0), [1, 2, 3, 4, 5])
+  batch.hidden[1] = 1
+  assert.deepEqual(visible(0), [1, 3, 4, 5])
+  visible(36)
+  assert.deepEqual(visible(0), [1, 3, 4, 5])
+  batch.hidden[1] = 0
+  assert.deepEqual(visible(0), [1, 2, 3, 4, 5])
+}
