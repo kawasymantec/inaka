@@ -10,6 +10,7 @@ import { openWorkshop } from './workshop.js'
 import { setSchoolDays } from './schoolDays.js'
 import { homeSite, tvSite } from './haruHome/plot.js'
 import { createStay } from './haruHome/stay.js'
+import { openingScreen } from './hakuji/loading.js'
 import { createScore } from './hakuji/score.js'
 import { createPortrait } from './tale/portrait.js'
 import { createPrologue } from './prologue/index.js'
@@ -1674,9 +1675,14 @@ async function beginEpisode() {
   audio.environment(t, 1000, 1, 1)
   audio.fairAmbience()
   audio.cascade(Infinity, 0)
-  notify('白磁一号　通信回線を接続中…', 9000)
-  // Start fetching the TV cue while the 3D episode loads, only on demand.
+  const token = new AbortController()
   const score = audio.machinery(createScore)
+  const screen = openingScreen(() => {
+    token.abort()
+    score.dispose()
+    screen.remove()
+    restore('quit')
+  })
   function restore(result) {
     episode = null
     if (before.young && !hero.young) setSchoolDays(hero, car, true)
@@ -1712,16 +1718,12 @@ async function beginEpisode() {
     )
   }
   try {
-    // With a cold cache give the TV cue a head start, without making
-    // playback depend on sound or a fast connection.
-    const [{ playEpisode }] = await Promise.all([
-      import('./hakuji/episode.js'),
-      Promise.race([score.ready, new Promise((done) => setTimeout(done, 1400))]),
-    ])
-    if (mode !== 'hakuji') return score.dispose()
+    // Fetch both music banks alongside the chapter, only on demand.
+    score.preload()
+    const { prepareEpisode, playEpisode } = await import('./hakuji/episode.js')
+    if (token.signal.aborted) return
     if (before.young) setSchoolDays(hero, car, false)
-    $('toast').textContent = ''
-    episode = playEpisode({
+    const args = {
       hero,
       score,
       camera,
@@ -1729,10 +1731,19 @@ async function beginEpisode() {
       render,
       sound: audio,
       exit: restore,
-    })
+      signal: token.signal,
+      progress: screen.update,
+    }
+    const session = await prepareEpisode(args)
+    if (token.signal.aborted) return
+    episode = playEpisode({ ...args, session })
+    screen.remove()
     then = performance.now()
   } catch (error) {
+    if (token.signal.aborted) return
+    token.abort()
     score.dispose()
+    screen.remove()
     console.error(error)
     restore('error')
   }

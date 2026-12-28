@@ -1349,3 +1349,65 @@ body.scenic #stick:active {
     height: 54px;
   }
 }
+
+/* Opaque while the episode renders its first frames behind the menu. */
+#hj-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#84e2ff06 1px, transparent 1px) center / 100% 32px,
+    linear-gradient(90deg, #84e2ff06 1px, transparent 1px) center / 32px 100%,
+    radial-gradient(ellipse at 50% 40%, #143042, #061018 76%);
+  outline: none;
+}
+#hj-loading > div {
+  width: min(80vw, 380px);
+}
+#hj-loading small {
+  color: #91e9de;
+  font: 600 11px monospace;
+  letter-spacing: 0.14em;
+}
+#hj-loading h2 {
+  margin: 10px 0 clamp(20px, 6vh, 64px);
+  font: bold clamp(25px, 6vw, 36px) var(--serif);
+  letter-spacing: 0.08em;
+}
+#hj-loading [role='status'] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+}
+#hj-loading b {
+  font: bold 16px monospace;
+  color: var(--gold);
+}
+#hj-loading progress {
+  appearance: none;
+  display: block;
+  height: 5px;
+  width: 100%;
+  margin: 12px 0 clamp(18px, 5vh, 40px);
+  background: #284350;
+  accent-color: #91e9de;
+  border: none;
+}
+#hj-loading progress::-webkit-progress-bar {
+  background: #284350;
+}
+#hj-loading progress::-webkit-progress-value {
+  background: #91e9de;
+}
+#hj-loading button {
+  display: block;
+  margin: auto;
+  height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+  border: 1px solid #a0bed166;
+  border-radius: 6px;
+}

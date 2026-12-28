@@ -253,10 +253,13 @@ function windBell() {
     dispose: shot.dispose,
   }
 }
-function failing() {
-  const pod = buildPod()
+function failing({ session }) {
+  const pod = session?.pod ?? buildPod()
   return {
     ...pod,
+    dispose() {
+      if (!session?.pod) pod.dispose()
+    },
     frame(n, t, d) {
       pod.emergency(t, t / d)
     },
@@ -274,10 +277,35 @@ function setFor(n) {
   return createFieldFilm
 }
 
+function release(sets, key) {
+  const set = sets.get(key)
+  if (set.dispose) set.dispose()
+  else releaseSet(set.scene)
+  sets.delete(key)
+}
+
+export function releaseOpening(sets) {
+  for (const key of sets.keys()) release(sets, key)
+}
+
+// Sample only the 3D action. No reel clock, sound, titles, or irreversible
+// events (in particular, never play the stomp in cut 8 during preparation).
+export function previewNews(props, sets, n, t) {
+  const make = setFor(n)
+  if (!sets.has(make)) sets.set(make, make({ ...props, name: 'news' }))
+  const set = sets.get(make)
+  if (set.camera) {
+    set.camera.aspect = innerWidth / innerHeight
+    set.camera.updateProjectionMatrix()
+  }
+  set.frame(n, t, frames[n][0], 0)
+  return set
+}
+
 export function createReel(props) {
   const { host, name, sfx, fx, finish } = props
   const cuts = reels[name],
-    sets = new Map()
+    sets = name === 'news' && props.session ? props.session.opening : new Map()
   const frame = document.createElement('div')
   frame.className = 'hj-reel'
   frame.innerHTML =
@@ -295,12 +323,6 @@ export function createReel(props) {
     cue = 0,
     active = null,
     lines
-  function release(key) {
-    const set = sets.get(key)
-    if (set.dispose) set.dispose()
-    else releaseSet(set.scene)
-    sets.delete(key)
-  }
   function next() {
     if (end) return
     titles?.hide()
@@ -313,7 +335,7 @@ export function createReel(props) {
     }
     active = null
     for (const key of sets.keys())
-      if (!cuts.slice(i).some((id) => setFor(id) === key)) release(key)
+      if (!cuts.slice(i).some((id) => setFor(id) === key)) release(sets, key)
     n = cuts[i]
     sec = cue = 0
     // The first full-body shot is the musical entrance, even when the
@@ -409,7 +431,7 @@ export function createReel(props) {
     dispose() {
       end = true
       active = null
-      for (const key of sets.keys()) release(key)
+      releaseOpening(sets)
       frame.remove()
     },
   }

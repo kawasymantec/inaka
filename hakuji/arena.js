@@ -1,6 +1,7 @@
 // A self-contained stage keeps the damage to the evacuation zone out of the
 // regular town's saved obstacle map. Units are metres, +Y is up.
 import * as T from 'three'
+import { retainTexture, isRetained } from './releaseSet.js'
 import { sites } from './support.js'
 import { buildBatteries } from './batteries.js'
 import { stormLight, stormSky } from './storm.js'
@@ -126,7 +127,7 @@ function sunset(scene, load, thunder) {
   )
   sky.renderOrder = 3000
   scene.add(sky)
-  return { sky, weather }
+  return { sky, weather, shadow: sun.shadow }
 }
 
 // Thin backlit rice retains a warm translucent tip, but the sun must be
@@ -246,17 +247,45 @@ function rice(scene, launch, rng, clock, weather) {
   return plants
 }
 
-// Keep only the source textures for the life of this episode. Returning to
-// the field after a close-up must not show an empty sky for a frame. Once
-// decoded, clones share image data and can be disposed with individual sets.
+// Standalone sets can still use the synchronous loader. The episode waits
+// for decoding, then owns its samplers independently of the town's copies.
+const valleyFiles = ['yama', 'peak', 'land3', 'shop0', 'maple']
 export function warmValley() {
   const loader = new T.TextureLoader(new T.LoadingManager())
   return new Map(
-    ['yama', 'peak', 'land3', 'shop0', 'maple'].map((id) => [
-      id,
-      loader.load('./' + id + '.webp'),
-    ]),
+    valleyFiles.map((id) => [id, loader.load('./' + id + '.webp')]),
   )
+}
+
+export async function prepareValley(cachedPhoto) {
+  const loader = new T.TextureLoader(new T.LoadingManager())
+  const sources = await Promise.all(
+    valleyFiles.map(async (id) => {
+      let texture = cachedPhoto(id)
+      if (texture?.image) {
+        // The world has its own wrapping, repeats and lifetime.
+        texture = new T.Texture(texture.image)
+      } else {
+        try {
+          texture = await loader.loadAsync('./' + id + '.webp')
+        } catch {
+          // A missing picture should not strand the player on the TV screen.
+          texture = new T.DataTexture(
+            new Uint8Array([114, 127, 110, 255]),
+            1,
+            1,
+          )
+        }
+      }
+      await texture.image?.decode?.().catch(() => {})
+      texture.wrapS = texture.wrapT = T.RepeatWrapping
+      texture.colorSpace = T.SRGBColorSpace
+      texture.anisotropy = 4
+      texture.needsUpdate = true
+      return [id, retainTexture(texture)]
+    }),
+  )
+  return new Map(sources)
 }
 
 export function createArena(
@@ -275,13 +304,14 @@ export function createArena(
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   function load(id) {
     const source = valley.get(id)
+    if (isRetained(source)) return source
     const t = source.image ? source.clone() : source
     t.wrapS = t.wrapT = T.RepeatWrapping
     t.colorSpace = T.SRGBColorSpace
     t.anisotropy = 4
     return t
   }
-  const { sky, weather } = sunset(scene, load, thunder)
+  const { sky, weather, shadow } = sunset(scene, load, thunder)
   const { setStorm } = weather
   setStorm(storm)
   const water = new T.MeshPhongMaterial({
@@ -1039,6 +1069,7 @@ export function createArena(
     debris,
     restore,
     sky,
+    shadow,
     setStorm,
     plant,
     travel,

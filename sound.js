@@ -149,9 +149,9 @@ let insects,
   meadow,
   shower,
   rainStarted = false
-async function clip(name) {
+async function clip(name, signal) {
   try {
-    const response = await fetch('./' + name + '.mp3')
+    const response = await fetch('./' + name + '.mp3', { signal })
     if (!response.ok) return
     return await ctx.decodeAudioData(await response.arrayBuffer())
   } catch {
@@ -528,11 +528,11 @@ export function cascade(distance, pan, insideCar = false) {
 
 // The episode supplies its mixer so walking in the village never loads it.
 // Keep voice, ambience and effects on the same unlocked device and mute bus.
-export function machinery(factory) {
+export function machinery(factory, signal) {
   return factory({
     ctx,
     output: gain,
-    load: clip,
+    load: (name) => clip(name, signal),
     noise,
     muted: () => muted || document.hidden,
   })

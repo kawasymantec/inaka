@@ -39,8 +39,8 @@ const inspection = [
   [4.94, 'lock', 1.04, -0.16],
   [5, 'armor', 0.73, -0.18],
 ]
-export function createCockpit({ host, sound, fx, finish }) {
-  const pod = buildPod()
+export function createCockpit({ host, sound, fx, finish, session }) {
+  const pod = session?.pod ?? buildPod()
   const { camera, scene, marks, toggles } = pod
   const display = createBootDisplay()
   const check = createLimbCheck(pod.map)
@@ -466,6 +466,7 @@ export function createCockpit({ host, sound, fx, finish }) {
       display.dispose()
       feed.dispose()
       deck.dispose()
+      if (!session?.pod) pod.dispose()
     },
   }
 }

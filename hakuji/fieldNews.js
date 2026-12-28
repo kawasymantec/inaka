@@ -142,12 +142,50 @@ function equipment(scene) {
   done()
   return { cart, lamp, pole }
 }
+// The low tracking camera only sees part of the rice. Split the very large
+// single batch by paddy section so Three can discard plants outside the shot.
+// Share the original blade geometry, gust shader, poses and per-plant colours.
+function sectionRice(scene, crops) {
+  const sections = new Map()
+  const matrix = new T.Matrix4(),
+    color = new T.Color()
+  for (let i = 0; i < crops.count; i++) {
+    crops.getMatrixAt(i, matrix)
+    const x = Math.floor(matrix.elements[12] / 8)
+    const z = Math.floor(matrix.elements[14] / 8)
+    const key = x + '/' + z
+    if (!sections.has(key)) sections.set(key, [])
+    sections.get(key).push(i)
+  }
+  for (const indices of sections.values()) {
+    const patch = new T.InstancedMesh(
+      crops.geometry,
+      crops.material,
+      indices.length,
+    )
+    indices.forEach((index, offset) => {
+      crops.getMatrixAt(index, matrix)
+      crops.getColorAt(index, color)
+      patch.setMatrixAt(offset, matrix)
+      patch.setColorAt(offset, color)
+    })
+    patch.receiveShadow = true
+    patch.computeBoundingSphere()
+    // Keep bent tips in view when the pressure wave sweeps through.
+    patch.boundingSphere.radius += 1.4
+    scene.add(patch)
+  }
+  scene.remove(crops)
+  crops.dispose()
+}
+
 export function arrival(context) {
   const { scene, arena, monster, bloom, fx, look, shake, tmp } = context
   const { cart, lamp, pole } = equipment(scene)
   const house = arena.homes.find((h) => h.x === 10 && h.z === -5)
   const crush = stomp(context, house, cart)
   const gust = { value: 0 }
+  sectionRice(scene, arena.crops)
   const material = arena.crops.material
   const shade = material.onBeforeCompile
   material.customProgramCacheKey = () => 'hakuji-field-gust'
@@ -168,6 +206,12 @@ export function arrival(context) {
   }
   return (n, t, u, dt) => {
     const { root, anchors, update } = monster
+    // The directional light and buildings are still until impact. Refresh
+    // the shadow map once after the preview and resume motion with debris.
+    const moving = n > 6 || (n === 6 && t >= 0.47)
+    const shadow = arena.shadow
+    if (!moving && (shadow.autoUpdate || !shadow.map)) shadow.needsUpdate = true
+    shadow.autoUpdate = moving
     root.visible = n >= 7
     cart.visible = n === 8
     pole.visible = n === 9

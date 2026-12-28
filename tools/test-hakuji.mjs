@@ -1,6 +1,7 @@
 import { playTest } from './game-test.mjs'
 import assert from 'node:assert/strict'
 import { support } from '../hakuji/support.js'
+import { banks } from '../hakuji/soundBank.js'
 import { theft } from '../hakuji/battleRules.js'
 
 // Advance simulation time only. Inputs go through the same DOM pointers,
@@ -29,7 +30,17 @@ const harness = `
   }
   return this.pose()
  },
- show(){episode?.update(.001)}
+ show(){episode?.update(.001)},
+ drawFirst(){
+   const before=new Set(renderer.info.programs)
+   const geometries=renderer.info.memory.geometries
+   episode.update(.001)
+   return {
+     n:Number(document.querySelector('.hj-reel').dataset.cut),
+     newShaders:renderer.info.programs.filter(p=>!before.has(p)).length,
+     newGeometry:renderer.info.memory.geometries-geometries
+   }
+ }
 `
 await playTest(
   {
@@ -109,6 +120,7 @@ await playTest(
     const start = async () => {
       await tap('#panel .primary')
       await wait('news')
+      assert.equal(await page.locator('#hj-loading').count(), 0)
       await page.locator('.hj-reel[data-cut]').waitFor()
       assert.equal(await page.locator('.hj-reel img').count(), 0)
     }
@@ -139,13 +151,47 @@ await playTest(
     }
     assert.deepEqual(await page.evaluate(() => game.tv()), ['tv', 'television'])
     const first = await record()
+    // Aborting after the real village shot was built must restore its
+    // camera and player, and never start an abandoned reel on retry.
+    await tap('#panel .primary')
+    await page.waitForFunction(
+      () => document.querySelector('#hj-loading progress')?.value >= 40,
+    )
+    await shot('hj-loading', false)
+    await tap('#hj-loading button')
+    assert.equal(await page.locator('#hj-loading,#hakuji').count(), 0)
+    assert.deepEqual(await record(), first)
+    assert.deepEqual(await page.evaluate(() => window.bgm), [])
+    await tap('#use')
+    const requests = []
+    page.on('request', (r) => {
+      const file = new URL(r.url()).pathname.split('/').at(-1)
+      if (/^(news|sortie)\.bin$|\.mp3$/.test(file)) requests.push(file)
+    })
     await start()
     await playing(23)
+    const files = [
+      'news.bin',
+      'sortie.bin',
+      ...Object.keys(banks).map((name) => name + '.mp3'),
+    ]
+    for (const name of files)
+      assert.equal(requests.filter((f) => f === name).length, 1, name)
+    const beforeNews = requests.length
     await music('新たな危険')
     await snap('news')
-    for (let index = 1; index < 6; index++) await press('Enter')
-    assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 23)
-    await press('Enter')
+    for (let n = 2; n <= 7; n++) {
+      await press('Enter')
+      if (n === 6)
+        assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 23)
+      if (n >= 5) {
+        const frame = await page.evaluate(() => game.drawFirst())
+        console.log('opening', frame)
+        assert.equal(frame.n, n)
+        assert.equal(frame.newGeometry, 0)
+        assert.ok(frame.newShaders <= 2)
+      }
+    }
     await playing(56)
     await music('進撃')
     await sit()
@@ -266,6 +312,7 @@ await playTest(
     await phase('fight')
     await playing(99)
     await music('crisis')
+    assert.deepEqual(requests.slice(beforeNews), [])
     await snap('battle')
     await tap('.hk-view')
     await at(0.11)

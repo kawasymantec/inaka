@@ -1,6 +1,7 @@
 import { smooth, support } from './support.js'
 import { openSky } from './finishes.js'
 import * as T from 'three'
+import { disposeLocal } from './releaseSet.js'
 import { createMecha, createBeast } from './models.js'
 import { mesh, novaGate, beam } from './fieldGate.js'
 import { createSalvo } from './salvo.js'
@@ -66,6 +67,7 @@ function sparks(scene) {
   }
 }
 export function createBattle({
+  session,
   host,
   renderer,
   finish,
@@ -133,7 +135,7 @@ export function createBattle({
   function switchView() {
     if (sim.mode !== 'fight') return cockpit
     if (!deck) {
-      deck = createFlightDeck(host, 'fight')
+      deck = createFlightDeck(host, 'fight', session?.pod)
       visor = new T.PerspectiveCamera(68, camera.aspect, 0.16, camera.far)
       // Only the forearms can enter the field of view of the head camera.
       // Separate layers preserve the complete suit for all exterior shots.
@@ -485,7 +487,7 @@ export function createBattle({
           if (u.value?.isTexture) resources.add(u.value)
       }
     })
-    for (const entry of resources) entry.dispose()
+    for (const entry of resources) disposeLocal(entry)
     scene.clear()
   }
   update(0, true)

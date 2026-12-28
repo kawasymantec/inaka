@@ -18,28 +18,47 @@ async function readBank(url, signal) {
 export function createScore({ ctx, output }, read = readBank) {
   const token = new AbortController()
   const voices = new Set()
-  let bank, bytes, prepared, current, playing
+  const banks = new Map()
+  const prepared = new Map()
+  let loading, current, playing
   let paused = false,
     volume = 1,
     position = 0
   const bus = ctx?.createGain()
   bus?.connect(output)
 
-  // Keep just the current cue and one decoded look-ahead. A slow connection
-  // must never block the film or bring back music from a skipped scene.
+  // A failed download is cached too. Don't retry it at a scene change.
+  function download(url) {
+    if (!banks.has(url)) {
+      const bytes = Promise.resolve()
+        .then(() => !token.signal.aborted && read(url, token.signal))
+        .catch(() => null)
+      banks.set(url, bytes)
+    }
+    return banks.get(url)
+  }
+
+  // Keep the opening and its immediate successor decoded before playback.
+  // Later music stays compressed until the previous scene is running.
+  async function preload() {
+    if (!ctx || token.signal.aborted) return
+    loading ??= Promise.all([
+      ready,
+      prepare('invasion').ready,
+      download(sortie),
+    ]).then(() => undefined)
+    await loading
+  }
+
   function prepare(name) {
     if (!ctx || token.signal.aborted) return
-    if (prepared?.name === name) return prepared
+    if (prepared.has(name)) return prepared.get(name)
     const [url, index, level, title] = cues[name]
-    if (bank !== url) {
-      bank = url
-      bytes = read(url, token.signal)
-    }
     const cue = { name, level, title }
-    prepared = cue
-    cue.ready = bytes
+    prepared.set(name, cue)
+    cue.ready = download(url)
       .then(async (data) => {
-        if (prepared !== cue && current !== cue) return
+        if (!data || (prepared.get(name) !== cue && current !== cue)) return
         const header = new DataView(data)
         const split = header.getUint32(0, true)
         const from = index ? split : 4
@@ -55,9 +74,8 @@ export function createScore({ ctx, output }, read = readBank) {
         if (current === cue) start()
       })
       .catch(() => {
-        // Continue with the separate dialogue and effects if audio is unavailable.
-        if (prepared === cue) prepared = null
-        if (bank === url) bank = bytes = null
+        // Continue with the separate dialogue and effects if a cue is corrupt.
+        cue.buffer = null
       })
     return cue
   }
@@ -96,8 +114,10 @@ export function createScore({ ctx, output }, read = readBank) {
     }
     position = 0
     current = name ? prepare(name) : null
-    prepared = null
-    if (name === 'invasion' || name === 'fight') bank = bytes = null
+    if (name === 'news') prepared.delete(name)
+    else prepared.clear()
+    // The second cue in a bank already owns its decode promise.
+    if (name && cues[name][1]) banks.delete(cues[name][0])
     start()
   }
 
@@ -129,11 +149,14 @@ export function createScore({ ctx, output }, read = readBank) {
     token.abort()
     pause()
     bus?.disconnect()
-    current = prepared = bank = bytes = null
+    current = null
+    prepared.clear()
+    banks.clear()
   }
-  const opening = prepare('news')
+  const ready = prepare('news')?.ready
   return {
-    ready: opening?.ready,
+    ready,
+    preload,
     prepare,
     play,
     duck,

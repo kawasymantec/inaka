@@ -4,6 +4,7 @@ import { createFlightDeck } from './visor.js'
 import { giantTitles } from './giantTitles.js'
 import { createVisorView } from './visorView.js'
 import * as T from 'three'
+import { disposeLocal } from './releaseSet.js'
 import { rig, random } from './modelParts.js'
 import { createMecha, createBeast } from './models.js'
 import { createArena } from './arena.js'
@@ -178,6 +179,7 @@ function pilot(seat, hero) {
 }
 
 export function createLift({
+  session,
   valley,
   damaged,
   mode,
@@ -189,7 +191,7 @@ export function createLift({
   finish,
 }) {
   const up = mode === 'up'
-  const giant = !up && host ? giantTitles(host, true, sfx) : null
+  let giant = !up && host ? giantTitles(host, true, sfx) : null
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(55, 1, 0.034, 240)
   camera.layers.enable(1)
@@ -317,6 +319,16 @@ export function createLift({
   stage(0, 0)
   return {
     scene,
+    // Attach UI and sound only when the descent actually begins.
+    enter(args) {
+      sfx = args.sfx
+      caption = args.caption
+      finish = args.finish
+      giant = giantTitles(args.host, true, sfx)
+    },
+    preview(t) {
+      stage(t, 0)
+    },
     get camera() {
       return onboard ? feed.camera : camera
     },
@@ -344,7 +356,7 @@ export function createLift({
         // Keep the rim of our own helmet out of the head camera.
         mecha.anchors.head.visible = !onboard
         if (onboard) {
-          deck ??= createFlightDeck(host, 'up')
+          deck ??= createFlightDeck(host, 'up', session?.pod)
           feed.frame({ lift: time, aspect: innerWidth / innerHeight })
           const { height, speed } = ascent(time)
           const target =
@@ -389,7 +401,7 @@ export function createLift({
       const release = (x) => {
         if (x && !shared.has(x) && !released.has(x)) {
           released.add(x)
-          x.dispose?.()
+          disposeLocal(x)
         }
       }
       scene.traverse((o) => {

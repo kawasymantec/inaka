@@ -286,7 +286,8 @@ function symbology(host, mode) {
 
 // A second camera provides real parallax for the physical dash. The visual
 // horizon belongs to the exterior camera and the range cue projects through it.
-export function createFlightDeck(host, mode, pod = buildPod()) {
+export function createFlightDeck(host, mode, sharedPod) {
+  const pod = sharedPod ?? buildPod()
   const hud = symbology(host, mode)
   const { camera, scene } = pod
   return {
@@ -308,7 +309,7 @@ export function createFlightDeck(host, mode, pod = buildPod()) {
     },
     dispose() {
       hud.dispose()
-      pod.dispose()
+      if (!sharedPod) pod.dispose()
     },
   }
 }

@@ -621,11 +621,12 @@ function cap(p) {
   bake(g)
 }
 
-let studentReady
-export function studentPortrait() {
-  const name = schoolPortrait[0]
-  if (!studentReady) {
-    studentReady = new Promise((resolve) => {
+// All close-ups share the town's portrait atlases. Track the original
+// request so the episode can also wait for cast members new to this page.
+const portraitsLoading = new Map()
+function requestPortrait(name) {
+  if (!portraitsLoading.has(name)) {
+    const ready = new Promise((resolve) => {
       const map = new T.TextureLoader().load(
         './' + name + '.webp',
         resolve,
@@ -636,25 +637,24 @@ export function studentPortrait() {
       map.anisotropy = 4
       maps[name] = map
     })
+    portraitsLoading.set(name, ready)
   }
-  return studentReady
+  return portraitsLoading.get(name)
+}
+
+export function studentPortrait() {
+  return requestPortrait(schoolPortrait[0])
+}
+
+export function portraitsReady() {
+  return Promise.all(portraitsLoading.values())
 }
 
 let serial = 0
 export function mountHead(head, id, rider = false) {
   const name = portraits[id][0]
-  if (!maps.nape) {
-    maps.nape = new T.TextureLoader().load('./nape.webp')
-    maps.nape.colorSpace = T.SRGBColorSpace
-    maps.nape.anisotropy = 4
-  }
-  if (id === student) studentPortrait()
-  else if (!maps[name]) {
-    const map = new T.TextureLoader().load('./' + name + '.webp')
-    map.colorSpace = T.SRGBColorSpace
-    map.anisotropy = 4
-    maps[name] = map
-  }
+  requestPortrait('nape')
+  requestPortrait(name)
   const haru = id === 8 || id === student
   const lod = new T.LOD()
   head.add(lod)

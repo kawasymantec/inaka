@@ -1,6 +1,7 @@
 // Batch all armour plates, fasteners and trim that move with one bone into
 // one indexed draw. Separate emissive batches let the control room dim the suit.
 import * as T from 'three'
+import { retainTexture } from './releaseSet.js'
 import { finish } from './finishes.js'
 export const PI = Math.PI,
   tau = 2 * PI,
@@ -185,9 +186,21 @@ export function rig(map, name) {
   return { root, box, cylinder, ball, shell, rod, done, emit, bright, flat }
 }
 
+// All of the suits use the same UVs and sampler, even in the close-ups.
+let glazeAtlas
+export function prepareGlaze() {
+  const atlas = retainTexture(porcelain())
+  glazeAtlas = atlas
+  return () => {
+    if (glazeAtlas === atlas) glazeAtlas = null
+    atlas.dispose()
+  }
+}
+
 // Three swatches in a common glaze atlas. Pine-blue contour, small iron
 // flecks, fine crazing, and an asymmetric five-petal plum, painted once.
 export function porcelain() {
+  if (glazeAtlas) return glazeAtlas
   if (typeof document === 'undefined') return null
   const el = document.createElement('canvas')
   el.width = 1024

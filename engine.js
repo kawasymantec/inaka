@@ -296,6 +296,10 @@ T.DefaultLoadingManager.onLoad = () => {
 const loader = new T.TextureLoader(),
   images = new Map()
 
+export function cachedPhoto(name) {
+  return images.get(name)?.get('1/1')
+}
+
 export function photo(name, u = 1, v = 1, color = 0xffffff) {
   let imagesForName = images.get(name)
   if (!imagesForName) {

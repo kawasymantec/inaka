@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createArena, warmValley } from './arena.js'
+import { releaseSet } from './releaseSet.js'
+import { createArena, prepareValley, warmValley } from './arena.js'
 import { sites, support } from './support.js'
 import { createLift } from './lift.js'
 
@@ -176,4 +177,34 @@ test('砲台の民家は移動・衝撃波の範囲外にあり、光線で集�
     station.update(0, target, 0, 0, 0)
     assert.ok(width().distanceTo(before) < 0.01)
   }
+})
+
+test('特別編は本編の画像を再取得せず、里のテクスチャをカットをまたいで使う', async (t) => {
+  const source = new T.Texture({ width: 4, height: 4 })
+  const loads = t.mock.method(
+    T.TextureLoader.prototype,
+    'loadAsync',
+    async () => new T.Texture({ width: 4, height: 4 }),
+  )
+  const valley = await prepareValley((id) =>
+    id === 'shop0' ? undefined : source,
+  )
+  assert.equal(loads.mock.callCount(), 1)
+  assert.equal(loads.mock.calls[0].arguments[0], './shop0.webp')
+  assert.equal(valley.size, 5)
+  const disposed = []
+  for (const [id, texture] of valley)
+    texture.addEventListener('dispose', () => disposed.push(id))
+  for (const launch of [false, true]) {
+    const scene = new T.Scene()
+    const field = createArena(scene, { valley, launch })
+    assert.equal(field.sky.material.uniforms.valley.value, valley.get('yama'))
+    assert.equal(field.sky.material.uniforms.peak.value.image, source.image)
+    assert.equal(source.wrapS, T.ClampToEdgeWrapping)
+    assert.equal(source.repeat.x, 1)
+    releaseSet(scene)
+    assert.deepEqual(disposed, [])
+  }
+  for (const texture of valley.values()) texture.dispose()
+  assert.equal(disposed.length, 5)
 })

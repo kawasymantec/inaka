@@ -4,6 +4,7 @@ import { diagnostic } from './diagnostic.js'
 import { canopy } from './canopy.js'
 import { flightDeck } from './flightDeck.js'
 import * as T from 'three'
+import { disposeLocal } from './releaseSet.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { rig, group, porcelain, PI, V } from './modelParts.js'
 import { crt } from './instruments.js'
@@ -568,7 +569,7 @@ export function buildPod() {
       }
     })
     mats.add(flat)
-    for (const x of [...geos, ...mats, ...textures]) x.dispose()
+    for (const x of [...geos, ...mats, ...textures]) disposeLocal(x)
     key.shadow.dispose()
     monitor.dispose()
   }

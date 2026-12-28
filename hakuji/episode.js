@@ -8,6 +8,7 @@ import { createCockpit } from './cockpit.js'
 import { createBattle } from './battle.js'
 import { enterRoom } from './room.js'
 import './episode.css'
+export { prepareEpisode } from './preload.js'
 
 const next = {
   news: 'seat',
@@ -31,6 +32,7 @@ export function playEpisode({
   sound,
   score,
   exit,
+  session,
 }) {
   const root = document.createElement('section')
   root.id = 'hakuji'
@@ -56,15 +58,16 @@ export function playEpisode({
   const token = new AbortController(),
     opts = { signal: token.signal }
   const caption = (s) => ($('.hj-dialogue').textContent = s)
-  const fx = sound.machinery(createWeight)
+  const fx = session?.fx ?? sound.machinery(createWeight)
   const sfx = fx.play
-  fx.warm()
+  if (!session) fx.warm()
   let phase = '',
     stage = null,
     paused = false,
     dead = false
   const props = {
-    valley: warmValley(),
+    session,
+    valley: session?.valley ?? warmValley(),
     // Damage belongs to this episode only, including the first house
     // under the beast's foot if the introduction was skipped.
     damaged: new Set(['10,-5']),
@@ -85,10 +88,11 @@ export function playEpisode({
     token.abort()
     sound.silence()
     score.dispose()
-    fx.dispose()
     document.body.classList.remove('hj-playing', 'hj-paused')
     root.remove()
     stage?.dispose()
+    if (session) session.dispose()
+    else fx.dispose()
     stage = null
   }
   function close(result) {
@@ -160,7 +164,11 @@ export function playEpisode({
       stage = enterRoom({ ...args, button: name === 'button' })
     else if (name === 'down' || name === 'up') {
       if (name === 'down') sound.warmLine('fumi-intro')
-      stage = createLift({ ...args, mode: name })
+      if (name === 'down' && session?.down) {
+        stage = session.down
+        session.down = null
+        stage.enter(args)
+      } else stage = createLift({ ...args, mode: name })
     } else if (name === 'cockpit') stage = createCockpit(args)
     else if (name === 'fight') stage = createBattle(args)
     else throw Error('Invalid scene ' + name)
@@ -256,7 +264,7 @@ export function playEpisode({
     if (stage === now && stage?.scene) drawStage(renderer, stage)
   }
   try {
-    warmCast('presenter', 'haru', 'sayo')
+    if (!session) warmCast('presenter', 'haru', 'sayo')
     show('news')
   } catch (e) {
     dispose()

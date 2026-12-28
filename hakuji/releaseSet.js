@@ -1,3 +1,17 @@
+// Textures in this set belong to the episode. Keep their actual GPU
+// allocation across shots, including the gap between the news and launch.
+const retained = new WeakSet()
+export function retainTexture(texture) {
+  retained.add(texture)
+  return texture
+}
+export function isRetained(resource) {
+  return retained.has(resource)
+}
+export function disposeLocal(resource) {
+  if (!isRetained(resource)) resource?.dispose?.()
+}
+
 // Dispose local sets on their last cut. The village, actor meshes and
 // their portrait atlases are owned by the main game.
 export function releaseSet(root) {
@@ -5,7 +19,7 @@ export function releaseSet(root) {
   function drop(r) {
     if (!r || released.has(r)) return
     released.add(r)
-    r.dispose?.()
+    disposeLocal(r)
   }
   root?.traverse((o) => {
     if (o.userData.crewCast) {

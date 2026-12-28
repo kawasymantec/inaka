@@ -252,6 +252,7 @@ try {
 // Play each cue past its first repeat, with the same output gain and a
 // selection of the loudest effects. Keep the standalone FX checks above.
 async function checkScore(page, script) {
+  const requests = []
   await page.route('http://score.test/**', (route) => {
     const name = new URL(route.request().url()).pathname.slice(1)
     if (!name)
@@ -261,6 +262,7 @@ async function checkScore(page, script) {
       })
     if (!['score.js', 'news.bin', 'sortie.bin'].includes(name))
       return route.abort()
+    if (name.endsWith('.bin')) requests.push(name)
     return route.fulfill({
       path: new URL('../hakuji/' + name, import.meta.url).pathname,
       contentType: name.endsWith('.js')
@@ -285,7 +287,10 @@ async function checkScore(page, script) {
     }
     const fx = createWeight({ ctx, output, load })
     const score = createScore({ ctx, output })
-    await Promise.all([score.ready, fx.warm()])
+    await Promise.all([score.preload(), fx.warm()])
+    // Seal the network before the TV starts. Even a fast-forward to the
+    // second bank must play the locally held music on a cold page.
+    window.fetch = () => Promise.reject(new Error('offline'))
     score.play('news')
     await score.prepare('invasion').ready
     const events = [
@@ -342,6 +347,7 @@ async function checkScore(page, script) {
     }
   }, script)
   console.log('Score and effects', result)
+  assert.deepEqual(requests.sort(), ['news.bin', 'sortie.bin'])
   assert.ok(result.peak > 0.2 && result.peak < 1, 'no clipping with effects')
   assert.ok(result.duck > 0.32 && result.duck < 0.4, 'radio lowers the score')
   assert.ok(
