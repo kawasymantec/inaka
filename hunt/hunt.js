@@ -150,7 +150,7 @@ export function openHunt({
   }
   function command(name) {
     if (disposed || r.outcome) return
-    sound.unlock()
+    if (name !== 'sound') sound.unlock()
     if (name === 'quit') {
       dispose()
       exit()

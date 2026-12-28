@@ -70,8 +70,8 @@ export function openFair({
   // A #yomise visit opens before there is a gesture to unlock Web Audio.
   // Start the same ambience as a visit from the village on the first input.
   let heard = false
-  function startAudio() {
-    if (heard) return
+  function startAudio(e) {
+    if (heard || (e && audio.soundControl(e))) return
     heard = true
     audio.unlock()
     audio.fairAmbience(0, true)
@@ -460,6 +460,7 @@ export function openFair({
     else if (action.startsWith('pin-')) select(n)
     else if (action === 'audio') {
       sound()
+      startAudio()
       b.outerHTML = soundBtn()
       find('.fg-board canvas')?.focus({ preventScroll: true })
     } else if (action === 'home') home()

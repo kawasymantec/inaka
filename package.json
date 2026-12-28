@@ -39,6 +39,7 @@
     "test:prologue": "node --test prologue/*.test.mjs && node tools/test-prologue.mjs",
     "test:hakuji-film": "node tools/test-hakuji-film.mjs",
     "test:hakuji-audio": "node tools/test-hakuji-audio.mjs",
+    "test:sound-resume": "node tools/test-sound-resume.mjs",
     "test:hakuji": "node --test hakuji/*.test.mjs && node tools/test-hakuji.mjs",
     "test:story": "node --test tale/*.test.mjs && node tools/test-story.mjs && node tools/test-time-slip.mjs",
     "test:shops": "node --test shops/*.test.mjs && node tools/test-shops.mjs",

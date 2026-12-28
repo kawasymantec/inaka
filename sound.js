@@ -27,19 +27,84 @@ export function whisper() {
 export function speak(person, text, kind, seed) {
   if (!muted && ctx) readAloud(person, text, kind, seed)
 }
-export function unlock() {
-  if (!window.AudioContext) return
-  if (ctx) {
-    if (ctx.state === 'suspended' || ctx.state === 'interrupted')
-      ctx.resume().catch(() => {})
-    return
+// Safari can route Web Audio as ambient audio on the phone's speaker.
+// Request media playback while the game is audible and release it on hide.
+let previousSession
+function playback(on) {
+  try {
+    const session = navigator.audioSession
+    if (!session) return
+    if (on && session.type !== 'playback') {
+      previousSession = session.type
+      session.type = 'playback'
+    } else if (!on && previousSession != null) {
+      if (session.type === 'playback') session.type = previousSession
+      previousSession = undefined
+    }
+  } catch {
+    // Some versions expose the experimental API but reject the setter.
   }
-  ctx = new AudioContext()
+}
+function resumeOutput() {
+  if (!ctx || muted || document.hidden || ctx.state === 'closed') return
+  playback(true)
+  if (ctx.state !== 'running') {
+    // A page event may be denied or remain pending until a user gesture.
+    // Do not let that promise block a synchronous retry inside the gesture.
+    ctx.resume().catch(() => {})
+  }
+}
+let clockCheck
+function restoreOutput() {
+  clearTimeout(clockCheck)
+  if (!ctx || muted || document.hidden || ctx.state === 'closed') return
+  resumeOutput()
+  const start = ctx.currentTime
+  // After a phone call or an app switch, WebKit can report 'running'
+  // before the device clock actually restarts. Check once after the handoff.
+  // Keep the same audio graph, buffer positions and master gain.
+  clockCheck = setTimeout(() => {
+    if (muted || document.hidden || ctx.state === 'closed') return
+    if (ctx.state !== 'running') return resumeOutput()
+    if (ctx.currentTime === start)
+      ctx.suspend().then(resumeOutput, resumeOutput)
+  }, 550)
+}
+export function soundControl(event) {
+  return event.target?.closest?.(
+    '#sound, #hjAudio, [data-opening="audio"], [data-go="audio"], [data-act="sound"]',
+  )
+}
+function watchOutput() {
+  const retry = (e) => {
+    // The toggle must see the state *before* the tap, otherwise a successful
+    // resume on pointerup is immediately muted again by the ensuing click.
+    if (e.isTrusted && !e.repeat && !soundControl(e) && ctx.state !== 'running')
+      resumeOutput()
+  }
+  for (const event of ['pointerup', 'touchend', 'click', 'keydown'])
+    window.addEventListener(event, retry, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', restoreOutput)
+  window.addEventListener('pageshow', restoreOutput)
+  window.addEventListener('focus', restoreOutput)
+  ctx.addEventListener('statechange', () => {
+    if (document.hidden && ctx.state === 'running') suspend(true)
+    else if (ctx.state === 'interrupted') restoreOutput()
+  })
+}
+export function unlock() {
+  if (ctx) return resumeOutput()
+  const Audio = window.AudioContext || window.webkitAudioContext
+  if (!Audio) return
+  if (!muted && !document.hidden) playback(true)
+  ctx = new Audio()
+  watchOutput()
+  resumeOutput()
   loadContact()
   loadSounds()
   gain = ctx.createGain()
   gain.connect(ctx.destination)
-  gain.gain.value = 0.35
+  gain.gain.value = muted ? 0 : 0.35
   engine = ctx.createOscillator()
   motor = ctx.createGain()
   motor.gain.value = 0
@@ -51,9 +116,12 @@ export function unlock() {
   for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
 }
 export function toggle() {
-  unlock()
-  muted = !muted
-  if (muted) silence()
+  muted = audible()
+  if (muted) {
+    clearTimeout(clockCheck)
+    silence()
+    playback(false)
+  } else unlock()
   if (gain) gain.gain.value = muted ? 0 : 0.35
 }
 export function rev(n) {
@@ -406,8 +474,19 @@ export function audible() {
   return !muted && ctx?.state === 'running'
 }
 export function suspend(keepVoice = false) {
+  clearTimeout(clockCheck)
   if (!keepVoice) silence()
-  if (ctx?.state === 'running') ctx.suspend()
+  if (ctx?.state === 'running') {
+    const hidden = document.hidden
+    ctx.suspend().then(
+      () => {
+        // A quick switch can finish before the asynchronous suspend.
+        if (hidden && !document.hidden) restoreOutput()
+      },
+      () => {},
+    )
+  }
+  playback(false)
 }
 
 // Three separate foley cues in one preloaded clip, decoded after a gesture.

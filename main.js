@@ -2725,7 +2725,7 @@ addEventListener('keydown', (e) => {
     e.target.tagName === 'BUTTON'
   )
     return
-  audio.unlock()
+  if (!audio.soundControl(e)) audio.unlock()
   if (
     (scenic && e.code === 'Enter') ||
     ['Space', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(
@@ -2745,8 +2745,9 @@ addEventListener('blur', () => {
 })
 addEventListener(
   'pointerdown',
-  () => {
-    if (!opening.active && mode !== 'portrait') audio.unlock()
+  (e) => {
+    if (!opening.active && mode !== 'portrait' && !audio.soundControl(e))
+      audio.unlock()
   },
   { capture: true },
 )
