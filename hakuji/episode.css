@@ -96,6 +96,14 @@ body.hj-playing #hud #credit {
   line-height: 1.6;
   margin: 2px 0 10px;
 }
+.hj-music {
+  color: var(--teal);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.hj-music:empty {
+  display: none;
+}
 .hj-end {
   padding: 0 12px;
   text-wrap: balance;

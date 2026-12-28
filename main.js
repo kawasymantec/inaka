@@ -10,6 +10,7 @@ import { openWorkshop } from './workshop.js'
 import { setSchoolDays } from './schoolDays.js'
 import { homeSite, tvSite } from './haruHome/plot.js'
 import { createStay } from './haruHome/stay.js'
+import { createScore } from './hakuji/score.js'
 import { createPortrait } from './tale/portrait.js'
 import { createPrologue } from './prologue/index.js'
 import { createStory } from './tale/story.js'
@@ -1674,6 +1675,8 @@ async function beginEpisode() {
   audio.fairAmbience()
   audio.cascade(Infinity, 0)
   notify('白磁一号　通信回線を接続中…', 9000)
+  // Start fetching the TV cue while the 3D episode loads, only on demand.
+  const score = audio.machinery(createScore)
   function restore(result) {
     episode = null
     if (before.young && !hero.young) setSchoolDays(hero, car, true)
@@ -1709,12 +1712,18 @@ async function beginEpisode() {
     )
   }
   try {
-    const { playEpisode } = await import('./hakuji/episode.js')
-    if (mode !== 'hakuji') return
+    // With a cold cache give the TV cue a head start, without making
+    // playback depend on sound or a fast connection.
+    const [{ playEpisode }] = await Promise.all([
+      import('./hakuji/episode.js'),
+      Promise.race([score.ready, new Promise((done) => setTimeout(done, 1400))]),
+    ])
+    if (mode !== 'hakuji') return score.dispose()
     if (before.young) setSchoolDays(hero, car, false)
     $('toast').textContent = ''
     episode = playEpisode({
       hero,
+      score,
       camera,
       renderer,
       render,
@@ -1723,6 +1732,7 @@ async function beginEpisode() {
     })
     then = performance.now()
   } catch (error) {
+    score.dispose()
     console.error(error)
     restore('error')
   }

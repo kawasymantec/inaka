@@ -68,6 +68,7 @@ export function createBattle({
   host,
   renderer,
   finish,
+  score,
   fx: mix,
   valley,
   damaged,
@@ -444,7 +445,10 @@ export function createBattle({
       flare.color.setHex(0xff8a26)
       flare.intensity = 13 * p.progress
     }
-    if (m === 'firing' && t >= 2.65) mix?.ambience(null)
+    if (m === 'firing' && t >= 2.65) {
+      mix?.ambience(null)
+      score?.play(null)
+    }
     fx.update(dt)
     follow(dt, initial)
     if (deck) headView(speed)

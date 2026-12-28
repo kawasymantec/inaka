@@ -12,6 +12,7 @@ export function enterRoom({
   render,
   finish,
   sfx,
+  score,
   button = false,
 }) {
   const ui = document.createElement('div')
@@ -81,7 +82,10 @@ export function enterRoom({
         if (active) {
           const prev = elapsed
           elapsed += dt
-          if (prev < 0.302 && elapsed >= 0.302) sfx('click', 0.74)
+          if (prev < 0.302 && elapsed >= 0.302) {
+            sfx('click', 0.74)
+            score.play('launch')
+          }
           if (elapsed >= 0.58) return finish()
         }
         film.camera.aspect = camera.aspect

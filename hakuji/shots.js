@@ -297,6 +297,12 @@ export function createReel(props) {
       if (!cuts.slice(i).some((id) => setFor(id) === key)) release(key)
     n = cuts[i]
     sec = cue = 0
+    // The first full-body shot is the musical entrance, even when the
+    // player advances the news report one cut at a time.
+    if (n === 7) {
+      props.score?.play('invasion')
+      props.score?.prepare('launch')
+    }
     if (Object.hasOwn(beds, n)) fx.ambience(beds[n])
     frame.dataset.cut = n
     const [length, caption] = frames[n]

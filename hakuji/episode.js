@@ -23,7 +23,15 @@ const next = {
   timeout: 'defeat',
 }
 
-export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
+export function playEpisode({
+  hero,
+  camera,
+  renderer,
+  render,
+  sound,
+  score,
+  exit,
+}) {
   const root = document.createElement('section')
   root.id = 'hakuji'
   root.tabIndex = -1
@@ -34,6 +42,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
  <div class="hj-top"><button class="hj-skip">演出をスキップ</button><button class="hj-menu">一時停止</button></div>
  <div class="hj-dialogue" aria-live="polite"></div>
  <div id="hjPause" hidden><div><h2>決戦！大川内山</h2><p>中断すると、特別編を始める直前の状態に戻ります。</p>
+ <small class="hj-music"></small>
  <button class="hj-bright" id="hjResume">続ける</button><button id="hjAudio"></button><button id="hjQuit">特別編を中断</button>
  </div></div>`
   document.body.append(root)
@@ -65,6 +74,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     camera,
     render,
     sound,
+    score,
     fx,
     caption,
     sfx,
@@ -74,6 +84,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     dead = true
     token.abort()
     sound.silence()
+    score.dispose()
     fx.dispose()
     document.body.classList.remove('hj-playing', 'hj-paused')
     root.remove()
@@ -111,6 +122,16 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     host.replaceChildren()
     caption('')
     root.dataset.phase = phase = name
+    if (name === 'news') {
+      score.play('news')
+      score.prepare('invasion')
+    } else if (name === 'seat') {
+      // Also covers skipping the entire newsreel before the landing.
+      score.play('invasion')
+      score.prepare('launch')
+    } else if (name === 'team') score.prepare('fight')
+    else if (name === 'fight') score.play('fight')
+    else if (['win', 'broken', 'timeout'].includes(name)) score.play(null)
     fx.ambience(
       {
         down: 'bay',
@@ -152,12 +173,17 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     host.inert = controls.inert = on
     if (on) {
       sound.silence()
+      score.pause()
       fx.stop()
       stage?.pause?.()
+      $('.hj-music').textContent = score.title
+        ? '音楽　魔王魂　「' + score.title + '」'
+        : ''
       $('#hjAudio').textContent = sound.muted ? '音を出す' : '消音にする'
       $('#hjResume').focus({ preventScroll: true })
     } else {
       sound.unlock()
+      score.resume()
       fx.resume()
       root.focus({ preventScroll: true })
     }
@@ -218,6 +244,7 @@ export function playEpisode({ hero, camera, renderer, render, sound, exit }) {
     if (paused || dead) return
     const now = stage
     now.update(dt)
+    if (!dead) score.duck(Boolean(sound.currentSpeaker()))
     if (stage === now && stage?.scene) drawStage(renderer, stage)
   }
   try {

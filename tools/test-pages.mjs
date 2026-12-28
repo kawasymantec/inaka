@@ -39,6 +39,20 @@ for (const name of await readdir(root, {
 assert.ok(files.has(prefix + '.nojekyll'))
 assert.ok(files.has(prefix + 'index.html'))
 assert.ok(files.has(prefix + 'compare/index.html'))
+for (const bank of ['news', 'sortie']) {
+  const asset = [...files.keys()].find(
+    (path) =>
+      path.startsWith(prefix + 'assets/' + bank + '-') && path.endsWith('.bin'),
+  )
+  assert.ok(asset, 'Missing score bank ' + bank)
+  const original = await readFile(
+    new URL('../hakuji/' + bank + '.bin', import.meta.url),
+  )
+  assert.ok(
+    files.get(asset).data.equals(original),
+    bank + ' score data changed',
+  )
+}
 for (const name of [
   ...Object.keys(banks).map((clip) => 'hakuji/' + clip + '.mp3'),
   'surface.bin',

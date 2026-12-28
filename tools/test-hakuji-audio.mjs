@@ -243,6 +243,112 @@ try {
     levels.slice(121).every((l) => l === 0),
     'nothing leaks after exit',
   )
+  await checkScore(page, script)
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
+}
+
+// Play each cue past its first repeat, with the same output gain and a
+// selection of the loudest effects. Keep the standalone FX checks above.
+async function checkScore(page, script) {
+  await page.route('http://score.test/**', (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1)
+    if (!name)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html>',
+      })
+    if (!['score.js', 'news.bin', 'sortie.bin'].includes(name))
+      return route.abort()
+    return route.fulfill({
+      path: new URL('../hakuji/' + name, import.meta.url).pathname,
+      contentType: name.endsWith('.js')
+        ? 'text/javascript'
+        : 'application/octet-stream',
+    })
+  })
+  await page.goto('http://score.test/')
+  const result = await page.evaluate(async (script) => {
+    const { createScore } = await import('/score.js')
+    const { createWeight } = await import(script)
+    const rate = 48000
+    const ctx = new OfflineAudioContext(2, 292 * rate, rate)
+    const output = ctx.createGain()
+    output.gain.value = 0.35
+    output.connect(ctx.destination)
+    const load = async (key) => {
+      const raw = atob(await window.clip(key))
+      return ctx.decodeAudioData(
+        Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer,
+      )
+    }
+    const fx = createWeight({ ctx, output, load })
+    const score = createScore({ ctx, output })
+    await Promise.all([score.ready, fx.warm()])
+    score.play('news')
+    await score.prepare('invasion').ready
+    const events = [
+      [
+        25,
+        async () => {
+          score.play('invasion')
+          await score.prepare('launch').ready
+        },
+      ],
+      [25.76, () => fx.play('beasttitle')],
+      [26.04, () => fx.play('roar')],
+      [29, () => fx.play('smash')],
+      [44.5, () => score.duck(true)],
+      [46, () => score.duck(false)],
+      [84, () => score.play('launch')],
+      [94.48, () => fx.play('herotitle')],
+      [110, score.pause],
+      [111, score.resume],
+      [165, () => score.prepare('fight').ready],
+      [185, () => fx.play('touchdown')],
+      [187, () => score.play('fight')],
+      [187.2, () => fx.play('step')],
+      [188, () => fx.play('thunder')],
+      [191, () => fx.play('smash')],
+      [289, () => score.play(null)],
+      [290, () => fx.play('gun')],
+    ]
+    const pending = events.map(([t, action]) =>
+      ctx
+        .suspend(t)
+        .then(action)
+        .then(() => ctx.resume()),
+    )
+    const mix = await ctx.startRendering()
+    await Promise.all(pending)
+    const rms = (t, dt) => {
+      const part = mix
+        .getChannelData(0)
+        .subarray(Math.round(t * rate), Math.round((t + dt) * rate))
+      return Math.sqrt(part.reduce((sum, x) => sum + x * x, 0) / part.length)
+    }
+    let peak = 0
+    for (let ch = 0; ch < 2; ch++)
+      for (const x of mix.getChannelData(ch)) peak = Math.max(peak, Math.abs(x))
+    return {
+      peak,
+      // The second bar sample is one complete invasion loop after the first.
+      duck: rms(45, 0.8) / rms(82.5, 0.8),
+      seams: [23.015, 81.258, 183.466, 286.293].map((t) => rms(t - 0.04, 0.08)),
+      paused: rms(110.1, 0.8),
+      resumed: rms(111.1, 0.8),
+      quiet: rms(289.65, 0.3),
+    }
+  }, script)
+  console.log('Score and effects', result)
+  assert.ok(result.peak > 0.2 && result.peak < 1, 'no clipping with effects')
+  assert.ok(result.duck > 0.32 && result.duck < 0.4, 'radio lowers the score')
+  assert.ok(
+    result.seams.every((v) => v > 0.001),
+    'all four loops audible',
+  )
+  assert.equal(result.paused, 0, 'music paused')
+  assert.ok(result.resumed > 0.001, 'music resumed')
+  assert.equal(result.quiet, 0, 'music stops before cannon fire')
 }

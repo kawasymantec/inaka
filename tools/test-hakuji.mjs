@@ -55,6 +55,27 @@ await playTest(
     },
   },
   async ({ page, shot }) => {
+    // Observe actual loop starts, including offsets on pause/resume. The short
+    // ambience loops in the effects bank are all less than ten seconds.
+    await page.evaluate(() => {
+      window.bgm = []
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (this.loop && this.loopEnd > 20)
+          window.bgm.push([Math.round(this.loopEnd), args[1]])
+        return start.apply(this, args)
+      }
+    })
+    const playing = async (end) =>
+      page.waitForFunction((value) => window.bgm.at(-1)?.[0] === value, end)
+    const music = async (title) => {
+      await tap('.hj-menu')
+      assert.equal(
+        await page.locator('.hj-music').textContent(),
+        title ? '音楽　魔王魂　「' + title + '」' : '',
+      )
+      await tap('#hjResume')
+    }
     const tap = async (sel) =>
       page.locator(sel).first().tap({ timeout: 155000 })
     const wait = async (stage) =>
@@ -93,6 +114,7 @@ await playTest(
     const sit = async () => {
       await tap('.hj-skip')
       await phase('seat')
+      await playing(56)
       await at(0.02)
       await snap('room')
       await tap('.hj-seat')
@@ -106,13 +128,25 @@ await playTest(
       await phase('button')
       await snap('button')
       await tap('.hj-seat')
-      await at(0.64)
+      await at(0.27)
+      assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 56)
+      await at(0.066)
+      await playing(98)
+      await phase('button')
+      await at(0.31)
       await phase('down')
     }
     assert.deepEqual(await page.evaluate(() => game.tv()), ['tv', 'television'])
     const first = await record()
     await start()
+    await playing(23)
+    await music('新たな危険')
     await snap('news')
+    for (let index = 1; index < 6; index++) await press('Enter')
+    assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 23)
+    await press('Enter')
+    await playing(56)
+    await music('進撃')
     await sit()
     await at(10.43)
     const intro = page.locator('.hj-giant[data-giant=guardian]')
@@ -139,9 +173,13 @@ await playTest(
     await step(1)
     await snap('power')
     await tap('.hj-menu')
+    assert.match(await page.locator('.hj-music').textContent(), /裸足の勇者/)
     await at(5)
     await step(1)
     await tap('#hjResume')
+    const resumed = await page.evaluate(() => window.bgm.at(-1))
+    assert.equal(resumed[0], 98)
+    assert.ok(resumed[1] > 0)
     const visor = async (live) =>
       assert.equal(await page.locator('.hj-visor').isVisible(), live)
     const pilot = page.locator('.hj-pilot')
@@ -213,6 +251,7 @@ await playTest(
     await phase('team')
     await tap('.hj-skip')
     await phase('up')
+    assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 98)
     await at(7.38)
     await visor(true)
     await snap('ascent')
@@ -224,6 +263,8 @@ await playTest(
     await snap('up')
     await at(3.16)
     await phase('fight')
+    await playing(99)
+    await music('crisis')
     await snap('battle')
     await tap('.hk-view')
     await at(0.11)
@@ -234,6 +275,7 @@ await playTest(
     await visor(false)
     await at(110)
     await phase('broken')
+    await music('')
     await tap('.hj-skip')
     await phase('defeat')
     await snap('bad')
@@ -266,6 +308,7 @@ await playTest(
     await tap('.hj-skip')
     await tap('.hj-skip')
     await phase('fight')
+    await playing(99)
     const special = () => tap('[data-act=special]')
     await at(0.7)
     await press('w', 0.82)
@@ -304,6 +347,7 @@ await playTest(
     await at(1.42)
     await snap('barrel')
     await at(1.69)
+    await music('')
     await snap('pilot')
     await at(0.91)
     await snap('cannon')
