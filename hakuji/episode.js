@@ -69,7 +69,7 @@ export function playEpisode({
     session,
     valley: session?.valley ?? warmValley(),
     // Damage belongs to this episode only, including the first house
-    // under the beast's foot if the introduction was skipped.
+    // under the beast's left hand if the introduction was skipped.
     damaged: new Set(['10,-5']),
     host,
     hero,

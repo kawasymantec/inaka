@@ -16,6 +16,7 @@ export function createFieldFilm({ name, valley, damaged }) {
     camera = new T.PerspectiveCamera(54, 1, 0.052, 340)
   const arena = createArena(scene, {
     launch: win,
+    news,
     damaged: news ? undefined : damaged,
     valley,
     invasion: !news && !win,

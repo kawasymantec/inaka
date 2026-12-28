@@ -82,10 +82,16 @@ function sunset(scene, load, thunder) {
         vec3 land=textureGrad(valley,st,dx,dy).rgb;
         float mask=smoothstep(.139,.355,land.b)*smoothstep(.095,.183,h);
         vec2 uv=vec2(.5)+vec2(d.x-.089,d.y-.145)*vec2(.74,1.68)/max(.1,-d.z);
-        vec3 ridge=texture2D(peak,clamp(uv,.001,.999)).rgb;
-        float cr=(1.-smoothstep(.32,.64,ridge.b)*smoothstep(.421,.603,uv.y))*
-          (1.-smoothstep(.24,.43,abs(uv.x-.5)))*(1.-smoothstep(.835,.944,uv.y))*smoothstep(.0,.2,uv.y);
-        land=mix(land,ridge,cr); mask*=1.-cr;
+        // Keep the cliff overlay inside its actual footprint. Sampling
+        // the clamped border outside it can return NaN on mobile WebKit,
+        // which even a zero blend weight would propagate into the clouds.
+        vec2 gx=dFdx(uv),gy=dFdy(uv);
+        if(abs(uv.x-.5)<.43 && uv.y>0. && uv.y<.944) {
+          vec3 ridge=textureGrad(peak,uv,gx,gy).rgb;
+          float cr=(1.-smoothstep(.32,.64,ridge.b)*smoothstep(.421,.603,uv.y))*
+            (1.-smoothstep(.24,.43,abs(uv.x-.5)))*(1.-smoothstep(.835,.944,uv.y))*smoothstep(.0,.2,uv.y);
+          land=mix(land,ridge,cr); mask*=1.-cr;
+        }
         float mu=clamp(dot(d,sun),.0,1.);
         float glow=pow(mu,12.);
         float skyline=max(mask,smoothstep(.43,.64,h));
@@ -294,6 +300,7 @@ export function createArena(
   {
     launch = false,
     invasion = false,
+    news = false,
     thunder,
     storm = thunder ? 1 : 0,
     valley = warmValley(),
@@ -416,7 +423,7 @@ export function createArena(
         box(0x484349, x, 0.84, -19.44 + i * 1.48, 0.17, 1.05, 0.19)
     }
   }
-  function house(x, z, n, accent = false) {
+  function house(x, z, n, accent = false, breakableRoof = false) {
     const start = blocks.length,
       w = 6.4 + rnd() * 2.1,
       d = 5.3 + rnd()
@@ -429,8 +436,27 @@ export function createArena(
     const deep = 0x382922
     // Keep the lot and its debris in the same index range. The shader
     // material tag is independent of the geometry used for collapse.
-    const piece = (kind, color, X, Y, Z, W, H, D, angle = 0) =>
-      box(color, x + X, Y, z + Z, W, H, D, angle, 0, 0, kind)
+    const piece = (kind, color, X, Y, Z, W, H, D, angle = 0) => {
+      // In the close-up the tiles, gable, lintels and walls need to fracture
+      // across the span. Keep the foundation in one piece and the struck
+      // end of the ridge last so it can track the palm exactly.
+      if (breakableRoof && W > w * 0.8 && Y > 0.6) {
+        for (const section of [1, 0, -1])
+          box(
+            color,
+            x + X + (section * W) / 3,
+            Y,
+            z + Z,
+            W / 3,
+            H,
+            D,
+            angle,
+            0,
+            0,
+            kind,
+          )
+      } else box(color, x + X, Y, z + Z, W, H, D, angle, 0, 0, kind)
+    }
     piece(2, 0x7d7670, 0, 0.203, 0, w + 0.48, 0.64, d + 0.43)
     piece(2, 0x917b68, 0, 0.076, 0, w + 1.41, 0.232, d + 2.66)
     piece(3, wall, 0, (h + 0.46) / 2, 0, w, h - 0.44, d)
@@ -726,7 +752,7 @@ export function createArena(
       house(-26 + i * 10.45, s < 0 ? -28 : 43, 1 + Number(i % 3 === 0), i === 4)
     for (let i = 0; i < 4; i++) house(s * (17 + i * 10.4), -39, 2)
   }
-  house(10, -5, 1)
+  house(10, -5, 1, false, news)
   house(-16, -5, 1, true)
   house(19, 24, 1)
   house(-21, 22, 1)
@@ -945,13 +971,19 @@ export function createArena(
       }
       matrix.decompose(origin, attitude, extent)
       if (ceiling !== undefined) {
-        // The first house is compressed from above. Hold the ridge beam
-        // under the foot as the pitched halves shear outward. Scaling the
-        // world-space vertical component preserves their slope at contact.
-        const ratio = ceiling / b.ridge
-        const scatter = i === b.end - 1 ? 0 : k * k
+        // Carry the break across the roof from the left gable. The far
+        // posts hold for a moment before the whole frame hits the ground.
+        const contact = i === b.end - 1
+        const delay = contact
+          ? 0
+          : 0.27 *
+            T.MathUtils.smoothstep(origin.x, b.x + 0.49, b.x + b.w * 0.36)
+        const fall = Math.max(0, (k - delay) / (1 - delay))
+        const top = T.MathUtils.lerp(b.ridge, ceiling, fall / k)
+        const ratio = top / b.ridge
+        const scatter = contact ? 0 : fall * fall
         blank.position.set(
-          origin.x + 1.38 * scatter * sin(i * 13),
+          origin.x + scatter * (0.46 + 1.11 * sin(i * 13)),
           origin.y * ratio,
           origin.z + scatter * (Math.sign(origin.z - b.z) * 1.55 + cos(i * 5)),
         )
@@ -968,7 +1000,7 @@ export function createArena(
         m[5] *= ratio
         m[9] *= ratio
         const half = (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])) * 0.5
-        m[13] = Math.min(m[13], ceiling - half)
+        m[13] = Math.min(m[13], top - half)
         rock.setMatrixAt(i, blank.matrix)
         continue
       }

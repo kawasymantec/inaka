@@ -1,3 +1,4 @@
+import { impact } from './houseCrush.js'
 import { clash } from './crossfire.js'
 import { releaseSet } from './releaseSet.js'
 import { createFieldFilm } from './fieldFilm.js'
@@ -107,10 +108,11 @@ const tracks = {
     [1.04, 'roar'],
   ],
   8: [
-    [0.84, 'swipe', 0.81, -0.16],
-    [1.12, 'smash', 1.19, 0.09],
-    [1.46, 'land', 0.9, 0.08],
-    [1.96, 'rattle', 0.6, -0.36],
+    [impact.swing, 'swipe', 0.81, 0.16],
+    [impact.tile, 'smash', 1.19, 0.16],
+    [impact.timber, 'splinter', 0.68, 0.37],
+    [impact.ground, 'land', 0.9, 0.13],
+    [impact.ground + 0.5, 'rattle', 0.6, 0.32],
   ],
   9: [[0.35, 'static']],
   10: [[1, 'rumble']],
@@ -282,7 +284,7 @@ export function releaseOpening(sets) {
 }
 
 // Sample only the 3D action. No reel clock, sound, titles, or irreversible
-// events (in particular, never play the stomp in cut 8 during preparation).
+// events (in particular, never collapse the house in cut 8 during preparation).
 export function previewNews(props, sets, n, t) {
   const make = setFor(n)
   if (!sets.has(make)) sets.set(make, make({ ...props, name: 'news' }))

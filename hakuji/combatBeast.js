@@ -1,51 +1,8 @@
-import { MathUtils, Quaternion, Euler, Vector3 } from 'three'
-import { plant } from './stomp.js'
+import { MathUtils, Vector3 } from 'three'
+import { claw, plant } from './beastIK.js'
 
-const { cos, sin, sqrt, max, PI } = Math
+const { cos, sin, max, PI } = Math
 const { clamp, lerp, smoothstep: ease } = MathUtils
-
-// Solve in the combat pivot's frame. Keep the elbow outside the breastplate
-// and behind the palm, even when the claw crosses the centre of the chest.
-function claw({ arm, fore, wrist, digits, thumb, s }, body, torso) {
-  const a = fore.position.length(),
-    b = wrist.position.length()
-  const upper = fore.position.clone().normalize()
-  const lower = wrist.position.clone().normalize()
-  const direction = new Vector3(),
-    elbow = new Vector3()
-  const orientation = new Quaternion(),
-    inverse = new Quaternion()
-  const angles = new Euler()
-  return (x, y, z, turn, pitch, curl) => {
-    orientation.copy(body.quaternion).multiply(torso.quaternion)
-    direction
-      .set(x, y, z)
-      .sub(body.position)
-      .applyQuaternion(inverse.copy(orientation).invert())
-      .sub(arm.position)
-    const d = clamp(direction.length(), 1.67, a + b - 0.012)
-    const reach = (a * a - b * b + d * d) / (2 * d)
-    direction.normalize()
-    elbow.set(s * 0.96, -0.138, -1).applyQuaternion(inverse)
-    elbow.addScaledVector(direction, -elbow.dot(direction)).normalize()
-    elbow
-      .multiplyScalar(sqrt(max(0, a * a - reach * reach)))
-      .addScaledVector(direction, reach)
-    direction.multiplyScalar(d).sub(elbow)
-    arm.quaternion.setFromUnitVectors(upper, elbow.normalize())
-    direction.applyQuaternion(inverse.copy(arm.quaternion).invert())
-    fore.quaternion.setFromUnitVectors(lower, direction.normalize())
-    wrist.quaternion
-      .copy(orientation)
-      .multiply(arm.quaternion)
-      .multiply(fore.quaternion)
-      .invert()
-      .multiply(inverse.setFromEuler(angles.set(pitch, turn, 0, 'YXZ')))
-    for (const [i, digit] of digits.entries())
-      digit.rotation.x = curl * (0.78 + i * 0.075)
-    thumb.rotation.x = curl * 0.57
-  }
-}
 
 // Combat takes exclusive control of the hocks, counterweight and talons.
 // Restore joints absent from the film poses on the first non-combat frame.

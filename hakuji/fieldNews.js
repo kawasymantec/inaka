@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { rig, group } from './modelParts.js'
-import { stomp } from './stomp.js'
+import { houseCrush, impact } from './houseCrush.js'
 
 const { sin, cos, PI } = Math
 const { smoothstep, lerp } = T.MathUtils
@@ -183,7 +183,7 @@ export function arrival(context) {
   const { scene, arena, monster, bloom, fx, look, shake, tmp } = context
   const { cart, lamp, pole } = equipment(scene)
   const house = arena.homes.find((h) => h.x === 10 && h.z === -5)
-  const crush = stomp(context, house, cart)
+  const crush = houseCrush(context, house, cart)
   const gust = { value: 0 }
   sectionRice(scene, arena.crops)
   const material = arena.crops.material
@@ -219,7 +219,13 @@ export function arrival(context) {
     root.position.set(8, 0, -1.85)
     if (n !== 8) {
       monster.rig.body.rotation.z = 0
-      for (const { calf } of monster.rig.limbs) calf.rotation.set(0, 0, 0)
+      for (const { calf, digits, thumb } of monster.rig.limbs) {
+        calf.rotation.set(0, 0, 0)
+        for (const digit of digits) digit.rotation.set(0, 0, 0)
+        thumb.rotation.set(0, 0, 0)
+      }
+      // Advancing the news by hand can skip any part of the collapse.
+      if (n >= 9) arena.debris(house, 1, impact.rubble)
     }
     switch (n) {
       case 5: {
@@ -305,6 +311,9 @@ export function arrival(context) {
         break
       }
       case 8:
+        // The red glow of the comet fades behind the shoulder as it rises.
+        if (t < 1)
+          bloom(tmp.set(4, 5, -11), 13, 0xff5937, 903 * (1 - t), 0.74 * (1 - t))
         crush(t, dt)
         break
       case 9: {
