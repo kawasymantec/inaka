@@ -1,6 +1,8 @@
 // A self-contained stage keeps the damage to the evacuation zone out of the
 // regular town's saved obstacle map. Units are metres, +Y is up.
 import * as T from 'three'
+import { sites } from './support.js'
+import { buildBatteries } from './batteries.js'
 import { stormLight, stormSky } from './storm.js'
 import { launchRice, paddyLight } from './launchRice.js'
 const V = T.Vector3
@@ -701,6 +703,49 @@ export function createArena(
   if (invasion) {
     for (const z of [-1, 9, 16, 32]) house(22, z, z === 9 ? 2 : 1, z === 16)
   }
+  // These outlying lots stand on stone terraces above the valley. They
+  // never join the destructible street blocks, even during a beam sweep.
+  const batteries = buildBatteries(scene, sites)
+  for (const { x, y, z, yaw } of sites) {
+    const part = (color, u, v, w, width, height, depth, tag = 0) =>
+      box(
+        color,
+        x + u * cos(yaw) + w * sin(yaw),
+        v,
+        z - u * sin(yaw) + w * cos(yaw),
+        width,
+        height,
+        depth,
+        0,
+        yaw,
+        0,
+        tag,
+      )
+    part(0x60594e, 0, y / 2 - 0.24, -1.8, 25, y + 0.32, 16.8)
+    const rows = Math.ceil(y / 0.59)
+    for (let i = 0; i < rows; i++) {
+      const n = 13 + (i % 2)
+      for (let j = 0; j < n; j++)
+        part(
+          [0x706964, 0x635f59, 0x7b7266, 0x6c6959][(i * 3 + j * 7) % 4],
+          ((j + 0.5) / n - 0.5) * 25,
+          ((i + 0.5) * y) / rows - 0.065,
+          6.78 + (rows - i) * 0.137,
+          25 / n - 0.017,
+          y / rows - 0.02,
+          1.18,
+        )
+    }
+    part(0x978d74, 0, y - 0.086, -1.52, 25.2, 0.17, 17.9)
+    for (const f of [-1, 1]) {
+      part(0x525248, 11 * f, y + 0.24, 5.87, 3.15, 0.51, 0.72)
+      part(0x445238, 11 * f, y + 0.67, 5.87, 3.1, 0.51, 0.78)
+      part(0x44454e, 12.1 * f, y + 0.32, -1, 0.35, 0.65, 13.46)
+    }
+    for (let i = -8; i <= 8; i++) {
+      part(0x565650, i * 1.1, y + 0.026, 5.09, 1.087, 0.052, 0.37)
+    }
+  }
   const rock = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshLambertMaterial({ map: load('shop0') }),
@@ -821,7 +866,13 @@ export function createArena(
     const h = i < 243 ? 7 + rnd() * 9.4 : 3 + rnd() * 5.3
     const color = tint.setHSL(0.156 + rnd() * 0.097, 0.21, 0.68 + rnd() * 0.26)
     for (let j = 0; j < 2; j++) {
-      blank.position.set(r * cos(a), h * 0.446, r * sin(a))
+      // Keep the sliding eaves, cameras and firing slots free of trees.
+      const radius = sites.some(
+        (q) => Math.hypot(r * cos(a) - q.x, r * sin(a) - q.z) < 21,
+      )
+        ? r + 33
+        : r
+      blank.position.set(radius * cos(a), h * 0.446, radius * sin(a))
       blank.rotation.set(0, (j * PI) / 2 - a, 0)
       blank.scale.set(h * 1.12, h, 1)
       blank.updateMatrix()
@@ -981,6 +1032,7 @@ export function createArena(
   return {
     update,
     smash,
+    batteries,
     homes,
     crops,
     water,

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCombat, gateSeconds, theft, cannon } from './battleRules.js'
 
+import { support, pushback, volleys, chargePercent, sites } from './support.js'
+
 const harness = () => {
   const events = []
   const sim = createCombat((e) => events.push(e))
@@ -58,6 +60,17 @@ test('演出中と発射待ちには転送時計が進まない。最後は自�
   assert.equal(sim.press('special'), false)
   tick(gateSeconds + 30)
   assert.equal(sim.hp, hp)
+  assert.equal(sim.mode, 'aim')
+  assert.equal(sim.press('special'), false)
+  sim.aim(-sim.aimX, -sim.aimY)
+  tick(0.35)
+  assert.ok(sim.lock > 0 && sim.lock < 1)
+  sim.aim(0.24, 0.12)
+  assert.equal(sim.lock, 0)
+  tick(2)
+  assert.equal(sim.mode, 'aim')
+  sim.aim(-sim.aimX, -sim.aimY)
+  tick(4)
   assert.equal(sim.mode, 'fire')
   assert.equal(sim.gate, time)
   assert.equal(events.includes('win'), false)
@@ -122,7 +135,7 @@ test('突進を見て横に回避すれば、追尾せず横を通り過ぎる',
   tick(0.6)
   assert.equal(sim.hp, hp)
 })
-test('どこで連携しても砲撃と着弾の位置がつながり、砲声は発射直前の静寂の後、一度だけ', () => {
+test('どこで支援を要請しても砲撃と着弾の位置がつながり、砲声は発射直前の静寂の後、一度だけ', () => {
   for (const pos of [
     [-42, -34],
     [42, 36],
@@ -133,7 +146,9 @@ test('どこで連携しても砲撃と着弾の位置がつながり、砲声�
     sim.ready = true
     ;[sim.player.x, sim.player.z] = pos
     assert.ok(sim.press('special'))
-    tick(14)
+    tick(support.end + 0.1)
+    sim.aim(-sim.aimX, -sim.aimY)
+    tick(support.dwell + 0.1)
     assert.deepEqual(
       [sim.player.x, sim.player.z, sim.enemy.x, sim.enemy.z].map((n) => n + 0),
       [0, 12, 0, -4],
@@ -145,5 +160,57 @@ test('どこで連携しても砲撃と着弾の位置がつながり、砲声�
     assert.equal(events.at(-1), 'blast')
     tick(cannon.end - cannon.blast)
     assert.deepEqual(events.slice(-2), ['blast', 'win'])
+  }
+})
+
+test('全砲台が展開後に発射し、故障した源の砲身は最後の一斉射撃に加わらない', () => {
+  const { sim, tick, events } = harness()
+  sim.phase = 3
+  sim.ready = true
+  sim.press('special')
+  for (const [id, , at] of volleys) {
+    assert.ok(at >= sites[id].start + sites[id].duration)
+    if (id === 0) assert.ok(at < support.disabled)
+    tick(at - sim.elapsed)
+    assert.equal(sim.mode, 'allies')
+    assert.equal(sim.gate, gateSeconds)
+    if (at > support.charge)
+      assert.ok(chargePercent(at) > 0 && chargePercent(at) < 100)
+  }
+  assert.ok(pushback(16.32).x > 4)
+  assert.ok(pushback(19.45).x < 2)
+  assert.ok(pushback(24).z < 0)
+  assert.ok(pushback(support.cease - 0.01).z < -3.9)
+  assert.equal(chargePercent(support.full), 100)
+  assert.equal(events.filter((e) => e === 'charge').length, 1)
+})
+
+test('支援を途中で飛ばしても照準合わせと発射は手動。転送時計も進めない', () => {
+  for (const start of [0, 14.21, 20.4, 27.1, 33.39, 38.49]) {
+    const { sim, tick, events } = harness()
+    sim.phase = 3
+    sim.ready = true
+    sim.player.x = 25
+    sim.enemy.z = 28
+    assert.equal(sim.skipSupport(), false)
+    assert.ok(sim.press('special'))
+    tick(start)
+    assert.ok(sim.skipSupport())
+    assert.equal(sim.mode, 'aim')
+    assert.equal(sim.player.progress, 1)
+    assert.deepEqual(
+      [sim.player.x, sim.player.z, sim.enemy.x, sim.enemy.z],
+      [0, 12, 0, -4],
+    )
+    assert.equal(sim.gate, gateSeconds)
+    assert.equal(events.at(-1), 'sight')
+    assert.equal(sim.skipSupport(), false)
+    assert.equal(sim.press('special'), false)
+    sim.aim(-sim.aimX, -sim.aimY)
+    tick(1)
+    assert.equal(sim.mode, 'fire')
+    assert.ok(sim.press('special'))
+    tick(7)
+    assert.equal(events.at(-1), 'win')
   }
 })

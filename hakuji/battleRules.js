@@ -1,5 +1,6 @@
 // Player and enemy decisions tick together in arena metres. Delays are in
 // simulation time, so pausing the episode also freezes attacks and the gate.
+import { pushback, support, smooth, sites } from './support.js'
 const { sin, cos, hypot, PI, atan2, abs } = Math
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const fighter = (z, yaw) => ({
@@ -80,6 +81,24 @@ export function createCombat(event = () => {}) {
     tip: '',
     tipTime: 0,
     dodge: 0,
+    aimX: 0.23,
+    aimY: -0.14,
+    lock: 0,
+    aim(dx, dy) {
+      if (sim.mode !== 'aim') return
+      sim.aimX = clamp(sim.aimX + dx, -0.43, 0.43)
+      sim.aimY = clamp(sim.aimY + dy, -0.43, 0.43)
+      if (hypot(sim.aimX, sim.aimY) > support.tolerance) sim.lock = 0
+    },
+    skipSupport() {
+      if (sim.mode !== 'allies') return false
+      // Resolve the same final positions as uninterrupted support, without
+      // replaying the intervening cues or locking the player's sight.
+      act(player, 'charge')
+      player.progress = 1
+      step(support.end - sim.elapsed + 1e-6)
+      return true
+    },
     step,
     press,
   }
@@ -115,6 +134,7 @@ export function createCombat(event = () => {}) {
     if (sim.mode !== 'fight' || sim.hp <= 0) return false
     if (action === 'special' && sim.phase === 3 && sim.ready) {
       lineUp = { px: player.x, pz: player.z, ex: enemy.x, ez: enemy.z }
+      sim.ready = false
       mode('allies')
       act(enemy, 'stun')
       act(player, 'idle')
@@ -208,7 +228,7 @@ export function createCombat(event = () => {}) {
       return
     }
     if (sim.ready) {
-      tip(sim.phase === 1 ? '今だ！　投げる' : '今だ！　連携を押す')
+      tip(sim.phase === 1 ? '今だ！　投げる' : '今だ！　支援要請を押す')
       return
     }
     const combo = chain > 0 && last !== k
@@ -425,29 +445,44 @@ export function createCombat(event = () => {}) {
       return
     }
     if (m === 'allies') {
-      // The sluice brings both combatants back to the launch field.
-      // Cut away to Sayo for the approach. Keep the same positions through
-      // the playable trigger, travelling ray, and impact, even near a wall.
-      const u = clamp((t - 0.51) / 2.93, 0, 1)
-      const k = 1 - u * u * (3 - 2 * u)
-      player.x = lineUp.px * k
-      player.z = 12 + (lineUp.pz - 12) * k
-      enemy.x = lineUp.ex * k
-      enemy.z = -4 + (lineUp.ez + 4) * k
-      if (t >= 2.56 && t < 4.65) {
-        const f = (t - 2.56) / 2.09
-        enemy.y = Math.sin(f * PI) * 1.22
-        enemy.z += 4.28 * (1 - f) ** 2 * clamp(f * 4, 0, 1)
-      } else enemy.y = 0
-      player.yaw = look(player, enemy)
-      enemy.yaw = look(enemy, player)
-      if (t >= 6.9 && player.action !== 'charge') {
-        act(player, 'charge', 3.85)
+      // The retreat to the firing line happens during the crew and
+      // battery inserts. Each subsequent hit knocks the beast off balance.
+      const path = smooth(t, 2.1, 12.3)
+      const motion = pushback(t)
+      player.x = lineUp.px * (1 - path)
+      player.z = lineUp.pz * (1 - path) + 12 * path
+      enemy.x = lineUp.ex * (1 - path) + motion.x * path
+      enemy.z = lineUp.ez * (1 - path) + motion.z * path
+      enemy.speed = motion.shock * 0.93
+      enemy.recoil = motion.shock
+      enemy.roll = motion.roll
+      const retaliate = smooth(t, 23.72, 25.65) * (1 - smooth(t, 28.3, 31.76))
+      enemy.yaw =
+        look(enemy, player) * (1 - retaliate) +
+        look(enemy, sites[0]) * retaliate
+      const turn = look(player, enemy)
+      player.yaw =
+        turn + ((turn < 0 ? -PI : PI) - turn) * smooth(t, 14.1, 16.55)
+      if (t >= 12) enemy.action = 'idle'
+      if (t >= support.charge && player.action !== 'charge') {
+        act(player, 'charge', support.full - support.charge)
         event('charge')
       }
-      if (t >= 12.72) {
-        mode('fire')
+      if (t >= support.end) {
+        mode('aim')
         warningHit = false
+        event('sight')
+      }
+      return
+    }
+    if (m === 'aim') {
+      if (hypot(sim.aimX, sim.aimY) <= support.tolerance) {
+        sim.lock = Math.min(1, sim.lock + dt / support.dwell)
+        if (sim.lock === 1) {
+          sim.aimX = sim.aimY = 0
+          mode('fire')
+          event('locked')
+        }
       }
       return
     }

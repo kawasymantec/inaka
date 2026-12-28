@@ -193,6 +193,12 @@ export function playEpisode({
     // Cut off the old shot's tail, including its convolver and any queued
     // room reflections. Normal cuts let the decay continue across shots.
     fx.stop()
+    if (phase === 'fight') {
+      fx.resume('fight')
+      stage.skipSupport()
+      skip.hidden = true
+      return
+    }
     fx.resume(null)
     show(next[phase])
   }
@@ -244,7 +250,9 @@ export function playEpisode({
     if (paused || dead) return
     const now = stage
     now.update(dt)
-    if (!dead) score.duck(Boolean(sound.currentSpeaker()))
+    if (!dead) score.duck(Boolean(sound.currentSpeaker()), stage?.command)
+    if (stage === now && phase === 'fight' && skip.hidden === now.canSkip)
+      skip.hidden = !now.canSkip
     if (stage === now && stage?.scene) drawStage(renderer, stage)
   }
   try {

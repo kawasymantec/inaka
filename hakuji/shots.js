@@ -1,3 +1,4 @@
+import { clash } from './crossfire.js'
 import { releaseSet } from './releaseSet.js'
 import { createFieldFilm } from './fieldFilm.js'
 import { crewTitles } from './crewTitles.js'
@@ -40,9 +41,12 @@ export const frames = {
   34: [4.14, '清「装甲は先月、焼き直したばっかりたい！」'],
   35: [3.29, 'サヨ「第一水田、開放準備完了！」'],
   36: [4.08, 'ハル「上等、上等。まだまだ現役ばい！」'],
-  62: [4.2, ''],
-  63: [5.4, ''],
-  64: [4.4, ''],
+  62: [
+    clash.end,
+    'ヨイバミ「この星は、我らのものだッ！」／フミ「ハル！　押し返されよる！」／ハル「ここは、うちらの里たいッ！」',
+  ],
+  63: [5.4, 'フミ「転送門、消滅！　増援は来んよ！」'],
+  64: [4.4, 'サヨ「あの光……壊れた家まで、元に戻りよる！」'],
   65: [4.4, ''],
   66: [4.6, ''],
   67: [5.08, 'テレビ「昨夜の閃光は、局地的な気象現象とみられ……」'],
@@ -72,6 +76,9 @@ export const reels = {
   broken: [73, 74, 75, 79, 80, 81, 82, 83],
   timeout: [76, 77, 78, 79, 80, 81, 82, 83],
 }
+// Leave room for each reaction within the continuous tracking shots.
+const lineChanges = { 12: [5.75], 62: [2.78, 5.22] }
+
 const labels = {
   news: '夕方のニュース',
   sit: 'ハルの家',
@@ -148,11 +155,22 @@ const tracks = {
   35: [[1.36, 'lock']],
   36: [[1.61, 'engine']],
   62: [
-    [0.62, 'shock', 1.19],
-    [0.96, 'bark', 0.81],
-    [2.1, 'glass'],
-    [2.74, 'land', 1.18],
-    [3.68, 'rumble', 0.82],
+    [0, 'snarl', 0.63, 0.38],
+    [clash.spit, 'laser', 1.06, 0.37],
+    [clash.contact, 'shock', 1.1],
+    [1.43, 'rumble', 0.83],
+    [2.15, 'bark', 0.94, 0.3],
+    [2.48, 'laser', 0.86, 0.11],
+    [3.14, 'armor', 1.06, -0.32],
+    [3.89, 'strain', 1.09, -0.3],
+    [4.55, 'focus', 0.87, -0.43],
+    [clash.counter, 'gun', 0.81, -0.37],
+    [6.16, 'jet', 0.84, -0.14],
+    [clash.breach, 'shock', 0.92, 0.33],
+    [8.17, 'wound', 1.04, 0.24],
+    [9.11, 'crack', 0.8],
+    [clash.pierce, 'land', 1.18],
+    [clash.gate, 'rumble', 0.82],
   ],
   63: [
     [0.24, 'collapse'],
@@ -275,7 +293,8 @@ export function createReel(props) {
     end = false,
     duration = 0,
     cue = 0,
-    active = null
+    active = null,
+    lines
   function release(key) {
     const set = sets.get(key)
     if (set.dispose) set.dispose()
@@ -320,7 +339,8 @@ export function createReel(props) {
                 ? '風鈴の鳴らない夏'
                 : labels[name]
     label.hidden = !label.textContent
-    subtitle.textContent = n === 12 ? caption.split('／')[0] : caption
+    lines = lineChanges[n] ? caption.split('／') : [caption]
+    subtitle.textContent = lines[0]
     subtitle.hidden = !caption
     frame.firstElementChild.hidden = !caption
     frame.firstElementChild.style.opacity = '0'
@@ -344,22 +364,32 @@ export function createReel(props) {
       // Give the actor a beat before the line and leave their reaction
       // alone in the frame after it. Shots without dialogue stay clear.
       if (!subtitle.hidden) {
-        const start = n === 3 || n === 74 ? 0.54 : 0.21
+        const start = n === 63 ? 2.06 : n === 3 || n === 74 ? 0.54 : 0.21
         const end = n === 69 || n === 70 ? 0.39 : 0.63
-        const pause = n === 12 ? Math.min(1, Math.abs(sec - 5.75) / 0.32) : 1
+        let pause = 1,
+          line = 0
+        if (lineChanges[n]) {
+          for (const at of lineChanges[n]) {
+            if (sec >= at) line++
+            pause = Math.min(
+              pause,
+              Math.abs(sec - at) / (n === 62 ? 0.26 : 0.32),
+            )
+          }
+          if (subtitle.textContent !== lines[line])
+            subtitle.textContent = lines[line]
+        }
         const opacity = Math.max(
           0,
           Math.min(
             1,
             (sec - start) / 0.21,
-            (duration - sec - end + 0.24) / 0.24,
+            ((n === 62 ? 8.91 : duration) - sec - end + 0.24) / 0.24,
             pause,
           ),
         )
         frame.firstElementChild.style.opacity = String(opacity)
       }
-      if (n === 12 && sec >= 5.75)
-        subtitle.textContent = frames[12][1].split('／')[1]
       const track = tracks[n]
       while (track && cue < track.length && sec >= track[cue][0]) {
         const [, sound, weight, pan] = track[cue++]

@@ -427,7 +427,7 @@ function lock(k) {
     cylinder(root, brass, s * 0.412, 1.11, -0.22, 0.047, 2.24)
   }
   block(root, steel, 0, 0.41, 0.424, 0.787, 0.82, 0.415)
-  label(root, 0, 0.742, 0.638, 0.43, '水門操作　第一')
+  label(root, 0, 0.742, 0.638, 0.43, '第一水田　管制')
   // Leave 110 mm of uninterrupted rubber under each hand. The two
   // uprights meet the crossbar beyond the little fingers, not in the grip.
   const height = 0.856,

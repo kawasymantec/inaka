@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { support } from './support.js'
 import { openSky } from './finishes.js'
 import { createArena } from './arena.js'
 import { createBeast, createMecha } from './models.js'
@@ -73,6 +74,23 @@ export function createFieldFilm({ name, valley, damaged }) {
       arena.setStorm(
         n < 64 ? 1 : n === 64 ? 1 - T.MathUtils.smoothstep(t, 0.48, 3.48) : 0,
       )
+    // The support posts stay open across the cut to the beam duel.
+    // The restoration wave closes each house as it reaches the terrace.
+    if (win && n <= 65) {
+      for (const [i, post] of arena.batteries.entries()) {
+        const at =
+          Math.hypot(post.root.position.x, post.root.position.z + 24) / 24
+        const open =
+          n < 64 ? 1 : n > 64 ? 0 : 1 - T.MathUtils.smoothstep(t, at, at + 1.13)
+        post.update(
+          open,
+          tmp.set(0, 6.4, -4),
+          0,
+          i === 0 ? open : 0,
+          open === 0 ? 0 : support.end + t,
+        )
+      }
+    }
     fx.clear()
     bloom(null, 0)
     play(n, t, T.MathUtils.clamp(t / duration, 0, 1), dt)

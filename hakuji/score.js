@@ -20,7 +20,7 @@ export function createScore({ ctx, output }, read = readBank) {
   const voices = new Set()
   let bank, bytes, prepared, current, playing
   let paused = false,
-    speaking = false,
+    volume = 1,
     position = 0
   const bus = ctx?.createGain()
   bus?.connect(output)
@@ -101,10 +101,13 @@ export function createScore({ ctx, output }, read = readBank) {
     start()
   }
 
-  function duck(on) {
-    if (speaking === on || !bus) return
-    speaking = on
-    bus.gain.setTargetAtTime(on ? 0.36 : 1, ctx.currentTime, on ? 0.04 : 0.18)
+  function duck(speaking, command = false) {
+    // Leave a beat of silence under Fumi's order, without losing the
+    // current place in the battle music.
+    const level = command ? 0 : speaking ? 0.36 : 1
+    if (volume === level || !bus) return
+    volume = level
+    bus.gain.setTargetAtTime(level, ctx.currentTime, level < 1 ? 0.04 : 0.18)
   }
   function pause() {
     if (playing) {

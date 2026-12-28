@@ -1,15 +1,7 @@
 import { attackKeys, gateSeconds, theft, cannon } from './battleRules.js'
+import { supportLine, support, chargePercent } from './support.js'
 import './battle.css'
 
-const dialogue = [
-  [0, 'フミ「あと三歩、川下へ！　サヨ、頼む！」'],
-  [2.2, 'サヨ「任せんしゃい！」'],
-  [4.64, '清「冷却よし！」'],
-  [5.8, '源「全部持ってけ！」'],
-  [6.95, 'ハル「みんな、借りるよ！」'],
-  [8.95, 'フミ「炉内温度、限界突破！」'],
-  [10.7, '源「ハル！　機体がもたんぞ！」'],
-]
 function instructions(s, near) {
   const t = s.elapsed
   switch (s.mode) {
@@ -21,11 +13,13 @@ function instructions(s, near) {
       if (t < theft.release) return 'サヨ「いかん、装置ば取られた！」'
       return 'フミ「開き切る前に、あいつごとゲートを撃つよ！」'
     case 'allies':
-      return dialogue.filter((d) => d[0] <= t).at(-1)[1]
+      return supportLine(t)
+    case 'aim':
+      return s.lock > 0 ? 'そのまま照準を維持' : 'ヨイバミと転送門を同時に狙う'
     case 'fire':
-      return 'ハル「人ん田んぼば、好き勝手に荒らしよって……」'
+      return 'ハル「みんな、よう頑張ったねぇ……」'
     case 'firing':
-      return 'ハル「こん、ばかたれがああああッ！！」'
+      return 'ハル「あとは、うちに任せんしゃい！！」'
     case 'broken':
       return '白磁一号　機体大破'
     case 'timeout':
@@ -38,7 +32,7 @@ function instructions(s, near) {
       ? near
         ? 'ひるんだ！　今すぐ投げる'
         : '近づいて投げる'
-      : '今だ！　連携で門の時計を止める'
+      : '今だ！　支援要請で砲台を展開'
   if (s.warning) return s.warning
   if (s.tipTime > 0) return s.tip
   if (s.phase === 2) {
@@ -53,8 +47,27 @@ function instructions(s, near) {
   if (!near) return 'ヨイバミに近づく'
   return s.phase === 1
     ? '拳と蹴りでひるませ、投げる'
-    : '攻撃で体勢を崩し、連携する'
+    : 'ひるませて支援を要請する'
 }
+
+// Both sights use the short edge of the screen as their unit. The fixed
+// ring is exactly the radius accepted by the simulation for a dual lock.
+const sight = `
+  <div class="hk-aim">
+    <div class="hk-lock" role="status" data-ui="lockState"></div>
+    <svg class="hk-target" viewBox="-50 -50 100 100" aria-hidden="true">
+      <path d="M-25 -45H-40L-45 -40V-25 M25 -45H40L45 -40V-25
+        M-25 45H-40L-45 40V25 M25 45H40L45 40V25"/>
+      <circle r="33" opacity=".85" stroke-width="1.2"/>
+      <circle r="33" pathLength="100" stroke-dasharray="100" transform="rotate(-90)"
+         stroke-width="4" data-ui="lockArc"/>
+    </svg>
+    <svg class="hk-reticle" viewBox="-50 -50 100 100" aria-hidden="true" data-ui="reticle">
+      <circle r="24" stroke-width="2.5"/>
+      <circle r="3" fill="currentColor"/>
+      <path d="M-47 0H-13 M47 0H13 M0 -47V-13 M0 47V13" stroke-width="4"/>
+    </svg>
+  </div>`
 
 export function battleHud(host, sim, orbit, switchView) {
   const root = document.createElement('div')
@@ -65,7 +78,13 @@ export function battleHud(host, sim, orbit, switchView) {
     '<div class="hk-health"><div><strong>白磁一号</strong><span data-ui="hp"></span><i><b data-ui="life"></b></i></div>' +
     '<div><strong>ヨイバミ</strong><span data-ui="p"></span><i><b data-ui="bar"></b></i></div></div>' +
     '<div class="hk-meter"><strong data-ui="meter"></strong><span data-ui="gauge"></span></div></div>' +
-    '<div class="hk-order"><span data-ui="title"></span><div data-ui="line"></div><small class="hk-desktop">WASD 移動　／　ドラッグ・矢印 視点</small></div>' +
+    sight +
+    '<div class="hk-order">' +
+    '<section class="hk-energy" data-ui="energy" hidden><strong>ENERGY</strong>' +
+    '<i><b data-ui="power"></b></i><strong data-ui="charge"></strong></section>' +
+    '<span data-ui="title"></span><div data-ui="line"></div>' +
+    '<small class="hk-aim-guide">中央の円をタップ、または矢印キーで狙う</small>' +
+    '<small class="hk-desktop">WASD 移動　／　ドラッグ・矢印 視点</small></div>' +
     '<div class="hk-stick" role="group" aria-label="移動"><i></i></div>' +
     '<div class="hk-pad">' +
     ['dodge', 'punch', 'kick', 'special']
@@ -94,6 +113,10 @@ export function battleHud(host, sim, orbit, switchView) {
     special = q('[data-act=special]'),
     dodge = q('[data-act=dodge]')
   const view = q('.hk-view')
+  root.style.setProperty(
+    '--hk-target',
+    (support.tolerance / 0.33) * 100 + 'vmin',
+  )
   function toggleView() {
     if (sim.mode !== 'fight' || document.body.classList.contains('hj-paused'))
       return
@@ -121,6 +144,25 @@ export function battleHud(host, sim, orbit, switchView) {
     drag = stickId = null
     stickPos.x = stickPos.z = 0
     thumb.style.transform = ''
+  }
+  function steer(dt) {
+    // Stop each axis on the centre line until the key is released so the
+    // player can align one axis at a time, including at low frame rates.
+    const travel = (offset, positive, negative) => {
+      const direction =
+        Number(positive.some((key) => held.has(key))) -
+        Number(negative.some((key) => held.has(key)))
+      const delta = Math.sign(direction) * dt * 0.52
+      if (offset * delta < 0 && Math.abs(delta) >= Math.abs(offset)) {
+        for (const key of direction > 0 ? positive : negative) held.delete(key)
+        return -offset
+      }
+      return delta
+    }
+    sim.aim(
+      travel(sim.aimX, ['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+      travel(sim.aimY, ['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']),
+    )
   }
   function key(e, down) {
     if (
@@ -153,7 +195,10 @@ export function battleHud(host, sim, orbit, switchView) {
       return
     e.preventDefault()
     if (down) {
+      if (e.repeat && sim.mode === 'aim') return
       held.add(e.code)
+      // A short tap can begin and end between render frames.
+      if (sim.mode === 'aim' && !act) steer(1 / 30)
       if (act && !e.repeat) queue.add(act)
     } else held.delete(e.code)
   }
@@ -161,7 +206,14 @@ export function battleHud(host, sim, orbit, switchView) {
   window.addEventListener('keyup', (e) => key(e, false), opts)
   window.addEventListener('blur', pause, opts)
   const move = (e) => {
-    if (e.pointerId === stickId) {
+    if (sim.mode === 'aim' && drag?.id === e.pointerId) {
+      const r = root.getBoundingClientRect()
+      const edge = Math.min(r.width, r.height)
+      sim.aim(
+        (e.clientX - r.left - r.width / 2) / edge - sim.aimX,
+        (e.clientY - r.top - r.height / 2) / edge - sim.aimY,
+      )
+    } else if (e.pointerId === stickId) {
       const r = stick.getBoundingClientRect(),
         d = r.width * 0.38
       const x = (e.clientX - r.x - r.width * 0.5) / d,
@@ -186,6 +238,13 @@ export function battleHud(host, sim, orbit, switchView) {
       queue.add(act.dataset.act)
       return
     }
+    if (sim.mode === 'aim') {
+      if (drag) return
+      root.setPointerCapture(e.pointerId)
+      drag = { id: e.pointerId }
+      return move(e)
+    }
+    if (sim.mode !== 'fight') return
     root.setPointerCapture(e.pointerId)
     if (e.target.closest('.hk-stick')) {
       stickId = e.pointerId
@@ -213,7 +272,9 @@ export function battleHud(host, sim, orbit, switchView) {
       z = axis('KeyW', 'KeyS') + stickPos.z
     const dx = axis('ArrowLeft', 'ArrowRight'),
       dy = axis('ArrowUp', 'ArrowDown')
-    if (dx || dy) orbit(dx * dt * 1.57, dy * dt * 8)
+    if (sim.mode === 'aim') {
+      if (x || z || dx || dy) steer(dt)
+    } else if (dx || dy) orbit(dx * dt * 1.57, dy * dt * 8)
     for (const act of queue) sim.press(act, x)
     queue.clear()
     return { x, z }
@@ -228,7 +289,10 @@ export function battleHud(host, sim, orbit, switchView) {
   ).matches
   function draw(dt) {
     const s = sim
-    if (root.dataset.mode !== s.mode) root.dataset.mode = s.mode
+    if (root.dataset.mode !== s.mode) {
+      if (['allies', 'aim', 'fire'].includes(s.mode)) pause()
+      root.dataset.mode = s.mode
+    }
     if (root.dataset.phase !== String(s.phase)) root.dataset.phase = s.phase
     const near =
       Math.hypot(s.enemy.x - s.player.x, s.enemy.z - s.player.z) <= 8.8
@@ -250,13 +314,40 @@ export function battleHud(host, sim, orbit, switchView) {
     }
     text(ui.meter, label)
     text(ui.gauge, gauge)
-    const charging = ['fire', 'firing'].includes(s.mode)
+    const aiming = s.mode === 'aim',
+      locked = s.mode === 'fire',
+      assisting = s.mode === 'allies'
+    ui.energy.hidden = !(
+      aiming ||
+      locked ||
+      (assisting && s.elapsed >= support.charge)
+    )
+    if (!ui.energy.hidden) {
+      const energy = assisting ? chargePercent(s.elapsed) : 100
+      text(ui.charge, energy + '%')
+      ui.power.style.transform = 'scaleX(' + energy / 100 + ')'
+      ui.energy.classList.toggle('hk-full', energy === 100)
+    }
+    if (aiming || locked) {
+      text(
+        ui.lockState,
+        locked
+          ? 'DOUBLE TARGET LOCKED'
+          : s.lock > 0
+            ? 'TRACKING'
+            : 'ALIGN SIGHT',
+      )
+      ui.reticle.style.transform = locked
+        ? ''
+        : `translate(${100 * s.aimX}vmin, ${100 * s.aimY}vmin)`
+      ui.lockArc.style.strokeDashoffset = 100 - 100 * s.lock
+    }
     text(
       ui.title,
-      charging
+      aiming || locked || s.mode === 'firing'
         ? '有田・伊万里　超高温焼成砲'
-        : s.mode === 'allies'
-          ? '対怪獣特別防衛隊　／　連携'
+        : assisting
+          ? '大川内山　／　総攻撃'
           : s.mode === 'fight'
             ? ['第一水田', '川沿い', '地下保管庫'][s.phase - 1] +
               '　／　' +
@@ -266,14 +357,18 @@ export function battleHud(host, sim, orbit, switchView) {
               ' m'
             : '',
     )
+    const line = instructions(s, near)
     order.hidden =
       (s.mode === 'firing' &&
         (s.elapsed < cannon.pilot + 0.12 || s.elapsed > cannon.blast + 0.83)) ||
-      (s.mode === 'allies' && s.elapsed > 12.23)
-    text(ui.line, instructions(s, near))
+      (assisting && !line && ui.energy.hidden)
+    text(ui.line, line || '')
     ui.line.classList.toggle('hk-risk', !!s.warning && s.mode === 'fight')
-    special.classList.toggle('hk-lit', s.ready || charging)
-    text(special.firstChild, charging ? '発射' : s.phase >= 2 ? '連携' : '投げ')
+    special.classList.toggle('hk-lit', s.ready || locked)
+    text(
+      special.firstChild,
+      locked ? '発射' : s.phase >= 2 ? '支援要請' : '投げ',
+    )
     dodge.style.opacity = s.dodge > 0 ? '.4' : '1'
     flash = Math.max(0, flash - dt * 1.4)
     if (s.mode === 'firing') {

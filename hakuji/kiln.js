@@ -402,3 +402,77 @@ export function kiln(ctx) {
     glow(power, time, age, live)
   }
 }
+
+// Both halves of the finish use the same two ground anchors and the
+// radiators. Keep the heel points local to the feet, including on recoil.
+export function emplace({ chest, anchors, cylinder, box, rod, done }) {
+  const iron = 0x373745,
+    steel = 0x848ea3,
+    brass = 0xba894a,
+    enamel = 0xeff0e9
+  const locks = anchors.feet.map((foot, i) => {
+    const heel = group(foot, 0, 0.03, -0.64)
+    heel.name = '白磁一号／駐鋤' + i
+    for (const s of [-1, 1]) {
+      box(heel, iron, s * 0.38, 0, -0.39, 0.16, 0.49, 0.95)
+      cylinder(heel, brass, s * 0.51, 0, -0.74, 0.14, 0.18, 0.14, [
+        0,
+        0,
+        PI / 2,
+      ])
+      rod(heel, steel, [s * 0.43, 0.44, 0], [s * 0.43, 0.11, -0.71], 0.076)
+    }
+    const spike = group(heel, 0, 0, -0.81)
+    box(spike, steel, 0, 0, 0, 1.23, 0.31, 0.46)
+    for (const s of [-1, 0, 1]) {
+      cylinder(spike, 0xc8c0b0, s * 0.419, -0.38, 0, 0.122, 0.64, 0.094)
+      cylinder(spike, brass, s * 0.419, -0.68, 0, 0.109, 0.21, 0.004)
+      box(spike, -0x8bfaff, s * 0.419, 0.026, -0.244, 0.203, 0.066, 0.03)
+    }
+    return { heel, spike }
+  })
+  const fins = []
+  for (const s of [-1, 1]) {
+    const rack = group(chest, 0.659 * s, 2.67, -1.116)
+    rack.name = '白磁一号／放熱板' + s
+    box(rack, iron, 0, 0, 0, 0.854, 2.17, 0.427)
+    for (let i = 0; i < 5; i++) {
+      const vane = group(rack, 0, 0.84 - 0.417 * i, -0.167)
+      box(vane, steel, 0, 0, -0.658, 0.78, 0.092, 1.286)
+      box(vane, enamel, 0, 0.068, -1.221, 0.791, 0.11, 0.22)
+      for (let j = -2; j <= 2; j++)
+        box(
+          vane,
+          j % 2 ? -0x60edff : brass,
+          0.142 * j,
+          0.084,
+          -0.628,
+          0.077,
+          0.063,
+          0.905,
+        )
+      fins.push({ rack, vane, s, i })
+    }
+  }
+  done()
+  return (power) => {
+    for (const [i, { heel, spike }] of locks.entries()) {
+      const u = power - i * 0.031
+      heel.visible = u > 0.28
+      if (!heel.visible) continue
+      heel.position.z = -0.13 - 0.51 * S(u, 0.28, 0.353)
+      heel.rotation.x = 1.26 * (1 - S(u, 0.28, 0.369))
+      spike.position.y = 0.27 - 0.746 * S(u, 0.37, 0.384)
+    }
+    for (const { rack, vane, s, i } of fins) {
+      const u = S(power, 0.55, 0.81)
+      rack.visible = u > 0
+      rack.scale.setScalar(0.54 + u * 0.46)
+      rack.rotation.y = -s * 0.64 * u
+      rack.position.x = s * (0.56 + 0.19 * u)
+      vane.rotation.x =
+        0.02 + 0.71 * S(power, 0.58 + i * 0.026, 0.687 + i * 0.026)
+      vane.scale.z = 0.04 + 0.96 * S(power, 0.58 + i * 0.026, 0.687 + i * 0.026)
+    }
+  }
+}

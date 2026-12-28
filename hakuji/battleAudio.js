@@ -78,6 +78,12 @@ export function battleAudio(sim, sfx, lens) {
       case 'charge':
         play('rumble', 1)
         break
+      case 'sight':
+        play('switch', 0.69)
+        break
+      case 'locked':
+        play('sync', 1.23)
+        break
       case 'blast':
         play('gun', 1)
         break

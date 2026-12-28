@@ -5,7 +5,7 @@ import { random } from './modelParts.js'
 const { sin, cos, PI, max, min } = Math
 const { smoothstep } = T.MathUtils
 
-export function fieldFX(scene) {
+export function fieldFX(scene, smokeCapacity = 178) {
   const rng = random(896),
     pose = new T.Object3D(),
     tint = new T.Color()
@@ -69,7 +69,7 @@ export function fieldFX(scene) {
       #include <colorspace_fragment>
     }`,
     }),
-    178,
+    smokeCapacity,
   )
   const emit = (batch, c) => {
     if (batch.count >= batch.instanceMatrix.count) return
@@ -171,7 +171,21 @@ export function fieldFX(scene) {
       emit(embers, tint.setRGB(2 * j, 0.73 * j, j * 0.23))
     }
   }
-  return { clear, flush, burst, plume, meteor }
+  function exhaust(point, distance, tube) {
+    const r = 1.23 + distance * 0.043
+    const spin = tube * 13 + distance * 1.77
+    pose.position.copy(point)
+    pose.position.y += r * 0.084 * sin(spin)
+    pose.position.x += r * 0.076 * cos(spin)
+    pose.rotation.set(0, 0, spin)
+    const alpha = 0.56 * (1 - smoothstep(distance, 20, 64))
+    pose.scale.set(r, r * 1.15, alpha)
+    emit(
+      smoke,
+      tint.setHex(distance < 5 ? 0xffba71 : distance < 8 ? 0xd09468 : 0xaab7bf),
+    )
+  }
+  return { clear, flush, burst, plume, meteor, exhaust }
 }
 
 export function lightBloom(scene) {

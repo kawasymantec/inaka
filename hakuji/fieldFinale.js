@@ -1,4 +1,5 @@
 import { Vector3, MathUtils } from 'three'
+import { clash, crossfire, front, pressure } from './crossfire.js'
 import { beam } from './fieldGate.js'
 import { fracture, wave, sheath, splinters, plasma } from './victoryFX.js'
 import { doors, pit, spray } from './liftSilo.js'
@@ -78,7 +79,8 @@ export function victory({
     tip = new Vector3()
   const hit = new Vector3(),
     jaws = new Vector3()
-  const laser = beam(scene, 0xffae49),
+  const counter = crossfire(scene),
+    laser = beam(scene, 0xffae49),
     rays = sheath(scene),
     shards = splinters(scene),
     core = plasma(scene)
@@ -91,7 +93,7 @@ export function victory({
   const farms = arena.homes.filter(
     (b) => b.age >= 0 || b.z === -5 || b.z === 22 || b.z === 24,
   )
-  const { torso, neck, skull, jaw } = monster.rig
+  const { torso, neck, skull, jaw, limbs } = monster.rig
   gate.root.position.copy(target)
   mecha.root.position.set(0, 0, 12)
   mecha.root.rotation.y = PI
@@ -108,84 +110,110 @@ export function victory({
     }
     cover(n === 65 ? t : 0)
     mecha.root.visible = shot || fire
-    monster.root.visible = shot && t < 3.81
+    monster.root.visible = shot && t < clash.pierce + 1.07
+    if (!shot) counter()
     gate.root.visible = shot || (fire && t < 3.8)
     core()
     tide()
     shock()
     echo()
     if (shot || fire) {
-      const clock = shot ? t : 4.2 + t
-      const contact = clock - 0.62,
-        pierce = clock - 2.74,
-        gateHit = clock - 3.68
-      const release = S(clock, 4.68, 6.08)
+      const clock = shot ? t : clash.end + t
+      const contact = clock - clash.contact,
+        breach = clock - clash.breach,
+        pierce = clock - clash.pierce,
+        gateHit = clock - clash.gate
+      const release = S(gateHit, 1, 2.4)
+      const push = pressure(clock)
+      const surge = S(clock, clash.counter, 6.21) * (1 - S(clock, 7.23, 8.63))
       mecha.update(dt, {
         action: 'shoot',
         progress: 1,
         aim: target,
         sustain: clock,
+        // Recoil shifts the upper body. The planted feet and the gun's
+        // world-space aim stay fixed as Haru leans back into the shot.
+        pitch: -0.183 * push + 0.072 * surge,
+        load: 0.123 * push + 0.079 * surge,
         release,
       })
       mecha.anchors.gun.getWorldPosition(muzzle)
       gate.animate({ time: clock + 2, gate: 1, mode: 'fight' })
       gate.root.rotation.z = 0
       split(fire ? t - 1.35 : -1)
-      // The jaw resists the shot. The feet stay planted until the shot
-      // burns through the armour. Hold almost still on the first impact.
       if (shot) {
-        const load = S(contact, 0.08, 1.16),
-          recoil = S(pierce, -0.04, 0.41)
-        const jolt = contact > 0 ? sin(21 * contact) * exp(-5 * contact) : 0
-        monster.root.position.set(
-          0,
-          0.42 * recoil,
-          -4 - 0.16 * load - 2.1 * recoil,
-        )
+        const power = S(t, 0, clash.spit) * (1 - S(breach, -0.08, 0.44))
+        const recoil = S(pierce, -0.04, 0.41)
+        const jolt = breach > 0 ? sin(21 * breach) * exp(-5 * breach) : 0
+        const strain = S(t, 5.83, 7.93)
+        monster.root.position.set(0, 0.42 * recoil, -4 - 2.1 * recoil)
         monster.update(dt, {
-          action: 'roar',
-          progress: 0.095 + 0.082 * load + 0.279 * recoil,
+          action: 'charge',
+          progress: power,
           phase: 3,
           crystals: 0,
         })
-        torso.rotation.x -= 0.062 * jolt
+        torso.rotation.x +=
+          0.054 * push - 0.084 * strain - 0.062 * jolt - 0.12 * recoil
         neck.rotation.y *= 0.16
         skull.rotation.y *= 0.17
-        jaw.rotation.x += 0.073 + 0.205 * load + 0.037 * jolt
+        skull.rotation.x += 0.13 * S(t, 0, clash.spit) - 0.13 * strain
+        jaw.rotation.x += 0.129 * power + 0.14 * strain + 0.037 * jolt
+        for (const { s, arm, fore } of limbs) {
+          arm.rotation.z += s * (0.32 * power + 0.22 * strain)
+          arm.rotation.x -= 0.36 * power + 0.14 * strain
+          fore.rotation.x -= 0.18 * push
+        }
         monster.anchors.jaw.getWorldPosition(jaws)
+        // Project the jaw onto Haru's fixed line of fire. The opposing ray
+        // starts inside the moving mouth and meets the orange ray here.
         hit
           .copy(muzzle)
           .lerp(target, (muzzle.z - jaws.z) / (muzzle.z - target.z))
-        heat(t, hit)
-        tip.copy(hit)
-        if (contact < 0) tip.lerp(muzzle, -contact * 0.565)
-        if (pierce > 0) tip.lerp(target, clamp(pierce / 0.94, 0, 1))
+        heat(pierce + 2.74, hit)
+        tip.copy(muzzle).lerp(hit, front(t))
+        counter(t, jaws, tip)
+        if (pierce > 0)
+          tip.lerp(target, clamp(pierce / (clash.gate - clash.pierce), 0, 1))
       } else tip.copy(target)
       const width =
-        (0.684 + 0.024 * sin(clock * 39) + 0.341 * S(pierce, -0.13, 0.12)) *
-        (1 - S(clock, 4.47, 4.74))
+        (0.67 +
+          0.024 * sin(clock * 39) -
+          0.255 * push +
+          0.33 * surge +
+          0.384 * S(breach, -0.35, 0.19)) *
+        (1 - S(gateHit, 0.79, 1.06))
       laser(muzzle, tip, width)
       rays(muzzle, tip, width, clock)
       if (shot) {
         const blast = max(0, contact),
           crack = max(0, pierce)
-        const flare =
-          0.38 +
-          0.25 * S(contact, 0, 0.09) +
-          0.52 * exp(-9 * Math.abs(contact)) +
-          0.57 * exp(-7 * Math.abs(pierce))
-        const blastSize =
-          3 + 8 * exp(-6 * Math.abs(contact)) + 12 * exp(-6 * Math.abs(pierce))
-        bloom(tip, blastSize, 0xffb956, 44 + 158 * flare, flare)
-        core(tip, 0.88 + 0.32 * flare, clock, 1.39)
+        const flash =
+          exp(-7 * Math.abs(contact)) +
+          exp(-5 * Math.abs(breach)) +
+          exp(-7 * Math.abs(pierce))
+        const flare = 0.51 + 0.62 * flash + 0.16 * surge
+        const size = 4.1 + 11 * flash + 1.64 * push
+        const cold = t < clash.counter
+        bloom(tip, size, cold ? 0x85dfff : 0xffb956, 48 + 134 * flare, flare)
+        core(tip, (0.62 + 0.62 * flare) * S(t, 0.43, 0.68), clock, 1.22)
         shock(
-          hit,
+          tip,
           blast * 11,
           (1 - S(blast, 0.12, 0.87)) * 0.97,
-          0xffb751,
+          0x98f9ff,
           0,
           -0.13,
         )
+        if (t > clash.counter && t < clash.counter + 0.84)
+          shock(
+            muzzle,
+            (t - clash.counter) * 13,
+            1 - S(t, 6.08, 6.44),
+            0xffb449,
+            0,
+            0.18,
+          )
         echo(
           hit,
           crack * 21,
@@ -194,42 +222,78 @@ export function victory({
           0,
           0.15,
         )
-        shards(hit, contact, 'hot')
-        fx.burst(contact, 0, 7.35, -2.67, 0.66, blue)
+        shards(hit, breach, 'hot')
+        fx.burst(breach, hit.x, hit.y, -1.63, 0.66, blue, 0x51d6ff)
         fx.burst(pierce, 0, 7, -5, 1.57, rock)
         fx.plume(pierce, 0, 6, -5, 1.66, true)
-        if (t < 1.32) {
-          // Match the incoming left-to-right movement. The lens runs up to
-          // the jaw, pauses at contact, then lets the recoil travel through.
-          const f = S(t, 0, 1.31)
+        for (const side of [-1, 1]) {
+          fx.plume(t - 3.14, 1.48 * side, 0.05, 12, 0.78, false, true)
+          fx.burst(t - 5.69, 1.48 * side, 0.05, 12, 0.53, rock)
+        }
+        if (t < 1.1) {
+          const f = S(t, 0, 1.14)
           look(
-            11.8 - 4.7 * f + 0.9 * narrow,
-            5.76 + 0.76 * f,
-            2.25 + 1.96 * f,
+            7.74 + 2.33 * f,
+            5.83 - 0.65 * f,
+            2.2 + 1.22 * f,
             0,
-            6.95 + 0.58 * f,
-            -0.94 - 1.18 * f + 0.52 * narrow * (1 - f),
-            43 - 8 * f,
-            0.96,
+            6.32,
+            -1.6 + (2.16 + 0.32 * narrow) * f,
+            38 + 4.82 * f,
+            0.89,
           )
-          camera.rotateZ(-0.082 + 0.126 * f)
-          shake(contact, 0.226)
-        } else if (t < 2.84) {
-          const f = S(t, 1.32, 2.72)
+          camera.rotateZ(-0.08 + 0.13 * f)
+          shake(contact, 0.2)
+        } else if (t < 4.18 || (t >= 6.13 && t < 8.17)) {
+          // Both sources and the collision stay visible while the line
+          // moves first towards Haru and then back towards the beast.
+          const f = S(t, 1.1, 4.18)
+          const reverse = S(t, 6.13, 8.17)
+          look(
+            16.7 - 1.85 * f + 10.8 * narrow,
+            6.37 - 3.4 * f + 6.2 * reverse,
+            0.45 + 6.32 * f - 5.3 * reverse,
+            0,
+            5.37,
+            3.44 + 0.93 * f - 1.33 * reverse,
+            54 + 3 * f,
+            0.9,
+          )
+          camera.rotateZ(-0.05 + 0.097 * f - 0.106 * reverse)
+          shake(t - 3.14, 0.086)
+          shake(breach, 0.23)
+        } else if (t < 6.13) {
+          const f = S(t, 4.18, 5.59)
+          const widen = 1 - S(camera.aspect, 0.95, 1.62)
+          const pull = S(t, clash.counter, 6.19)
+          look(
+            6.93 - 1.44 * f + 3.16 * widen + narrow + 2.08 * pull,
+            5.63 - 1.21 * f,
+            5.12 + 0.64 * f,
+            0,
+            6.39,
+            9.08 + 0.44 * f - 0.41 * widen - 1.95 * pull,
+            48 + 3 * f,
+            1,
+          )
+          camera.rotateZ(0.11 - 0.23 * f)
+          shake(t - clash.counter, 0.23)
+        } else if (t < 10.04) {
+          const f = S(t, 8.17, 9.92)
           look(
             5.62 + 2.82 * f + 2.1 * narrow,
             7.57 + 1.48 * f,
             2.33 - 4.66 * f,
             0,
-            7.44 - 0.43 * f,
+            7.03 - 0.43 * f,
             -2.83 - 2.53 * f + 1.61 * narrow * f,
-            30 + 7 * f,
+            36 + 7 * f,
             1,
           )
           camera.rotateZ(0.112 - 0.218 * f)
           shake(pierce, 0.256)
         } else {
-          const f = S(t, 2.84, 4.2)
+          const f = S(t, 10.04, clash.end)
           look(
             11.7 - 5.43 * f,
             10.8 - 3.69 * f,

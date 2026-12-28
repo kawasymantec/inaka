@@ -1,5 +1,6 @@
 import { playTest } from './game-test.mjs'
 import assert from 'node:assert/strict'
+import { support } from '../hakuji/support.js'
 import { theft } from '../hakuji/battleRules.js'
 
 // Advance simulation time only. Inputs go through the same DOM pointers,
@@ -335,10 +336,53 @@ await playTest(
       if (await page.locator('[data-act=special].hk-lit').count()) break
       await press(i % 2 ? 'k' : 'j', 0.66)
     }
+    assert.match(
+      await page.locator('[data-act=special] b').textContent(),
+      /支援要請/,
+    )
     await special()
-    await at(3.21)
-    await snap('sluice')
-    await at(11.79)
+    const duel = () => page.locator('.hk-duel').getAttribute('data-mode')
+    const charge = () => page.locator('[data-ui=charge]').textContent()
+    let passed = 0
+    for (const [time, name] of [
+      [6.91, 'split'],
+      [9.12, 'twins'],
+      [14.3, 'west'],
+      [17.16, 'plasma'],
+      [20.61, 'rockets'],
+      [23.92, 'brakes'],
+      [27.49, 'return'],
+      [33.29, 'barrage'],
+    ]) {
+      await at(time - passed)
+      passed = time
+      assert.equal(await duel(), 'allies')
+      assert.ok(await page.locator('.hj-skip').isVisible())
+      await snap(name)
+    }
+    const beforePause = await charge()
+    await tap('.hj-menu')
+    await at(3)
+    assert.equal(await charge(), beforePause)
+    await tap('#hjResume')
+    if (process.env.SKIP_SUPPORT) await tap('.hj-skip')
+    else await at(support.end - passed + 0.18)
+    assert.ok(await page.locator('.hj-skip').isHidden())
+    assert.equal(await duel(), 'aim')
+    assert.equal(await charge(), '100%')
+    await press('e', 0.8)
+    assert.equal(await duel(), 'aim')
+    await snap('aim')
+    await tap('.hk-aim')
+    await at(0.37)
+    assert.equal(await duel(), 'aim')
+    await at(0.36)
+    assert.equal(await duel(), 'fire')
+    assert.equal(
+      await page.locator('[data-ui=lockState]').textContent(),
+      'DOUBLE TARGET LOCKED',
+    )
+    await snap('locked')
     assert.match(
       await page.locator('[data-act=special] b').textContent(),
       /発射/,
@@ -353,6 +397,10 @@ await playTest(
     await snap('cannon')
     await at(2.75)
     await phase('win')
+    await at(3.9)
+    await snap('struggle')
+    await at(2.87)
+    await snap('counter')
     await tap('.hj-skip')
     await phase('victory')
     await snap('good')

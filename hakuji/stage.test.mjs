@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createArena, warmValley } from './arena.js'
+import { sites, support } from './support.js'
 import { createLift } from './lift.js'
 
 test('格納庫の床の投光器は順に点灯し、機体を見上げてから搭乗すると消える', (t) => {
@@ -140,4 +141,39 @@ test('発進、戦闘、決着の三場面で山と家並みを保ち、破壊�
   assert.notDeepEqual(matrices(final), before)
   for (let i = 0; i <= 50; i++) final.restore(final.homes[1], i / 50)
   assert.deepEqual(matrices(final), before)
+})
+
+test('砲台の民家は移動・衝撃波の範囲外にあり、光線で集落を一掃されても残る', (t) => {
+  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture())
+  const damaged = new Set()
+  const { batteries, homes, smash } = createArena(new T.Scene(), { damaged })
+  assert.equal(batteries.length, 3)
+  assert.equal(smash({ x: 0, z: 0 }, 200), homes.length)
+  const target = new T.Vector3(0, 6, -4)
+  for (const [i, station] of batteries.entries()) {
+    assert.ok(!damaged.has(sites[i].x + ',' + sites[i].z))
+    const house = station.root.getObjectByName('可動家屋')
+    const width = () =>
+      new T.Box3().setFromObject(house).getSize(new T.Vector3())
+    const before = width()
+    for (const u of [0, 0.3, 0.5, 0.75, 1]) {
+      station.update(u, target, 0, 0, sites[i].start + u * sites[i].duration)
+      const bounds = new T.Box3().setFromObject(house)
+      assert.ok(
+        bounds.min.x > 42 + 7.85 ||
+          bounds.max.x < -42 - 7.85 ||
+          bounds.min.z > 36 + 7.85,
+      )
+      assert.equal(smash(sites[i], 3), 0)
+    }
+    assert.ok(width().distanceTo(before) > 9.9)
+    assert.equal(station.muzzles.length, [2, 1, 12][i])
+    const tip = () => station.muzzles[0].getWorldPosition(new T.Vector3())
+    const muzzle = tip()
+    assert.ok(muzzle.y > sites[i].y + 2.4)
+    station.update(1, target, 0, i === 0 ? 1 : 0, support.end)
+    if (i === 0) assert.ok(tip().y < muzzle.y - 1.2)
+    station.update(0, target, 0, 0, 0)
+    assert.ok(width().distanceTo(before) < 0.01)
+  }
 })

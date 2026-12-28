@@ -1,7 +1,7 @@
 import { group, rig, porcelain, clamp, PI } from './modelParts.js'
 import { Quaternion, Euler, Vector3 } from 'three'
 import { chassis } from './modelShell.js'
-import { kiln, discharge } from './kiln.js'
+import { kiln, discharge, emplace } from './kiln.js'
 import { armourer } from './modelCeramics.js'
 export { createBeast } from './modelBeast.js'
 const pearl = 0xf4f2ed,
@@ -471,7 +471,8 @@ export function createMecha(map = porcelain()) {
     toe = new Euler()
   let time = 0,
     gait = 0,
-    barrel
+    barrel,
+    stabilizers
   function update(dt, pose = {}) {
     const {
       action = 'idle',
@@ -696,6 +697,8 @@ export function createMecha(map = porcelain()) {
             1.104 * load,
       -0.241 * load - 0.282 * kickback + 0.267 * shove,
     )
+    if (charge > 0.28 && !stabilizers) stabilizers = emplace(ctx)
+    stabilizers?.(charge)
     if (charge > 0.78 && !barrel) barrel = kiln(ctx)
     barrel?.(shot, charge, pose.aim)
     const grounded =

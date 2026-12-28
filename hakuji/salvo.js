@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { createBarrage } from './barrage.js'
+import { supportCamera, relays } from './supportCamera.js'
 import { cannon } from './battleRules.js'
 import { createCrewFilm } from './crewFilm.js'
 import { warmCast } from './crewCast.js'
@@ -14,30 +16,6 @@ const tones = [0xa28168, 0x76604c, 0x9a9284, 0x453b2e]
 const up = new V(0, 1, 0),
   origin = new V()
 
-// The ally on the radio is at their actual station. Reuse its articulated
-// controls, then cut back to the same live battlefield and locked target.
-const relays = [
-  [0.29, 2.2, 32],
-  [2.2, 3.91, 35],
-  [4.64, 5.8, 34],
-  [5.8, 6.95, 33],
-  [8.95, 10.7, 32],
-  [10.7, 12.23, 33],
-]
-// Sayo pulls the sluice handle on camera, then the water reaches the
-// paddies. Keep this sequence on simulation time even during face inserts.
-const relief = [
-  [1.49, 'switch', 0.62, 0.26],
-  [2.64, 'servo', 0.75, -0.28],
-  [3.6, 'lock', 0.89, -0.12],
-  [3.91, 'splash', 1, 0.2],
-  [4.63, 'hiss', 0.77, 0.3],
-  [5.74, 'strain', 0.81, -0.25],
-  [6.93, 'engine', 0.93],
-  [9.37, 'alarm', 0.62, 0.33],
-  [10.86, 'rattle', 0.8, -0.32],
-  [12.24, 'seal', 0.7],
-]
 const sequence = [
   [0.28, 'lock', 0.93, -0.25],
   [0.62, 'servo', 0.83, 0.13],
@@ -46,11 +24,11 @@ const sequence = [
   [2.06, 'focus', 0.95],
   [4.29, 'jet', 0.93],
 ]
-export function createSalvo({ scene, haru, gate, sfx }) {
+export function createSalvo({ scene, haru, monster, arena, gate, sfx }) {
   const camera = new T.PerspectiveCamera(48, 1, 0.046, 338)
   camera.layers.enable(1)
   const glow = lightBloom(scene),
-    fx = fieldFX(scene)
+    fx = fieldFX(scene, 640)
   glow(null, 0)
   const beamline = beam(scene, 0xffae49),
     spiral = sheath(scene)
@@ -99,19 +77,27 @@ export function createSalvo({ scene, haru, gate, sfx }) {
   const blank = new T.Object3D()
   let insert,
     crew,
-    reliefCue = 0,
+    assisting = false,
     cue = 0
   const reduced = globalThis.matchMedia?.(
     '(prefers-reduced-motion: reduce)',
   ).matches
+  const direct = supportCamera(camera, arena, haru, monster, reduced)
+  const batteries = createBarrage({
+    scene,
+    arena,
+    monster,
+    haru,
+    fx,
+    glow,
+    sfx,
+  })
   function frame(sim, chase, dt) {
     const { mode, elapsed: t } = sim
     insert = null
     if (mode === 'allies') {
-      while (reliefCue < relief.length && t >= relief[reliefCue][0]) {
-        const [, name, level, pan] = relief[reliefCue++]
-        sfx(name, level, pan)
-      }
+      assisting = true
+      batteries.run(t)
       for (const [start, end, id] of relays) {
         if (t < start || t >= end) continue
         crew ??= createCrewFilm({ name: 'relay' })
@@ -122,7 +108,13 @@ export function createSalvo({ scene, haru, gate, sfx }) {
         insert = crew
         return crew.camera
       }
+      return direct(sim, chase.aspect)
     }
+    if (assisting) {
+      batteries.clear()
+      assisting = false
+    }
+    if (mode === 'aim' || mode === 'fire') return direct(sim, chase.aspect)
     if (mode !== 'firing') return null
     while (cue < sequence.length && t >= sequence[cue][0]) {
       const [, name, level, pan] = sequence[cue++]

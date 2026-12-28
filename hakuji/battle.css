@@ -183,6 +183,11 @@
 .hk-pad button.hk-lit small {
   color: #162d43;
 }
+.hk-duel[data-mode='fight'][data-phase='3'] .hk-pad [data-act='special'] b {
+  width: 2.15em;
+  font-size: calc(var(--diam) * 0.25);
+  line-height: 1.15;
+}
 .hk-duel .hk-pad button:active {
   filter: brightness(1.4);
 }
@@ -234,6 +239,122 @@
 }
 .hk-duel[data-mode='fire'] [data-act='special'] {
   width: calc(var(--diam) * 1.35);
+}
+/* Keep the energy readout below the face inserts, then carry it into the
+   firing sight. No animation clock runs independently of the battle. */
+.hk-duel:is([data-mode='allies'], [data-mode='aim']) .hk-order {
+  bottom: max(4%, var(--foot));
+}
+.hk-duel:is([data-mode='allies'], [data-mode='aim'], [data-mode='fire'])
+  .hk-order {
+  max-width: 840px;
+  text-wrap: balance;
+}
+.hk-duel[data-mode='allies'] .hk-energy:not([hidden]) + span {
+  display: none;
+}
+.hk-energy {
+  display: grid;
+  grid-template-columns: auto 1fr 4ch;
+  align-items: center;
+  gap: 1em;
+  color: var(--gold);
+  margin: 0 auto 0.4em;
+  max-width: min(31em, 85%);
+  font: 600 clamp(11px, 1.5vmin, 15px)/1.25 monospace;
+  letter-spacing: 0.1em;
+}
+.hk-energy.hk-full {
+  color: var(--cyan);
+}
+.hk-energy i {
+  background: #ebfbff36;
+  transform: skew(-22deg);
+  mask-image: repeating-linear-gradient(90deg, black 0 2%, transparent 2% 2.5%);
+  -webkit-mask-image: repeating-linear-gradient(
+    90deg,
+    black 0 2%,
+    transparent 2% 2.5%
+  );
+}
+.hk-energy b {
+  display: block;
+  height: 0.6em;
+  background: currentColor;
+  transform-origin: left;
+}
+.hk-aim,
+.hk-aim-guide {
+  display: none;
+}
+.hk-duel[data-mode='aim'] .hk-aim-guide {
+  display: block;
+  font-size: 0.94em;
+}
+.hk-duel:is([data-mode='aim'], [data-mode='fire']) .hk-aim {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, transparent 40%, #02112188);
+}
+.hk-duel[data-mode='aim'] .hk-aim {
+  cursor: crosshair;
+}
+.hk-aim svg {
+  grid-area: 1 / 1;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  width: var(--hk-target);
+  height: var(--hk-target);
+  pointer-events: none;
+  color: var(--gold);
+  filter: drop-shadow(0 1px 2px #001327) drop-shadow(0 0 3px #001327);
+}
+.hk-aim .hk-reticle {
+  width: 11vmin;
+  height: 11vmin;
+  color: var(--cyan);
+}
+.hk-lock {
+  position: absolute;
+  top: 21%;
+  padding: 0.4em 1.2em;
+  text-align: center;
+  color: var(--gold);
+  background: #031527da;
+  border-inline: 2px solid;
+  font: bold clamp(12px, 2vmin, 20px)/1.3 monospace;
+  letter-spacing: 0.13em;
+  pointer-events: none;
+}
+.hk-duel[data-mode='fire'] :is(.hk-lock, .hk-target) {
+  color: var(--cyan);
+}
+/* On short displays the fire control shares the bottom row with dialogue. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .hk-duel[data-mode='fire'] .hk-pad {
+    right: max(var(--pad), env(safe-area-inset-right));
+    transform: none;
+  }
+  .hk-duel[data-mode='fire'] .hk-order {
+    bottom: var(--foot);
+    width: calc(100% - 2 * var(--pad) - 3 * var(--diam));
+  }
+  .hk-duel[data-mode='aim'] .hk-order > span,
+  .hk-duel[data-mode='fire'] .hk-order > span {
+    display: none;
+  }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  .hk-duel[data-mode='fire'] .hk-order {
+    bottom: calc(var(--foot) + var(--diam) * 1.4);
+    padding: 5px 8px;
+  }
+  .hk-duel[data-mode='fire'] .hk-order > span {
+    display: none;
+  }
 }
 @media (pointer: coarse) {
   .hk-duel .hk-pad small,
@@ -309,6 +430,11 @@
   .hk-duel .hk-health {
     font-size: 11px;
     gap: 0.42em;
+  }
+  .hk-duel .hk-meter {
+    font-size: 11px;
+    gap: 0.45em;
+    white-space: nowrap;
   }
 }
 /* Keep the camera toggle next to Pause, clear of both thumb controls. */

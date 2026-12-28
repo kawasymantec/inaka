@@ -1,3 +1,4 @@
+import { smooth, support } from './support.js'
 import { openSky } from './finishes.js'
 import * as T from 'three'
 import { createMecha, createBeast } from './models.js'
@@ -103,7 +104,7 @@ export function createBattle({
   const beastShadow = shadow.clone()
   scene.add(beastShadow)
   const raid = createTheft({ scene, monster, arena, gate, sfx })
-  const salvo = createSalvo({ scene, haru, gate, sfx })
+  const salvo = createSalvo({ scene, haru, monster, arena, gate, sfx })
   const ripple = mesh(scene, new T.RingGeometry(0.91, 1, 58), 0xffda89, 0.57)
   ripple.rotation.x = -PI / 2
   let cutCamera = null
@@ -221,30 +222,13 @@ export function createBattle({
     const near = clamp((14 - dist) / 8, 0, 1)
     let side = 7.5 + near * (5.9 + 3.95 * narrow)
     let back = 10 + 3.4 * narrow - near * (8.7 + 3.4 * narrow)
-    let factor = clamp(0.72 - near * 0.18, 0.4, 0.72)
+    const factor = clamp(0.72 - near * 0.18, 0.4, 0.72)
     let high = 5.47
     if (sim.mode === 'rise' || sim.mode === 'throw') {
       eye = 6.25
       side = 10
       high = 5.2
       back = 10
-    }
-    if (['allies', 'fire', 'firing'].includes(sim.mode)) {
-      const close =
-        sim.mode === 'allies' && sim.elapsed > 6.9 && sim.elapsed < 10.8
-      if (close) {
-        eye = 5.9
-        side = 7
-        back = -4.61
-        factor = 0.03
-        high = 7.6
-      } else {
-        eye = 8
-        back = 9 + 6.35 * narrow
-        side = 13 - 3.15 * narrow
-        high = 8.59
-        factor = 0.62
-      }
     }
     pos.set(
       A.x - sin(a) * back - cos(a) * side,
@@ -346,26 +330,62 @@ export function createBattle({
     shadow.position.y = 0.034
     beastShadow.position.copy(B)
     beastShadow.position.y = 0.034
+    if (m === 'aim' || m === 'fire') {
+      gate.root.position.set(0, 9.2, -24)
+      gate.root.rotation.set(0, 0, 0)
+    } else if (m === 'allies') {
+      // Settle on the final line during the cut to the command room.
+      if (t >= 2.1) {
+        gate.root.position.lerp(end.set(0, 9.2, -24), 1 - Math.exp(-dt * 2))
+        gate.root.rotation.set(0, 0, 0)
+      }
+    }
     haru.update(
       dt,
       p.action === 'charge' || m === 'firing'
         ? { ...p, aim: gate.root.position }
-        : p,
+        : m === 'allies'
+          ? { ...p, load: 0.44 * (1 - smooth(t, 10, 14)) }
+          : p,
     )
     monster.update(dt, {
       ...e,
       combat: m === 'fight',
+      ...(m === 'allies' && t >= 25.2 && t < 28.09
+        ? {
+            action: 'charge',
+            progress:
+              smooth(t, 25.2, support.returnFire) *
+              (1 - smooth(t, 27.7, 28.09)),
+          }
+        : {}),
       thrown: m === 'throw' ? t : undefined,
       phase,
       weak: phase === 2,
       crystals: sim.crystals,
     })
+    if (m === 'allies') {
+      const { torso, neck, skull, limbs } = monster.rig
+      const guard =
+        smooth(t, 14.54, 15.35) * (1 - smooth(t, 22.71, 24.32)) +
+        smooth(t, 31.6, 32.8) * (1 - smooth(t, 34.46, 36.21))
+      torso.rotation.x -= 0.23 * e.recoil
+      torso.rotation.z += 0.083 * e.roll
+      neck.rotation.x += 0.161 * guard
+      skull.rotation.y -= 0.16 * e.roll
+      for (const { s, arm, fore } of limbs) {
+        arm.rotation.x -= 0.691 * guard
+        arm.rotation.z -= s * 0.085 * guard
+        fore.rotation.x -= 0.56 * guard
+        fore.rotation.y -= s * 0.54 * guard
+      }
+    }
     for (const [v, fighter, actor] of [
       [A, p, haru],
       [B, e, monster],
     ]) {
       const destruction =
-        (m !== 'allies' || t < 0.51 || t > 3.44) &&
+        (m !== 'allies' || t < 2.1 || t > 12.3) &&
         v.y < 1.5 &&
         arena.smash(v, 2.54)
       if (destruction) {
@@ -390,15 +410,6 @@ export function createBattle({
           0.6,
         )
       }
-    }
-    if (m === 'allies' && t >= 0.53) {
-      gate.root.position.lerp(
-        end.set(0, 9.2, -24),
-        clamp(1 - Math.exp(-dt * 2.4), 0, 1),
-      )
-      gate.root.rotation.set(0, 0, 0)
-      if (t > 2.56 && t < 4.92)
-        fx.burst(tmp.copy(B).addScaledVector(yaxis, 0.45), 0xd7f3ff, 4, 1.23)
     }
     gate.animate(sim)
     shot.visible = false
@@ -487,6 +498,15 @@ export function createBattle({
     },
     get overlay() {
       return inCabin() ? deck : null
+    },
+    get canSkip() {
+      return sim.mode === 'allies'
+    },
+    get command() {
+      return sim.mode === 'allies' && sim.elapsed >= 1.8 && sim.elapsed < 3.96
+    },
+    skipSupport() {
+      if (sim.skipSupport()) update(0)
     },
     update,
     dispose,
