@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { canvas, plaque } from './instruments.js'
-import { rig, group, porcelain } from './modelParts.js'
+import { rig, group } from './modelParts.js'
 import { actor } from './crewCast.js'
 
 export const blue = -0x5fddff,
@@ -14,11 +14,8 @@ export const blue = -0x5fddff,
 export const sides = [-1, 1],
   front = [Math.PI / 2, 0, 0]
 const { sin, cos, PI } = Math
-export function setTools(industrial = true, ceramics = false) {
-  const tools = rig(
-    ceramics ? porcelain() : null,
-    industrial ? '白磁一号・操縦席' : '居間',
-  )
+export function setTools(industrial = true) {
+  const tools = rig(null, industrial ? '白磁一号・操縦席' : '居間')
   const { root, emit, box, cylinder, rod, ball } = tools
   const round = new RoundedBoxGeometry(1, 1, 1, 2, 0.112)
   const block = (p, c, x, y, z, w, h, d, rot) =>
@@ -224,8 +221,7 @@ export function setTools(industrial = true, ceramics = false) {
 }
 
 // Every control-room CRT scans a moving trace or the live regional alarm map.
-export function radarSet(kit) {
-  const { root, plane, block, box, cylinder } = kit
+export function radarSet() {
   const display = canvas(640, 400)
   display.generateMipmaps = false
   display.minFilter = T.LinearFilter
@@ -337,37 +333,6 @@ export function radarSet(kit) {
     [340, 158],
     [381, 78],
   ]
-  function panel(g, x, y, z, w, h, ry = 0) {
-    const p = group(g, x, y, z)
-    p.rotation.y = ry
-    block(p, rubber, 0, 0, 0, w + 0.117, h + 0.117, 0.17)
-    block(p, steel, 0, 0, 0.036, w + 0.071, h + 0.075, 0.123)
-    box(p, 0x080c13, 0, 0, 0.097, w + 0.026, h + 0.026, 0.016)
-    const glass = plane(p, display, 0, 0, 0.108, w, h)
-    for (let j = 0; j < 7; j++)
-      box(
-        p,
-        j === 1 ? hot : blue,
-        w * 0.32 - j * 0.021,
-        -h * 0.5 - 0.031,
-        0.105,
-        0.011,
-        0.008,
-        0.009,
-      )
-    cylinder(
-      p,
-      brass,
-      -w * 0.46,
-      -h * 0.5 - 0.031,
-      0.111,
-      0.011,
-      0.013,
-      0.011,
-      front,
-    )
-    return glass
-  }
   let last = -1
   function draw(t, map = false) {
     const key = (map ? 100000 : 0) + Math.floor(t * 20)
@@ -450,5 +415,5 @@ export function radarSet(kit) {
     a.restore()
     display.needsUpdate = true
   }
-  return { panel, draw }
+  return { display, draw }
 }

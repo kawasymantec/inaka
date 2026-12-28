@@ -1,14 +1,17 @@
 import * as T from 'three'
+import { releaseSet } from './releaseSet.js'
 import { warmCast } from './crewCast.js'
 import { atHome } from './crewHome.js'
 import { station } from './crewStations.js'
 
 // Each shot has a moving lens and a real three-dimensional stage. Keep
 // invisible sets out of the draw list and dispose them with the reel.
-export function createCrewFilm({ name }) {
+export function createCrewFilm({ name, session, valley }) {
+  const home = name === 'news' || name === 'sit'
+  // A session owns the warmed deck through launch, fire support and defeat.
+  if (!home && session?.crew) return { ...session.crew, dispose() {} }
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(39, 1, 0.018, 30)
-  const home = name === 'news' || name === 'sit'
   if (name === 'team') warmCast('fumi', 'gen', 'kiyoshi', 'sayo', 'haru')
   else warmCast(home ? 'haru' : 'fumi')
   scene.background = new T.Color(home ? 0x302116 : 0x020912)
@@ -41,10 +44,12 @@ export function createCrewFilm({ name }) {
   scene.add(key, key.target, rim, fill)
   const stages = new Map()
   let previous
-  function frame(eye, target, fov) {
+  function frame(eye, target, fov, autoFit = true) {
     camera.position.set(...eye)
     camera.lookAt(...target)
-    const portrait = T.MathUtils.clamp(0.93 / camera.aspect, 1, 1.83)
+    const portrait = autoFit
+      ? T.MathUtils.clamp(0.93 / camera.aspect, 1, 1.83)
+      : 1
     camera.fov =
       (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * portrait) * 180) /
       Math.PI
@@ -53,10 +58,16 @@ export function createCrewFilm({ name }) {
   return {
     scene,
     camera,
-    frame(n, t, d, dt) {
-      const id = n === 32 || n === 81 ? 31 : n
+    dispose() {
+      releaseSet(scene)
+      stages.clear()
+    },
+    frame(n, t, d, dt = 0, relay) {
+      const id = (n >= 31 && n <= 35) || n === 81 ? 31 : n
       if (!stages.has(id)) {
-        const set = home ? atHome(n === 13, false, n === 3) : station(id)
+        const set = home
+          ? atHome(n === 13, false, n === 3)
+          : station(id, valley?.get('yama'))
         stages.set(id, set)
         scene.add(set.root)
       }
@@ -65,9 +76,25 @@ export function createCrewFilm({ name }) {
       if (previous !== set) {
         if (previous) previous.root.visible = false
         set.root.visible = true
+        if (!home) {
+          const bridge = id === 31
+          const extent = bridge ? 4.75 : 1.28
+          key.position.set(...(bridge ? [2.5, 6.5, 4.4] : [1.35, 2.77, 2.22]))
+          key.intensity = bridge ? 1.95 : 1.1
+          fill.intensity = bridge ? 0.85 : 0.48
+          scene.fog.density = bridge ? 0.044 : 0.074
+          Object.assign(key.shadow.camera, {
+            left: -extent,
+            right: extent,
+            top: extent,
+            bottom: -extent,
+            far: bridge ? 18 : 8,
+          })
+          key.shadow.camera.updateProjectionMatrix()
+        }
         previous = set
       }
-      return set.act(t, d, frame, n)
+      return set.act(t, d, frame, n, camera.aspect, dt, relay)
     },
   }
 }

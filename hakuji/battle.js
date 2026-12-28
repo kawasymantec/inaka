@@ -106,7 +106,7 @@ export function createBattle({
   const beastShadow = shadow.clone()
   scene.add(beastShadow)
   const raid = createTheft({ scene, monster, arena, gate, sfx })
-  const salvo = createSalvo({ scene, haru, monster, arena, gate, sfx })
+  const salvo = createSalvo({ session, scene, haru, monster, arena, gate, sfx })
   const ripple = mesh(scene, new T.RingGeometry(0.91, 1, 58), 0xffda89, 0.57)
   ripple.rotation.x = -PI / 2
   let cutCamera = null

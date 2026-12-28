@@ -1,6 +1,7 @@
 import { clash } from './crossfire.js'
 import { releaseSet } from './releaseSet.js'
 import { createFieldFilm } from './fieldFilm.js'
+import { deckPower, commCheck } from './bridge.js'
 import { crewTitles } from './crewTitles.js'
 import { giantTitles } from './giantTitles.js'
 import { createCrewFilm } from './crewFilm.js'
@@ -38,7 +39,7 @@ export const frames = {
     'フミ「開発主任のハルも乗った。対怪獣特別防衛隊、全員そろっとるね！」',
   ],
   33: [3.88, '源「足回りは直しとる。無茶すんなよ！」'],
-  34: [4.14, '清「装甲は先月、焼き直したばっかりたい！」'],
+  34: [4.14, '清「装甲の温度、異常なし。いつでもよかぞ！」'],
   35: [3.29, 'サヨ「第一水田、開放準備完了！」'],
   36: [4.08, 'ハル「上等、上等。まだまだ現役ばい！」'],
   62: [
@@ -132,25 +133,20 @@ const tracks = {
     [1.3, 'lock', 0.42],
   ],
   31: [
-    [0.6, 'switch', 0.75, -0.42],
-    [1.15, 'lock', 0.64, 0.28],
-    [1.8, 'switch', 0.89, 0.57],
-    [2.4, 'lock'],
+    [deckPower[0], 'switch', 0.75, -0.42],
+    [deckPower[1], 'lock', 0.64, 0.28],
+    [deckPower[2], 'switch', 0.89, 0.57],
+    [deckPower[3], 'lock'],
     [2.5, 'rumble', 0.53],
   ],
-  32: [
-    [1.2, 'click'],
-    [1.47, 'switch'],
-    [1.73, 'click'],
-    [2.07, 'switch'],
-  ],
+  32: commCheck.map((time, i) => [time, i % 2 ? 'switch' : 'click']),
   33: [
     [0.71, 'servo'],
     [1.42, 'hiss'],
   ],
   34: [
     [0.94, 'click'],
-    [1.21, 'bell'],
+    [1.21, 'sync'],
   ],
   35: [[1.36, 'lock']],
   36: [[1.61, 'engine']],

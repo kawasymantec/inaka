@@ -7,7 +7,6 @@ import { warmCast } from './crewCast.js'
 import { sheath } from './victoryFX.js'
 import { fieldFX, lightBloom } from './fieldFX.js'
 import { mesh, beam } from './fieldGate.js'
-import { releaseSet } from './releaseSet.js'
 import { random, V, PI } from './modelParts.js'
 
 const { sin, cos, exp, max } = Math
@@ -24,7 +23,15 @@ const sequence = [
   [2.06, 'focus', 0.95],
   [4.29, 'jet', 0.93],
 ]
-export function createSalvo({ scene, haru, monster, arena, gate, sfx }) {
+export function createSalvo({
+  session,
+  scene,
+  haru,
+  monster,
+  arena,
+  gate,
+  sfx,
+}) {
   const camera = new T.PerspectiveCamera(48, 1, 0.046, 338)
   camera.layers.enable(1)
   const glow = lightBloom(scene),
@@ -100,11 +107,11 @@ export function createSalvo({ scene, haru, monster, arena, gate, sfx }) {
       batteries.run(t)
       for (const [start, end, id] of relays) {
         if (t < start || t >= end) continue
-        crew ??= createCrewFilm({ name: 'relay' })
+        crew ??= createCrewFilm({ name: 'relay', session })
         crew.camera.aspect = chase.aspect
         const offset =
-          id === 34 ? 1.26 : id === 33 ? 0.85 : id === 32 && start > 8 ? 1 : 0
-        crew.frame(id, t - start + offset, end - start + offset + 0.47, dt)
+          id === 34 ? 1.26 : id === 33 ? 1.18 : id === 32 && start > 8 ? 1 : 0
+        crew.frame(id, t - start + offset, end - start + offset + 0.47, dt, t)
         insert = crew
         return crew.camera
       }
@@ -121,7 +128,7 @@ export function createSalvo({ scene, haru, monster, arena, gate, sfx }) {
       sfx(name, level, pan)
     }
     if (t >= cannon.pilot && t < cannon.silence) {
-      crew ??= createCrewFilm({ name: 'relay' })
+      crew ??= createCrewFilm({ name: 'relay', session })
       crew.camera.aspect = chase.aspect
       crew.frame(37, t - cannon.pilot, cannon.silence - cannon.pilot, dt)
       insert = crew
@@ -284,7 +291,7 @@ export function createSalvo({ scene, haru, monster, arena, gate, sfx }) {
       return insert?.scene
     },
     dispose() {
-      releaseSet(crew?.scene)
+      crew?.dispose()
     },
   }
 }

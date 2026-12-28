@@ -6,7 +6,8 @@ import { warmCast } from './crewCast.js'
 import { createLift } from './lift.js'
 import { prepareGlaze } from './modelParts.js'
 import { buildPod } from './pod.js'
-import { previewNews, releaseOpening } from './shots.js'
+import { createCrewFilm } from './crewFilm.js'
+import { frames, previewNews, releaseOpening } from './shots.js'
 import { createWeight } from './weight.js'
 
 const frame = () => new Promise(requestAnimationFrame)
@@ -66,6 +67,7 @@ export async function prepareEpisode(props) {
       releaseOpening(opening)
       session.down?.dispose()
       session.pod?.dispose()
+      session.crew?.dispose()
       if (session.valley) {
         for (const texture of session.valley.values()) texture.dispose()
         session.valley.clear()
@@ -153,6 +155,15 @@ export async function prepareEpisode(props) {
     pod.camera.updateProjectionMatrix()
     pod.drive(0, 0, 0, 0, false, 0)
     preview(renderer, () => pod)
+    await step(91, '指揮所を準備中')
+    const crew = createCrewFilm({ name: 'team', valley: session.valley })
+    session.crew = crew
+    crew.camera.aspect = innerWidth / innerHeight
+    crew.frame(31, 0.02, frames[31][0], 0)
+    preview(renderer, () => crew)
+    await step(93, '隊員の席を描画中')
+    crew.frame(31, 4.6, frames[31][0], 0)
+    preview(renderer, () => crew, true)
     await step(94, '描画の準備を確認中')
     await drain(renderer, signal)
     await step(98, '音声を確認中')

@@ -1,5 +1,5 @@
-// The crew shots are separate sets. The remaining cameras share the battle
-// scene, including its damaged roofs, turrets, projectiles and live actors.
+// The radio inserts cut back to the bridge and cockpit. The other cameras
+// share the battle scene with its damaged roofs, turrets and projectiles.
 import { MathUtils } from 'three'
 import { V } from './modelParts.js'
 import { support, smooth as S, volleys } from './support.js'
