@@ -349,7 +349,7 @@ export function radarSet() {
     )
     a.fillStyle = '#e3fffc'
     a.font = 'bold 17px monospace'
-    a.fillText('TOKUBETSU   A-01', 444, 26)
+    a.fillText('K-SDF   /   A-01', 444, 26)
     if (map) {
       a.strokeStyle = '#61efff'
       a.fillStyle = '#217287'

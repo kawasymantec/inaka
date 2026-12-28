@@ -4,6 +4,7 @@ import { LinearFilter } from 'three'
 import heights from '../data/height.json'
 import coasts from './coasts.json'
 import { canvas } from './instruments.js'
+import { insignia } from './insignia.js'
 
 const w = 1024,
   h = 336
@@ -149,8 +150,10 @@ function backdrop(g, alarm) {
   g.fillStyle = '#030b18db'
   g.fillRect(0, 0, w, 35)
   g.fillRect(0, h - 31, w, 31)
+  insignia(g, 28, 18, 32)
+  print(g, 'K-SDF', 56, 25, 21, '#ffcf76')
   g.fillStyle = ink
-  g.fillRect(20, 11, 6, 16)
+  g.fillRect(135, 10, 2, 16)
   for (let i = 0; i <= 120; i++) {
     const length = i % 10 ? (i % 5 ? 3 : 7) : 12
     g.fillRect(32 + i * 8, h - 32 - length, 1, length)
@@ -159,7 +162,7 @@ function backdrop(g, alarm) {
       g.fillRect(w - 21 - length, 48 + i * 8, length, 1)
     }
   }
-  print(g, alarm ? 'NATIONAL DEFENSE' : 'OKAWACHIYAMA', 36, 26, 21, ice)
+  print(g, alarm ? 'NATIONAL DEFENSE' : 'OKAWACHIYAMA', 154, 26, 21, ice)
   print(
     g,
     alarm ? 'JAPAN    /    WIDE AREA' : 'IMARI    /    SAGA',
@@ -234,6 +237,28 @@ function track(g, x, y, threat) {
 const enemy = project(64, 72),
   launch = project(-216, -392)
 
+// The crest appears on the actual curved-deck screen while the four
+// channels light up. Let the map take over before the first camera cut.
+function identify(g, time) {
+  const reveal = Math.min(1, time / 0.53)
+  const fade = Math.min(1, (2.09 - time) / 0.49)
+  g.save()
+  g.fillStyle = '#020c1a'
+  g.globalAlpha = 0.89 * fade
+  g.fillRect(0, 35, w, 270)
+  g.globalAlpha = fade
+  const size = 192 + 12 * reveal
+  insignia(g, 303, 168, size)
+  g.fillStyle = amber
+  g.fillRect(441, 169 - 74 * reveal, 3, 148 * reveal)
+  g.beginPath()
+  g.rect(464, 67, 442 * reveal, 203)
+  g.clip()
+  print(g, 'K-SDF', 486, 193, 111, ice)
+  print(g, 'KAIJU SPECIAL DEFENSE FORCE', 491, 240, 21, amber)
+  g.restore()
+}
+
 export function bridgeDisplay() {
   const map = canvas(w, h)
   map.generateMipmaps = false
@@ -244,9 +269,11 @@ export function bridgeDisplay() {
   plate.height = h
   const base = plate.getContext('2d')
   let mode, frame
-  function draw(time, alarm = false) {
+  function draw(time, alarm = false, starting = false) {
     const tick = Math.floor(time * 12)
-    if (mode === alarm && frame === tick) return
+    const opening = starting && time < 2.09
+    const key = opening ? -1 - Math.floor(time * 24) : tick
+    if (mode === alarm && frame === key) return
     if (mode !== alarm) {
       backdrop(base, alarm)
       if (!alarm) {
@@ -255,7 +282,7 @@ export function bridgeDisplay() {
       }
       mode = alarm
     }
-    frame = tick
+    frame = key
     g.drawImage(plate, 0, 0)
     if (alarm) {
       let active = 0
@@ -287,6 +314,7 @@ export function bridgeDisplay() {
       ring(g, ...enemy, 27 + 65 * phase, 8 + 20 * phase, amber, 3)
       ring(g, ...launch, 27 + 65 * phase, 8 + 20 * phase, mint, 3)
       g.globalAlpha = 1
+      if (opening) identify(g, time)
     }
     map.needsUpdate = true
   }

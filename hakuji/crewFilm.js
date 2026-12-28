@@ -79,9 +79,15 @@ export function createCrewFilm({ name, session, valley }) {
         if (!home) {
           const bridge = id === 31
           const extent = bridge ? 4.75 : 1.28
-          key.position.set(...(bridge ? [2.5, 6.5, 4.4] : [1.35, 2.77, 2.22]))
-          key.intensity = bridge ? 1.95 : 1.1
-          fill.intensity = bridge ? 0.85 : 0.48
+          // Keep just a warm pool of overhead light and a grazing edge on
+          // the hair. The main light on each face comes from its own desk.
+          key.position.set(...(bridge ? [4.8, 4.6, 2.1] : [1.35, 2.77, 2.22]))
+          key.intensity = bridge ? 0.76 : 1.1
+          key.color.setHex(bridge ? 0xffd4ac : 0xffebd1)
+          rim.position.set(...(bridge ? [-1.12, 0.88, -2] : [-1, 1, -2]))
+          rim.intensity = bridge ? 1.72 : 2.53
+          fill.intensity = bridge ? 0.225 : 0.48
+          scene.fog.color.setHex(bridge ? 0x0e2038 : 0x32455e)
           scene.fog.density = bridge ? 0.044 : 0.074
           Object.assign(key.shadow.camera, {
             left: -extent,

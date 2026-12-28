@@ -15,6 +15,7 @@ import {
 import { canvas } from './instruments.js'
 import { projection } from './bridgeProjection.js'
 import { bridgeDisplay } from './bridgeDisplay.js'
+import { insignia } from './insignia.js'
 
 const { PI, sin, cos } = Math
 const navy = 0x1e3247,
@@ -210,7 +211,20 @@ function hull(k, main, radar, meters, terrain, time, alarm) {
       box(root, steel, s * 0.85, y, -4.3, 1.68, 0.038, 0.086)
   }
   box(root, rubber, 0, 3.67, -4.289, 3.29, 0.62, 0.138)
-  label(root, 0, 3.67, -4.209, 2.38, '対怪獣特別防衛隊')
+  const badge = canvas(1280, 240, (g, w, h) => {
+    g.fillStyle = '#081625'
+    g.fillRect(0, 0, w, h)
+    insignia(g, 128, 120, 213)
+    g.fillStyle = '#f7ca78'
+    g.fillRect(258, 40, 4, 160)
+    g.font = '900 104px sans-serif'
+    g.fillStyle = '#e3f6ff'
+    g.fillText('対怪獣特別防衛隊', 318, 129, 914)
+    g.font = 'bold 40px monospace'
+    g.fillStyle = '#f7ca78'
+    g.fillText('K-SDF    /    OKAWACHIYAMA COMMAND', 325, 199)
+  })
+  plane(root, badge, 0, 3.67, -4.209, 3.04, 0.57).name = '特防隊・銘板'
   box(root, hot, 0, 3.32, -4.265, 1.54, 0.026, 0.042)
   box(root, navy, 0, 5.05, 0.45, 12, 0.34, 11.5)
   for (let i = 0; i < 6; i++) {
@@ -617,11 +631,47 @@ export function commandBridge(operators, terrain) {
   )
   display.name = '作戦地図'
 
-  const warning = k.light(0xff250b, 0, 3.34, 0, 0, 8)
+  // Only one close-up at a time. Reuse the fifth point light for that
+  // practical, the light from the wall map, or the emergency beacon.
+  const accent = k.light(0x57caff, 0, 2.63, 4.17, 0, 5)
+  accent.name = '指揮所・操作灯'
+  const halo = canvas(96, 96, (g) => {
+    const falloff = g.createRadialGradient(48, 48, 0, 48, 48, 48)
+    falloff.addColorStop(0, '#ffffff')
+    falloff.addColorStop(0.21, '#ffffff80')
+    falloff.addColorStop(0.56, '#ffffff1d')
+    falloff.addColorStop(1, '#ffffff00')
+    g.fillStyle = falloff
+    g.fillRect(0, 0, 96, 96)
+  })
+  function glow(parent, x, y, z, w, h, color, opacity) {
+    const material = new T.SpriteMaterial({
+      color,
+      map: halo,
+      opacity,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+    const flare = new T.Sprite(material)
+    flare.scale.set(w, h, 1)
+    flare.position.set(x, y, z)
+    flare.raycast = ignore
+    parent.add(flare)
+    return material
+  }
+  for (const lamp of channels)
+    glow(lamp, 0, 0, 0.02, 1.93, 0.39, 0x21ccff, 0.42)
+  for (const s of sides) {
+    glow(root, s * 1.76, 3, -4.234, 0.6, 3.4, 0x498fff, 0.32)
+    glow(root, s * 3.31, 3.74, -4.156, 1.67, 0.62, 0xff9e37, 0.45)
+  }
   k.done()
   // The deck receives contact shadows. The ceiling must not occlude the key.
   root.traverse((o) => {
     o.castShadow = false
+    if (o.material?.userData.hallLight)
+      o.material.userData.hallLight.value = 0.14
   })
   // Contact under the pedestal, footwell and console, even on devices
   // that render the reel without the directional shadow pass.
@@ -635,6 +685,7 @@ export function commandBridge(operators, terrain) {
   })
   const stations = posts.map(([id, title, x, y, z, yaw]) => {
     const kit = setTools()
+    kit.glow = glow
     const base = kit.root
     base.name = title
     base.position.set(x, y, z)
@@ -662,6 +713,12 @@ export function commandBridge(operators, terrain) {
     const act = operators[id](kit, id === 32 ? radar.display : pad)
     const project = projection(kit, id, time)
     kit.done()
+    base.traverse((o) => {
+      if (o.material?.userData.hallLight) {
+        o.material.userData.hallLight.value = 0.31
+        o.material.specular.setHex(0x434b57)
+      }
+    })
     const eye = new T.Vector3(),
       aim = new T.Vector3()
     const view = (frame) => (p, q, fov, autoFit) => {
@@ -680,7 +737,7 @@ export function commandBridge(operators, terrain) {
     const clock = relay ?? elapsed
     time.value = clock
     warningLevel.value = alarm ? 1 : 0
-    main.draw(clock, alarm)
+    main.draw(clock, alarm, n === 31)
     radar.draw(clock, alarm)
     display.material.color.setScalar(
       n === 31 ? 0.08 + 0.92 * T.MathUtils.smoothstep(t, 0.03, 0.58) : 1,
@@ -689,7 +746,15 @@ export function commandBridge(operators, terrain) {
       const on = alarm ? t < 0.25 + i * 0.38 : n !== 31 || t >= deckPower[i]
       lamp.scale.x = on ? 1 : 0.015
     }
-    warning.intensity = alarm ? 11 + 8 * sin(t * 8) : 0
+    if (wide) {
+      accent.position.set(0, alarm ? 3.08 : 2.63, alarm ? 1.4 : 4.17)
+      accent.color.setHex(alarm ? 0xff230b : 0x46caff)
+      accent.distance = alarm ? 8 : 5
+      accent.decay = 2
+      accent.intensity = alarm
+        ? 15 + 10 * sin(t * 8)
+        : 3.8 * display.material.color.r
+    }
     const speaker = wide ? 32 : n
     let anchor
     for (const post of stations) {
@@ -704,6 +769,7 @@ export function commandBridge(operators, terrain) {
         n,
         clock,
         talking,
+        talking && !wide ? accent : null,
       )
       const progress =
         post.id === 32
@@ -713,7 +779,9 @@ export function commandBridge(operators, terrain) {
           : Number(
               local >= (post.id === 33 ? 1.42 : post.id === 34 ? 1.21 : 1.45),
             )
-      post.project(progress, relay, alarm)
+      const on = deckPower[post.id - 32]
+      const power = n === 31 ? T.MathUtils.smoothstep(t, on, on + 0.22) : 1
+      post.project(progress, relay, alarm, power)
       if (talking) {
         anchor = face
         if (relay != null) relayCloseup(post.view(frame), n, aspect, t / d)

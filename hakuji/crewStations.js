@@ -56,7 +56,7 @@ function headset(k, a) {
   ball(g, rubber, -0.024, -0.082, 0.129, 0.029, 0.014, 0.015)
 }
 function command(k, radar) {
-  const { root, box, block, light, label } = k
+  const { root, box, block, label } = k
   const a = seated(k, 'fumi')
   headset(k, a)
   block(root, rubber, 0, 0.51, 0.769, 1.14, 0.9, 0.25)
@@ -88,6 +88,7 @@ function command(k, radar) {
     box(root, rubber, x, y, -0.13, 0.111, 0.047, 0.025)
     const led = group(root, x, y, -0.113)
     box(led, blue, 0, 0, 0, 0.079, 0.024, 0.015)
+    k.glow(led, 0, 0, 0.012, 0.27, 0.155, 0x2ccfff, 0.55)
     return led
   })
   block(root, steel, 0.304, 1.014, -0.229, 0.086, 0.387, 0.104)
@@ -117,8 +118,7 @@ function command(k, radar) {
       turn,
     )
   }
-  light(0x72deff, 0.39, 1.42, 0.52, 0.17, 1.7)
-  return (t, d, frame, n, clock, speaking) => {
+  return (t, d, frame, n, clock, speaking, accent) => {
     const u = t / d
     const touch =
       n === 81
@@ -146,6 +146,18 @@ function command(k, radar) {
           : n > 32 || (n === 32 && t >= commCheck[i])
       led.scale.x = on ? 1 : 0.03
     })
+    if (accent) {
+      // The four returning channels light the earpiece in succession.
+      const links = commCheck.filter((at) => t >= at).length
+      const since = links ? t - commCheck[links - 1] : 0
+      root.localToWorld(accent.position.set(0.298, 1.46 - 0.051 * links, 0.002))
+      accent.color.setHex(0x42caff)
+      accent.distance = 0.81
+      accent.decay = 2
+      accent.intensity = links
+        ? 0.052 + links * 0.014 + 0.057 * Math.exp(-9 * since)
+        : 0
+    }
     listen(touch)
     a.reach('right', -0.209, 1.027, 0.367, 1, 'rest', undefined, rest)
     frame(
@@ -159,7 +171,7 @@ function command(k, radar) {
 // Both side desks use the same recessed controls. Their outboard angles
 // follow the forward radar screens. Positive local X is the left hand.
 function systems(k, engine, pad) {
-  const { root, box, light, block } = k
+  const { root, box, block } = k
   const a = seated(k, engine ? 'gen' : 'kiyoshi')
   headset(k, a)
   const h = a.eyes,
@@ -171,13 +183,16 @@ function systems(k, engine, pad) {
   const ready = group(pad, 0, -0.084, 0.046)
   for (let i = 0; i < 7; i++)
     box(ready, engine ? blue : -0x5bffb3, 0, i * 0.042, 0, 0.072, 0.025, 0.007)
-  const lamp = light(
-    engine ? 0x52e6ff : 0xff9645,
-    -s * 0.19,
-    h - 0.256,
-    0.401,
-    0.169,
-    1.38,
+  const button = k.glow(key, 0, 0, 0.028, 0.208, 0.175, 0xff951d, 0.45)
+  const strip = k.glow(
+    ready,
+    0,
+    0.116,
+    0.008,
+    0.287,
+    0.51,
+    engine ? 0x25cfff : 0x18ff99,
+    0,
   )
   const point = new T.Vector3(),
     press = new T.Quaternion(),
@@ -185,7 +200,7 @@ function systems(k, engine, pad) {
   // The wrist rests on the lower lip of the panel while the other hand
   // confirms the subsystem check. Both contacts follow the inclined desk.
   block(root, rubber, 0, 0.931, 0.368, 1.48, 0.088, 0.129)
-  return (t, d, frame, n, clock, speaking) => {
+  return (t, d, frame, n, clock, speaking, accent) => {
     const acknowledge = engine ? 0.71 : 0.94
     const push =
       smoothstep(t, acknowledge - 0.087, acknowledge) -
@@ -206,7 +221,17 @@ function systems(k, engine, pad) {
     })
     key.position.z = 0.06 - 0.013 * push
     ready.scale.y = 0.02 + done * 0.98
-    lamp.intensity = 0.088 + 0.098 * done
+    button.opacity = 0.42 + 0.54 * push
+    strip.opacity = 0.46 * done
+    if (accent) {
+      // The local offset follows the actual spring-loaded key, including
+      // its travel, so the flash catches the finger and the steel bezel.
+      key.localToWorld(accent.position.set(s * 0.034, 0.044, 0.089))
+      accent.color.setHex(0xff971d)
+      accent.distance = 0.43
+      accent.decay = 2
+      accent.intensity = 0.018 + 0.051 * push + 0.005 * tap
+    }
     press.setFromAxisAngle(X, 0.165 + 0.188 * tap)
     a.root.worldToLocal(key.localToWorld(point.set(0, 0, 0.0266)))
     a.reach(
@@ -256,7 +281,7 @@ function systems(k, engine, pad) {
   }
 }
 function lock(k) {
-  const { root, block, cylinder, light, label } = k
+  const { root, block, cylinder, label } = k
   const a = seated(k, 'sayo')
   const h = a.eyes
   block(root, steel, 0, 0.39, 0.744, 0.787, 0.79, 0.206)
@@ -300,8 +325,8 @@ function lock(k) {
   cylinder(beacon, steel, 0, -0.149, 0, 0.107, 0.092)
   cylinder(beacon, 0xa62a17, 0, -0.007, 0, 0.081, 0.191, 0.082)
   block(beacon, red, 0, 0, 0.069, 0.114, 0.159, 0.035)
-  const flash = light(0xff270b, -0.71, mast + 0.196, 0.55, 0.08, 1.86)
-  return (t, d, frame, n, clock, speaking) => {
+  const flash = k.glow(beacon, 0, 0, 0.091, 0.79, 0.69, 0xff3212, 0.5)
+  return (t, d, frame, n, clock, speaking, accent) => {
     const scan =
       n === 31
         ? smoothstep(clock, 2.62, 3.87) - smoothstep(clock, 5.99, 6.72)
@@ -343,7 +368,15 @@ function lock(k) {
     beacon.rotation.y = pull
       ? Math.max(0, (speaking ? t : clock) - 0.823) * 11
       : 0
-    flash.intensity = 0.09 + pull * (0.584 + 0.55 * cos(beacon.rotation.y))
+    const sweep = pull * (0.5 + 0.5 * cos(beacon.rotation.y - 2.14))
+    flash.opacity = 0.4 + 0.48 * pull
+    if (accent) {
+      beacon.localToWorld(accent.position.set(0, 0, 0.16))
+      accent.color.setHex(0xff3b16)
+      accent.distance = 2.32
+      accent.decay = 1.64
+      accent.intensity = 0.51 + 2.21 * sweep
+    }
     frame(
       [0.39 - (0.433 * t) / d, 1.276 + 0.096 * pull, 1.387 - 0.112 * pull],
       [0, h - 0.181 + 0.068 * pull, 0.188],

@@ -124,6 +124,36 @@ try {
       (glass) => glass.material.uniforms.screen.value,
     )
     if (new Set(projections).size !== 4) throw Error('Missing console readouts')
+    const accent = bridge.getObjectByName('指揮所・操作灯')
+    const sources = panels.map((panel) =>
+      panel.parent.parent.getObjectByProperty('isPointLight', true),
+    )
+    if (
+      !bridge.getObjectByName('特防隊・銘板') ||
+      !frames[32][1].includes('特防隊') ||
+      bridge.getObjectsByProperty('isPointLight', true).length !== 5 ||
+      new Set(sources).size !== 4
+    )
+      throw Error('Missing K-SDF plaque, call sign or desk lights')
+    const { deckPower } = await import('/hakuji/bridge.js')
+    for (const [index, at] of deckPower.entries()) {
+      const lamp = sources[index]
+      const screen = panels[index].material.uniforms.power
+      session.crew.frame(31, at - 0.01, frames[31][0])
+      const dark = lamp.intensity
+      if (screen.value) throw Error('Projection lit before switch ' + index)
+      session.crew.frame(31, at + 0.25, frames[31][0])
+      const face = bridge.getObjectByName('bridge-' + members[index])
+      const eye = face.getWorldPosition(new T.Vector3())
+      const distance = lamp.getWorldPosition(new T.Vector3()).distanceTo(eye)
+      if (
+        !screen.value ||
+        lamp.intensity < dark * 3 ||
+        distance >= lamp.distance
+      )
+        throw Error('No display light reaches ' + members[index])
+    }
+    session.crew.frame(31, 6.71, frames[31][0])
     // Check the views from the seats, independently of the movie camera.
     // A front display can still be obscured by a rack or Sayo's beacon.
     const scopes = ['源側レーダー', '清側レーダー', '指揮席レーダー'].map(
@@ -170,6 +200,8 @@ try {
       key.localToWorld(target.set(0, 0, 0.0245))
       if (finger.getWorldPosition(eye).distanceTo(target) > 0.003)
         throw Error('Missed console key at ' + name)
+      if (accent.position.distanceTo(target) > 0.1 || accent.intensity < 0.05)
+        throw Error('No key light on finger at ' + name)
     }
     const checkVersion = projections.map((texture) => texture.version)
     session.crew.frame(35, 1.6, frames[35][0], 0)
@@ -180,8 +212,13 @@ try {
       throw Error('Frozen equipment or launch projection')
     session.crew.frame(33, 1.6, 3, 0, 26)
     const ok = projections[1].version
+    const green = sources[1].color.clone()
     session.crew.frame(33, 1.6, 3, 0, 29)
-    if (ok === projections[1].version)
+    if (
+      ok === projections[1].version ||
+      green.g <= green.r ||
+      sources[1].color.r <= sources[1].color.g
+    )
       throw Error('No cannon failure indication')
     // In the support cutaways keep each face and its status readout in shot
     // throughout the camera move, including the warning on Gen's console.
@@ -302,10 +339,16 @@ try {
           )
             throw Error('Lost shared bridge at ' + n)
           if (n === 31 || n === 81) {
-            const [r, , b] = live.image
-              .getContext('2d')
-              .getImageData(300, 105, 1, 1).data
+            const g = live.image.getContext('2d')
+            // The gold star replaces a patch of blue map at the start.
+            // Sample clear space for the mode and the star for the ident.
+            const [r, , b] = g.getImageData(245, 105, 1, 1).data
             if (r > b !== (n === 81)) throw Error('Wrong map mode at ' + n)
+            if (n === 31) {
+              const [r, gStar, b] = g.getImageData(303, 105, 1, 1).data
+              if ((r > 200 && gStar > b) !== dt <= 0.97)
+                throw Error('Wrong timing for K-SDF crest')
+            }
           }
         }
         if (n === 36 && bridge.visible) throw Error('Bridge inside cockpit')
