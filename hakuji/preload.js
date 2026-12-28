@@ -50,8 +50,75 @@ async function drain(renderer, signal) {
   }
 }
 
+// Each step is synchronous, and finishes before the next visible draw.
+// On phones, build one part per frame after the last walkable shot.
+// No timers can keep a cancelled episode alive or race a skip.
+function launchSteps(session, hero, renderer) {
+  return [
+    [
+      'sit',
+      76,
+      '格納庫を組み立て中',
+      () => {
+        session.down = createLift({
+          mode: 'down',
+          hero: hero.pivot ? hero : null,
+        })
+        preview(renderer, () => session.down)
+      },
+    ],
+    [
+      'sit',
+      81,
+      '白磁一号を描画中',
+      () => {
+        const { down } = session
+        down.preview(10)
+        preview(renderer, () => down)
+        down.preview(0)
+      },
+    ],
+    [
+      'button',
+      87,
+      '操縦席を準備中',
+      () => {
+        const pod = (session.pod = buildPod())
+        pod.camera.aspect = innerWidth / innerHeight
+        pod.camera.updateProjectionMatrix()
+        pod.drive(0, 0, 0, 0, false, 0)
+        preview(renderer, () => pod)
+      },
+    ],
+    [
+      'cockpit',
+      91,
+      '指揮所を準備中',
+      () => {
+        const crew = (session.crew = createCrewFilm({
+          name: 'team',
+          valley: session.valley,
+        }))
+        crew.camera.aspect = innerWidth / innerHeight
+        crew.frame(31, 0.02, frames[31][0], 0)
+        preview(renderer, () => crew)
+      },
+    ],
+    [
+      'cockpit',
+      93,
+      '隊員の席を描画中',
+      () => {
+        const { crew } = session
+        crew.frame(31, 4.6, frames[31][0], 0)
+        preview(renderer, () => crew, true)
+      },
+    ],
+  ]
+}
+
 export async function prepareEpisode(props) {
-  const { hero, renderer, signal, progress, sound, score } = props
+  const { hero, renderer, signal, progress, sound, score, compact } = props
   signal.throwIfAborted()
   const fx = sound.machinery(createWeight, signal)
   const opening = new Map()
@@ -99,6 +166,10 @@ export async function prepareEpisode(props) {
     signal.throwIfAborted()
   }
   try {
+    if (compact) {
+      await step(4, '散策中の描画データを整理中')
+      props.releaseVillage()
+    }
     // Run downloads in parallel with the CPU work. The wait below joins
     // them before any scene can see a texture with an empty image.
     const valley = prepareValley(cachedPhoto)
@@ -133,37 +204,27 @@ export async function prepareEpisode(props) {
       [72, '通信映像を準備中', 12],
     ]
     for (const [percent, label, n, time = 0.02] of shots) {
-      await step(percent, label)
+      await step(compact ? Math.round(percent * 1.25) : percent, label)
       preview(
         renderer,
         () => previewNews(news, opening, n, time),
         time > 0.02 || n === 12,
       )
     }
-    await step(76, '格納庫を組み立て中')
-    const down = createLift({ mode: 'down', hero: hero.pivot ? hero : null })
-    session.down = down
-    preview(renderer, () => down)
-    await step(81, '白磁一号を描画中')
-    down.preview(10)
-    preview(renderer, () => down)
-    down.preview(0)
-    await step(87, '操縦席を準備中')
-    const pod = buildPod()
-    session.pod = pod
-    pod.camera.aspect = innerWidth / innerHeight
-    pod.camera.updateProjectionMatrix()
-    pod.drive(0, 0, 0, 0, false, 0)
-    preview(renderer, () => pod)
-    await step(91, '指揮所を準備中')
-    const crew = createCrewFilm({ name: 'team', valley: session.valley })
-    session.crew = crew
-    crew.camera.aspect = innerWidth / innerHeight
-    crew.frame(31, 0.02, frames[31][0], 0)
-    preview(renderer, () => crew)
-    await step(93, '隊員の席を描画中')
-    crew.frame(31, 4.6, frames[31][0], 0)
-    preview(renderer, () => crew, true)
+    const steps = launchSteps(session, hero, renderer)
+    if (compact) {
+      session.warmNext = (phase) => {
+        if (disposed || steps[0]?.[0] !== phase) return
+        const [, , , run] = steps.shift()
+        run()
+      }
+      session.releaseVillage = props.releaseVillage
+    } else {
+      for (const [, percent, label, run] of steps) {
+        await step(percent, label)
+        run()
+      }
+    }
     await step(94, '描画の準備を確認中')
     await drain(renderer, signal)
     await step(98, '音声を確認中')

@@ -128,11 +128,13 @@ export function playEpisode({
     root.dataset.phase = phase = name
     if (name === 'news') {
       score.play('news')
-      score.prepare('invasion')
     } else if (name === 'seat') {
       // Also covers skipping the entire newsreel before the landing.
       score.play('invasion')
       score.prepare('launch')
+    } else if (name === 'sit') {
+      // The walk to the cushion is the last live village shot until the ending.
+      session?.releaseVillage?.()
     } else if (name === 'team') score.prepare('fight')
     else if (name === 'fight') score.play('fight')
     else if (['win', 'broken', 'timeout'].includes(name)) score.play(null)
@@ -257,6 +259,13 @@ export function playEpisode({
   function update(dt) {
     if (paused || dead) return
     const now = stage
+    try {
+      session?.warmNext?.(phase)
+    } catch (error) {
+      console.error(error)
+      close('error')
+      return
+    }
     now.update(dt)
     if (!dead) score.duck(Boolean(sound.currentSpeaker()), stage?.command)
     if (stage === now && phase === 'fight' && skip.hidden === now.canSkip)

@@ -38,20 +38,17 @@ export function createScore({ ctx, output }, read = readBank) {
     return banks.get(url)
   }
 
-  // Keep the opening and its immediate successor decoded before playback.
-  // Later music stays compressed until the previous scene is running.
+  // Fetch both banks, keeping all but the TV opening compressed while
+  // the episode prepares its 3D scenes.
   async function preload() {
     if (!ctx || token.signal.aborted) return
-    loading ??= Promise.all([
-      ready,
-      prepare('invasion').ready,
-      download(sortie),
-    ]).then(() => undefined)
+    loading ??= Promise.all([ready, download(sortie)]).then(() => undefined)
     await loading
   }
 
   function prepare(name) {
     if (!ctx || token.signal.aborted) return
+    if (current?.name === name) return current
     if (prepared.has(name)) return prepared.get(name)
     const [url, index, level, title] = cues[name]
     const cue = { name, level, title }

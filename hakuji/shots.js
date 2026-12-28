@@ -333,10 +333,11 @@ export function createReel(props) {
     sec = cue = 0
     // The first full-body shot is the musical entrance, even when the
     // player advances the news report one cut at a time.
-    if (n === 7) {
-      props.score?.play('invasion')
-      props.score?.prepare('launch')
-    }
+    if (n === 5) props.score?.prepare('invasion')
+    if (n === 7) props.score?.play('invasion')
+    // The impact set has been released. Two full cuts remain before
+    // the player can reach the launch switch.
+    if (n === 11) props.score?.prepare('launch')
     if (Object.hasOwn(beds, n)) fx.ambience(beds[n])
     frame.dataset.cut = n
     const [length, caption] = frames[n]

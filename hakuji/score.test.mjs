@@ -4,6 +4,41 @@ import { createScore } from './score.js'
 
 const ctx = { createGain: () => ({ connect() {}, disconnect() {} }) }
 
+test('両バンクを先読みし、冒頭と襲来の曲を必要になった時に一度ずつ展開する', async () => {
+  const reads = [],
+    decoded = []
+  const audio = {
+    ...ctx,
+    async decodeAudioData(bytes) {
+      decoded.push(bytes.byteLength)
+      return { duration: 1 }
+    },
+  }
+  const score = createScore({ ctx: audio }, async (url) => {
+    reads.push(url.pathname.split('/').at(-1))
+    // Two one-second cues with distinct payload lengths (1 and 2 bytes).
+    const bank = new DataView(new ArrayBuffer(23))
+    bank.setUint32(0, 13, true)
+    bank.setUint32(8, 44100, true)
+    bank.setUint32(17, 44100, true)
+    return bank.buffer
+  })
+  await Promise.all([score.preload(), score.preload()])
+  assert.deepEqual(reads.sort(), ['news.bin', 'sortie.bin'])
+  assert.deepEqual(decoded, [1])
+
+  // Skip ahead during a pending decode, keeping playback paused.
+  score.pause()
+  score.play('news')
+  const invasion = score.prepare('invasion')
+  score.play('invasion')
+  assert.equal(score.prepare('invasion'), invasion)
+  await invasion.ready
+  assert.deepEqual(decoded, [1, 2])
+  assert.equal(reads.length, 2)
+  score.dispose()
+})
+
 test('音声非対応の端末はBGMを取らずに開始できる', async () => {
   let reads = 0
   const score = createScore({}, () => reads++)

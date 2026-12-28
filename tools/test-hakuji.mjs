@@ -7,9 +7,8 @@ import { theft } from '../hakuji/battleRules.js'
 // Advance simulation time only. Inputs go through the same DOM pointers,
 // ray tests, keyboard listeners and collision routines as the deployed game.
 const harness = `
- tv(){
-  visitTelevision()
-  return [haruHome.near(player),mode]
+ world(){
+   return { ...renderer.info.memory, lost:renderer.getContext().isContextLost() }
  },
  record(){
   return {
@@ -49,6 +48,11 @@ await playTest(
     touch: true,
     viewport: { width: 390, height: 780 },
     transform(code, id) {
+      if (id.endsWith('/hakuji/preload.js'))
+        return code.replace(
+          'return session',
+          'window.sets = () => [session.opening.size, !!session.down, !!session.pod, !!session.crew]; return session',
+        )
       if (id.endsWith('/hakuji/episode.js'))
         return code.replace(
           /drawStage\(renderer,\s*stage\)/,
@@ -117,9 +121,11 @@ await playTest(
       await page.keyboard.up(key)
     }
     const record = async () => page.evaluate(() => game.record())
+    const sets = () => page.evaluate(() => window.sets())
     const start = async () => {
       await tap('#panel .primary')
       await wait('news')
+      assert.deepEqual(await sets(), [5, false, false, false])
       assert.equal(await page.locator('#hj-loading').count(), 0)
       await page.locator('.hj-reel[data-cut]').waitFor()
       assert.equal(await page.locator('.hj-reel img').count(), 0)
@@ -127,6 +133,7 @@ await playTest(
     const sit = async () => {
       await tap('.hj-skip')
       await phase('seat')
+      assert.deepEqual(await sets(), [0, false, false, false])
       await playing(56)
       await at(0.02)
       await snap('room')
@@ -139,6 +146,7 @@ await playTest(
       assert.equal(await page.locator('.hj-reel img').count(), 0)
       await at(1.61)
       await phase('button')
+      assert.deepEqual(await sets(), [0, true, true, false])
       await snap('button')
       await tap('.hj-seat')
       await at(0.27)
@@ -146,16 +154,25 @@ await playTest(
       await at(0.066)
       await playing(98)
       await phase('button')
+      assert.deepEqual(await sets(), [0, true, true, false])
       await at(0.31)
       await phase('down')
+      assert.deepEqual(await sets(), [0, false, true, false])
     }
-    assert.deepEqual(await page.evaluate(() => game.tv()), ['tv', 'television'])
+    // Reproduce the normal menu route with the starting district already
+    // uploaded. A fresh #hakuji tab never rendered these streets.
+    await page.evaluate(() => game.render())
+    await tap('#pause')
+    await page.getByRole('button', { name: /特別編.*決戦！/ }).tap()
+    const initial = await page.evaluate(() => game.world())
+    assert.equal(initial.lost, false)
     const first = await record()
+    assert.equal(first.site, 'tv')
     // Aborting after the real village shot was built must restore its
     // camera and player, and never start an abandoned reel on retry.
     await tap('#panel .primary')
     await page.waitForFunction(
-      () => document.querySelector('#hj-loading progress')?.value >= 40,
+      () => document.querySelector('#hj-loading progress')?.value >= 50,
     )
     await shot('hj-loading', false)
     await tap('#hj-loading button')
@@ -170,6 +187,9 @@ await playTest(
     })
     await start()
     await playing(23)
+    const opening = await page.evaluate(() => game.world())
+    console.log('village and news GPU allocations', initial, opening)
+    assert.equal(opening.lost, false)
     const files = [
       'news.bin',
       'sortie.bin',
@@ -296,6 +316,7 @@ await playTest(
     await snap('scan')
     await at(5)
     await phase('team')
+    assert.deepEqual(await sets(), [0, false, true, true])
     const deck = await page.evaluate(() => game.drawFirst())
     console.log('bridge', deck)
     assert.equal(deck.n, 31)

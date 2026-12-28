@@ -338,19 +338,26 @@ export async function prepareCostume(group, portrait, direct, playing) {
   }
 }
 
-export function develop(focus = 0) {
+export function releasePictureBuffers() {
+  frame.setSize(1, 1)
+  shadowing.setSize(1, 1)
+}
+
+export function develop(focus = 0, preview = false) {
   lens.focus.value = focus
   renderer.getDrawingBufferSize(size)
   if (economical(renderer)) {
     // Resizing disposes the full-resolution multisample and depth targets.
     // Release them even if the person never switches back to high quality.
-    frame.setSize(1, 1)
-    shadowing.setSize(1, 1)
+    releasePictureBuffers()
     renderer.render(scene, camera)
     return
   }
   if (solar.twilight.value > 0.025 && !lens.lightField.value)
     lens.lightField.value = shopLights()
+  // The episode preflight only needs the programs and visible geometry.
+  // Match its viewport when drawing to the multisampled targets as well.
+  if (preview) size.set(8, 8)
   frame.setSize(size.x, size.y)
   const m = camera.projectionMatrix.elements
   inverseFocal.set(1 / m[0], 1 / m[5])

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { releaseSet } from './releaseSet.js'
+import { releaseVillageBuffers } from './villageBuffers.js'
 import { createArena, prepareValley, warmValley } from './arena.js'
 import { sites, support } from './support.js'
 import { createLift } from './lift.js'
@@ -181,6 +182,7 @@ test('砲台の民家は移動・衝撃波の範囲外にあり、光線で集�
 
 test('特別編は本編の画像を再取得せず、里のテクスチャをカットをまたいで使う', async (t) => {
   const source = new T.Texture({ width: 4, height: 4 })
+  source.anisotropy = 8
   const loads = t.mock.method(
     T.TextureLoader.prototype,
     'loadAsync',
@@ -192,6 +194,12 @@ test('特別編は本編の画像を再取得せず、里のテクスチャを�
   assert.equal(loads.mock.callCount(), 1)
   assert.equal(loads.mock.calls[0].arguments[0], './shop0.webp')
   assert.equal(valley.size, 5)
+  for (const id of ['yama', 'peak', 'land3', 'maple']) {
+    const copy = valley.get(id)
+    assert.notEqual(copy, source)
+    assert.equal(copy.source, source.source)
+    assert.equal(copy.anisotropy, source.anisotropy)
+  }
   const disposed = []
   for (const [id, texture] of valley)
     texture.addEventListener('dispose', () => disposed.push(id))
@@ -207,4 +215,33 @@ test('特別編は本編の画像を再取得せず、里のテクスチャを�
   }
   for (const texture of valley.values()) texture.dispose()
   assert.equal(disposed.length, 5)
+})
+
+test('特別編の開始時に共有する描画資源を一度だけ解放し、本編の復帰に必要なデータを残す', () => {
+  const scene = new T.Scene()
+  const map = new T.Texture({ width: 16, height: 16 })
+  const glass = new T.WebGLRenderTarget(16, 16)
+  const geometry = new T.BoxGeometry()
+  const material = new T.MeshLambertMaterial({ map, emissiveMap: map })
+  const houses = new T.InstancedMesh(geometry, material, 3)
+  houses.visible = false
+  const pane = new T.Mesh(geometry, [
+    material,
+    new T.MeshBasicMaterial({ map: glass.texture }),
+  ])
+  scene.add(houses, pane)
+  const { image } = map
+  const { array } = geometry.attributes.position
+  const matrices = houses.instanceMatrix.array
+  const released = []
+  for (const r of [map, glass.texture, geometry, houses, material])
+    r.addEventListener('dispose', () => released.push(r))
+  releaseVillageBuffers(scene)
+  assert.equal(released.length, 3)
+  for (const r of [geometry, map, houses]) assert.ok(released.includes(r))
+  assert.equal(scene.children.length, 2)
+  assert.equal(houses.visible, false)
+  assert.equal(houses.instanceMatrix.array, matrices)
+  assert.equal(geometry.attributes.position.array, array)
+  assert.equal(material.map.image, image)
 })

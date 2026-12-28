@@ -11,6 +11,7 @@ import { setSchoolDays } from './schoolDays.js'
 import { homeSite, tvSite } from './haruHome/plot.js'
 import { createStay } from './haruHome/stay.js'
 import { openingScreen } from './hakuji/loading.js'
+import { releaseVillageBuffers } from './hakuji/villageBuffers.js'
 import { createScore } from './hakuji/score.js'
 import { createPortrait } from './tale/portrait.js'
 import { createPrologue } from './prologue/index.js'
@@ -28,7 +29,7 @@ import { setHairpin } from './fair/hairpin.js'
 import { snacks } from './fair/snacks.js'
 import { launch, followFireworks } from './hanabi.js'
 import { fauna } from './fauna.js'
-import { develop } from './finish.js'
+import { develop, releasePictureBuffers } from './finish.js'
 import { solar } from './vista.js'
 import { osm, nearest, footing, shopAt } from './terrain.js'
 import { path, guide, dismount } from './routing.js'
@@ -1684,6 +1685,7 @@ async function beginEpisode() {
     restore('quit')
   })
   function restore(result) {
+    token.abort()
     episode = null
     if (before.young && !hero.young) setSchoolDays(hero, car, true)
     hero.g.visible = before.visible
@@ -1733,6 +1735,16 @@ async function beginEpisode() {
       exit: restore,
       signal: token.signal,
       progress: screen.update,
+      compact:
+        matchMedia('(pointer: coarse)').matches ||
+        navigator.maxTouchPoints > 0 ||
+        navigator.deviceMemory <= 4,
+      releaseVillage() {
+        releasePictureBuffers()
+        sun.shadow.dispose()
+        sun.shadow.map = null
+        releaseVillageBuffers(scene)
+      },
     }
     const session = await prepareEpisode(args)
     if (token.signal.aborted) return
@@ -3565,7 +3577,7 @@ function render(shot = null) {
       stopScene?.look,
     )
   reflections(p, time, night, hero.g, car, waterLayer, scenic)
-  develop(shot?.portrait)
+  develop(shot?.portrait, mode === 'hakuji' && !episode)
   if (!shot) expose(album.record)
 }
 // Shared links open at the indicated viewpoint. Story, clock and wallet

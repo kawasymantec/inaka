@@ -263,8 +263,9 @@ export async function prepareValley(cachedPhoto) {
     valleyFiles.map(async (id) => {
       let texture = cachedPhoto(id)
       if (texture?.image) {
-        // The world has its own wrapping, repeats and lifetime.
-        texture = new T.Texture(texture.image)
+        // Keep independent UVs and disposal, but share the Source and
+        // sampler settings so Three can reuse the village's GPU upload.
+        texture = texture.clone()
       } else {
         try {
           texture = await loader.loadAsync('./' + id + '.webp')
@@ -276,11 +277,11 @@ export async function prepareValley(cachedPhoto) {
             1,
           )
         }
+        texture.anisotropy = 4
       }
       await texture.image?.decode?.().catch(() => {})
       texture.wrapS = texture.wrapT = T.RepeatWrapping
       texture.colorSpace = T.SRGBColorSpace
-      texture.anisotropy = 4
       texture.needsUpdate = true
       return [id, retainTexture(texture)]
     }),
