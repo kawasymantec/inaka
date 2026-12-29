@@ -4,6 +4,7 @@ import { inspectionArms } from './models.js'
 import { crosshead } from './liftSilo.js'
 import { ignition, surfaceTime } from './launchMotion.js'
 import { releaseSet } from './releaseSet.js'
+import { withStripLights } from './stripLights.js'
 
 const { PI, sin, cos, exp } = Math,
   { smoothstep: S, lerp } = T.MathUtils
@@ -476,11 +477,12 @@ export function createVisorView({
   const camera = new T.PerspectiveCamera(68, 1, 0.059, 340)
   if (mode === 'up')
     return { scene, camera, frame: launchView(camera, mecha, beast) }
-  const parts = rig(map, '白磁一号／整備棟')
+  const frameParts = rig(map, '白磁一号／整備棟')
+  const parts = withStripLights(frameParts)
   const { root, flat } = parts
   const rotor = machinery(parts),
     mist = vapor(root),
-    arms = inspectionArms(parts)
+    arms = inspectionArms(frameParts)
   for (const { s, arm, fore } of arms) {
     arm.rotation.set(-0.84, 0, s * 0.033, 'YXZ')
     fore.rotation.x = -0.553

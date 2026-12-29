@@ -1,6 +1,7 @@
 // Two continuous spaces connected by the cradle track. All lengths in metres.
 // The pilot is a second pose of the walking rig, not a second game actor.
 import { launchControls } from './launchControls.js'
+import { withStripLights } from './stripLights.js'
 import { giantTitles } from './giantTitles.js'
 import * as T from 'three'
 import { disposeLocal } from './releaseSet.js'
@@ -220,7 +221,7 @@ export function createLift({
     ended = false,
     disposed = false,
     cue = 0
-  const context = rig(null, '白磁一号／射出設備')
+  const context = withStripLights(rig(null, '白磁一号／射出設備'))
   scene.add(context.root)
   const setCamera = (
     x,

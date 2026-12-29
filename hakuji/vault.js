@@ -1,10 +1,13 @@
 import { group, rig } from './modelParts.js'
+import { withStripLights } from './stripLights.js'
 const PI = Math.PI
 
 // Both the briefing about the 1966 discovery and the raid use the same radial
 // clamps, pipes and catwalk. Leave the first ceiling bays open on breach.
 export function vaultShell(scene, breached = false) {
-  const { root, box, cylinder, rod, done } = rig(null, '白磁一号／保管庫')
+  const { root, box, cylinder, rod, done } = withStripLights(
+    rig(null, '白磁一号／保管庫'),
+  )
   scene.add(root)
   const steel = 0x46536b,
     dark = 0x191e2d

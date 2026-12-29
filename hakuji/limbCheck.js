@@ -3,6 +3,7 @@ import { group, porcelain, random, rig } from './modelParts.js'
 import { armourer } from './modelCeramics.js'
 import { inspectionLimbs } from './models.js'
 import { releaseSet } from './releaseSet.js'
+import { withStripLights } from './stripLights.js'
 
 const { sin, PI, exp, max } = Math
 const { smoothstep: S, lerp } = T.MathUtils
@@ -366,7 +367,8 @@ export function createLimbCheck(map) {
   const parts = { ...ctx, ...armourer(ctx) }
   const fingers = hand(parts, left.fist)
   const nozzles = vent(parts, right.shin)
-  const bay = gantry(parts)
+  const lights = withStripLights(parts)
+  const bay = gantry(lights)
   const contact = new T.Mesh(
     new T.PlaneGeometry(3.07, 4.11),
     new T.ShaderMaterial({
@@ -389,7 +391,7 @@ export function createLimbCheck(map) {
   contact.rotation.x = -PI / 2
   contact.position.set(0, -0.653, 0.285)
   right.foot.add(contact)
-  ctx.done()
+  lights.done()
   bay.traverse((o) => {
     o.castShadow = false
   })
