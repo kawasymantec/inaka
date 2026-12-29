@@ -176,9 +176,7 @@ export async function prepareEpisode(props) {
     const audio = Promise.allSettled([
       score.preload(),
       fx.warm(),
-      ...['intro', 'power', 'ready'].map((key) =>
-        sound.warmLine('fumi-' + key),
-      ),
+      ...['intro', 'power'].map((key) => sound.warmLine('fumi-' + key)),
     ])
     await step(8, '登場人物を準備中')
     warmCast('presenter', 'haru', 'sayo')

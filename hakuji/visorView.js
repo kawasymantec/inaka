@@ -18,24 +18,130 @@ const red = -0xff471a,
   white = -0xc9eeff,
   ice = -0x4ce3ff
 
-// All swinging safety arms and warning lamps move in world coordinates.
-// The two counterweighted doors retract upward into a clearance pocket.
+// Looking back from the launch pallet, the exhaust duct sits one bay behind
+// the raised gallery. The rotor is the only moving batch on this wall.
+function exhaust({ root, box, cylinder, emit }) {
+  const y = 9.62
+  const axis = [PI / 2, 0, 0]
+  const rotor = group(root, 0, y, -6.84)
+  box(root, iron, 0, 7.2, -7.85, 15.8, 14.6, 0.37)
+  box(root, black, 0, y, -7.58, 5.41, 5.54, 0.23)
+  cylinder(root, steel, 0, y, -7.32, 2.59, 0.44, 2.68, axis, 36)
+  cylinder(root, black, 0, y, -7.14, 2.38, 0.23, 2.36, axis, 36)
+  // The moving vanes interrupt the backlight without a per-frame shadow pass.
+  const backlight = new T.RingGeometry(1.78, 1.89, 48)
+  emit(root, backlight, -0x569ab3, 0, y, -7.014)
+  const lip = new T.RingGeometry(2.22, 2.57, 48)
+  emit(root, lip, steel, 0, y, -6.47)
+  const band = new T.RingGeometry(2.34, 2.39, 48)
+  emit(root, band, brass, 0, y, -6.461)
+  const rim = new T.CylinderGeometry(2.56, 2.56, 0.66, 48, 1, true)
+  emit(root, rim, iron, 0, y, -6.8, 1, 1, 1, axis)
+  for (let i = 0; i < 16; i++) {
+    const a = (i * PI) / 8
+    box(
+      rotor,
+      i % 2 ? steel : 0x343d54,
+      cos(a) * 1.36,
+      sin(a) * 1.36,
+      0,
+      1.76,
+      0.45,
+      0.069,
+      [0.48, 0, a + 0.32, 'ZYX'],
+    )
+    const x = 2.45 * cos(a),
+      h = y + 2.45 * sin(a)
+    box(
+      root,
+      i % 4 ? silver : ice,
+      x,
+      h,
+      -6.445,
+      0.075,
+      i % 4 ? 0.085 : 0.69,
+      0.045,
+      [0, 0, a],
+    )
+    if (!(i % 4))
+      box(root, iron, x / 2, (h + y) / 2, -6.38, 2.31, 0.081, 0.15, [0, 0, a])
+  }
+  cylinder(root, iron, 0, y, -6.57, 0.51, 0.63, 0.67, axis, 18)
+  cylinder(root, steel, 0, y, -6.22, 0.38, 0.12, 0.42, axis, 18)
+  cylinder(root, black, 0, y, -6.13, 0.25, 0.08, 0.25, axis, 16)
+  // Continuous walkway with kick plate, handrails and overhead work lamps.
+  box(root, steel, 0, 6.61, -5.4, 11.17, 0.26, 1.8)
+  box(root, black, 0, 6.46, -4.53, 10.98, 0.28, 0.21)
+  for (const h of [6.79, 7.22, 7.79])
+    box(root, brass, 0, h, -4.56, 10.82, h < 7 ? 0.156 : 0.054, 0.052)
+  for (let i = -4; i <= 4; i++)
+    box(root, steel, i * 1.35, 7.22, -4.56, 0.056, 1.15, 0.072)
+  for (const s of sides) {
+    box(root, iron, s * 3.58, 9.7, -7.27, 1.65, 6.13, 0.73)
+    for (let i = 0; i < 3; i++) {
+      const h = 7.76 + i * 1.93
+      box(root, steel, s * 3.58, h, -6.88, 1.54, 1.73, 0.261)
+      box(root, black, s * 3.58, h, -6.73, 1.37, 1.39, 0.101)
+      for (let n = -2; n <= 2; n++)
+        box(
+          root,
+          iron,
+          s * 3.58,
+          h + n * 0.245,
+          -6.61,
+          1.28,
+          0.162,
+          0.18,
+          [0.4, 0, 0],
+        )
+      box(
+        root,
+        i === 0 ? red : gold,
+        s * 3.58,
+        h + 0.77,
+        -6.729,
+        0.54,
+        0.053,
+        0.038,
+      )
+    }
+    const x = 4.73 * s
+    cylinder(root, steel, x, 7, -6.89, 0.29, 14, 0.29, null, 12)
+    for (const h of [2.4, 5.59, 8.78, 11.97])
+      cylinder(root, brass, x, h, -6.89, 0.33, 0.15, 0.33, null, 12)
+    box(root, black, s * 2.61, 12.94, -6.45, 5.18, 0.39, 0.47)
+    box(root, white, s * 2.61, 12.91, -6.2, 3.85, 0.077, 0.059)
+    box(root, gold, s * 2.78, 6.46, -4.41, 3.61, 0.051, 0.037)
+    // The service rails and overhead power lines continue behind the pilot.
+    box(root, iron, s * 1.73, 4.68, -3.94, 3.44, 0.14, 7.04)
+    for (const rail of [1.94, 3.307]) {
+      box(root, steel, s * rail, 4.96, -3.41, 0.212, 0.41, 7.98)
+      box(root, brass, s * (rail - 0.216), 5.08, -3.41, 0.05, 0.059, 7.98)
+    }
+    for (let i = 0; i < 6; i++) {
+      const z = -5.8 + i * 3.528
+      box(root, steel, s * 2.54, 13.57, z, 0.44, 0.34, 2.41)
+      box(root, ice, s * 2.54, 13.39, z, 0.184, 0.053, 2.13)
+    }
+  }
+  return rotor
+}
+
+// The pilot sees a closed bay and locked service arms throughout startup.
+// The full hangar takes over for the bridge-controlled release.
 function machinery(p) {
   const { root, rod, box, cylinder } = p
-  const work = group(root),
-    shutter = group(root),
-    rails = group(root)
   const head = group(root, 0, 14, 10.36)
   head.rotation.y = PI
   crosshead(p, head)
+  const rotor = exhaust(p)
   box(root, iron, 0, 7, 15.419, 16, 14.5, 0.31)
-  box(root, black, 0, 14.61, 6.5, 16, 0.4, 20)
-  box(root, black, 0, -0.11, 7, 16, 0.29, 18)
-  const cranes = []
+  box(root, black, 0, 14.61, 4, 16, 0.4, 24)
+  box(root, black, 0, -0.11, 4, 16, 0.29, 24)
   for (const k of sides) {
-    box(root, iron, k * 7.73, 7, 6, 0.4, 15, 22)
+    box(root, iron, k * 7.73, 7, 4, 0.4, 15, 24)
     // Long, dark cable trenches. Runways visible beyond the tool rack.
-    for (let i = 0; i < 10; i++) {
+    for (let i = -3; i < 10; i++) {
       const z = i * 1.78 - 1.6
       box(
         root,
@@ -67,16 +173,16 @@ function machinery(p) {
     for (let j = 0; j < 3; j++) {
       const y = 3.16 + j * 3.454
       const x = k * (j === 1 ? 5.43 : 5.88)
-      box(root, iron, x + k * 0.98, y, 6.9, 2.18, 0.256, 17.12)
+      box(root, iron, x + k * 0.98, y, 4.15, 2.18, 0.256, 22.62)
       for (const v of [0.12, 0.56, 1.105])
-        box(root, brass, x, y + v, 6.9, 0.06, v > 0.2 ? 0.047 : 0.131, 17.18)
+        box(root, brass, x, y + v, 4.15, 0.06, v > 0.2 ? 0.047 : 0.131, 22.68)
       for (const v of [-0.12, 0.12])
-        box(root, steel, x, y + v, 6.9, 0.22, 0.065, 17.19)
-      box(root, black, x, y, 6.9, 0.096, 0.21, 17.19)
-      for (let i = 0; i < 6; i++) {
+        box(root, steel, x, y + v, 4.15, 0.22, 0.065, 22.69)
+      box(root, black, x, y, 4.15, 0.096, 0.21, 22.69)
+      for (let i = -2; i < 6; i++) {
         const z = 0.57 + i * 2.712
         box(root, steel, x - k * 0.243, y, z, 0.27, 0.138, 1.78)
-        box(work, white, x - k * 0.389, y, z, 0.029, 0.068, 1.62)
+        box(root, white, x - k * 0.389, y, z, 0.029, 0.068, 1.62)
         box(root, red, x - k * 0.293, y + 0.16, z + 0.891, 0.064, 0.157, 0.081)
         box(
           root,
@@ -195,10 +301,10 @@ function machinery(p) {
     }
     for (let j = 0; j < 6; j++) {
       const x = k * (0.325 + j * 0.586)
-      box(shutter, j % 2 ? iron : black, x, 8.825, 11.136, 0.568, 7.598, 0.24)
+      box(root, j % 2 ? iron : black, x, 8.825, 11.136, 0.568, 7.598, 0.24)
       for (const y of [6.564, 10.807]) {
-        box(shutter, steel, x, y, 10.983, 0.563, 0.118, 0.231)
-        box(shutter, brass, x, y + 0.315, 10.998, 0.258, 0.473, 0.035, [
+        box(root, steel, x, y, 10.983, 0.563, 0.118, 0.231)
+        box(root, brass, x, y + 0.315, 10.998, 0.258, 0.473, 0.035, [
           0,
           0,
           -k * 0.479,
@@ -206,15 +312,14 @@ function machinery(p) {
       }
     }
     for (const h of [5.534, 12.174]) {
-      box(shutter, steel, k * 1.857, h, 10.959, 3.59, 0.47, 0.151)
-      box(shutter, gold, k * 1.857, h, 10.871, 3.047, 0.086, 0.033)
+      box(root, steel, k * 1.857, h, 10.959, 3.59, 0.47, 0.151)
+      box(root, gold, k * 1.857, h, 10.871, 3.047, 0.086, 0.033)
     }
-    box(shutter, black, k * 3.29, 8.817, 10.947, 0.303, 7.742, 0.239)
-    box(shutter, ice, k * 3.29, 8.817, 10.81, 0.039, 6.42, 0.044)
-    // Hinged hydraulic servicing cranes and safety hooks withdraw from
-    // the pilot's line of sight just before the carriage starts forward.
+    box(root, black, k * 3.29, 8.817, 10.947, 0.303, 7.742, 0.239)
+    box(root, ice, k * 3.29, 8.817, 10.81, 0.039, 6.42, 0.044)
+    // Paired parked hydraulic cranes with inset work lights.
     const jib = group(root, k * 4.49, 10.13, 4.093)
-    cranes.push(jib)
+    jib.rotation.y = k * 0.13
     cylinder(jib, iron, 0, 0, 0, 0.347, 1.27, 0.334)
     for (const y of [-0.48, 0.48])
       cylinder(jib, brass, 0, y, 0, 0.381, 0.11, 0.377)
@@ -235,22 +340,11 @@ function machinery(p) {
     box(jib, red, -k * 2.699, -1.01, -0.207, 0.278, 0.164, 0.021)
     box(jib, white, -k * 2.718, 0.113, -0.308, 0.283, 0.098, 0.041)
     box(jib, ice, -k * 1.633, -0.245, -0.221, 1.471, 0.034, 0.051)
-    box(rails, iron, k * 1.937, 8.532, 6.14, 2.971, 0.271, 0.173)
-    box(rails, brass, k * 1.937, 8.549, 6.017, 2.968, 0.082, 0.078)
-    box(rails, red, k * 0.718, 8.529, 5.96, 0.299, 0.084, 0.061)
+    box(root, iron, k * 1.937, 8.532, 6.14, 2.971, 0.271, 0.173)
+    box(root, brass, k * 1.937, 8.549, 6.017, 2.968, 0.082, 0.078)
+    box(root, red, k * 0.718, 8.529, 5.96, 0.299, 0.084, 0.061)
   }
-  return (age, time) => {
-    const clear = S(age, 0.02, 1.33)
-    shutter.position.y = 7.42 * S(age, 0.91, 3.33)
-    rails.position.y = -3.491 * S(age, 0.08, 1.65)
-    work.visible = age < 0.1 || (age < 0.7 && sin(age * 37) > 0.05)
-    for (let i = 0; i < 2; i++) {
-      const k = sides[i]
-      cranes[i].rotation.y = k * (0.13 + 1.38 * clear)
-      cranes[i].position.y =
-        10.13 + 1.229 * S(age, 0.091, 1.76) + 0.012 * sin(time * 3)
-    }
-  }
+  return rotor
 }
 
 function vapor(root) {
@@ -282,7 +376,7 @@ function vapor(root) {
     tint = new T.Color(),
     rng = random(511)
   const particles = Array.from({ length: 72 }, () => [rng(), rng(), rng()])
-  return (t, age) => {
+  return (t) => {
     plume.count = 0
     const puff = (x, y, z, r, turn, color, strength) => {
       pose.position.set(x, y, z)
@@ -292,8 +386,9 @@ function vapor(root) {
       plume.setMatrixAt(plume.count, pose.matrix)
       plume.setColorAt(plume.count++, tint.setHex(color))
     }
-    const lift = S(age, 0.26, 1.68)
     for (const k of sides) {
+      puff(2.61 * k, 12.9, -6.06, 4.2, 0, 0x6daaff, 0.46)
+      puff(2.78 * k, 6.51, -4.27, 3.04, 0, 0xff671c, 0.32)
       for (let n = 0; n < 4; n++) {
         const z = 6.31 + n * 2.213
         puff(2.32 * k, 12.48, z - 0.21, 5, 0, n < 2 ? 0xffa33d : 0x6dbbff, 0.33)
@@ -307,34 +402,14 @@ function vapor(root) {
           0.56 + 0.28 * sin(8.59 * t + n),
         )
       }
-      puff(k * 1.78, 11.7, 13.7, 8.52, 0, 0x74bfff, lift * 0.67)
-      puff(k * 2.4, 6.28, 13.25, 7.65, 0, 0xff6821, lift * 0.59)
-      puff(
-        k * 1.057,
-        10.35,
-        14.46,
-        3.37,
-        0,
-        0xff8421,
-        lift * (0.32 + 0.25 * cos(t * 4.63)),
-      )
-      puff(
-        k * 1.057,
-        8.894,
-        14.461,
-        2.29,
-        0,
-        0xff6431,
-        lift * (0.31 + 0.17 * sin(t * 4.63)),
-      )
     }
     for (const [i, [r, s, d]] of particles.entries()) {
       const k = i % 2 ? 1 : -1,
         a = (r + t * (0.29 + 0.23 * s)) % 1
       const h = sin(a * PI),
-        power = i % 4 ? 1 : 0.34 + 2.1 * lift
-      const x = k * (3.784 - 0.521 * a + 0.439 * cos(i) - 0.85 * lift)
-      const y = 5.51 + d * (2.23 + 1.31 * lift) + a * (2.47 + s)
+        power = i % 4 ? 1 : 0.34
+      const x = k * (3.784 - 0.521 * a + 0.439 * cos(i))
+      const y = 5.51 + d * 2.23 + a * (2.47 + s)
       puff(
         x,
         y,
@@ -373,7 +448,12 @@ function launchView(camera, mecha, beast) {
       0.26 * Math.tan(T.MathUtils.degToRad(cameraFov * 0.5)),
     )
     const pitch = lerp(lerp(0.075, 1.23, rise), tip - margin, S(t, 6.24, 6.63))
-    camera.rotation.set(pitch + lookY, lookX, shake * cos(time * 42), 'YXZ')
+    camera.rotation.set(
+      T.MathUtils.clamp(pitch + lookY, -1.54, 1.54),
+      lookX,
+      shake * cos(time * 42),
+      'YXZ',
+    )
     lens(camera, aspect, cameraFov)
   }
 }
@@ -398,10 +478,13 @@ export function createVisorView({
     return { scene, camera, frame: launchView(camera, mecha, beast) }
   const parts = rig(map, '白磁一号／整備棟')
   const { root, flat } = parts
-  const open = machinery(parts),
+  const rotor = machinery(parts),
     mist = vapor(root),
-    support = group(root),
-    arms = inspectionArms({ ...parts, root: support })
+    arms = inspectionArms(parts)
+  for (const { s, arm, fore } of arms) {
+    arm.rotation.set(-0.84, 0, s * 0.033, 'YXZ')
+    fore.rotation.x = -0.553
+  }
   parts.done()
   root.traverse((o) => {
     const u = o.material?.userData.hallLight
@@ -416,47 +499,34 @@ export function createVisorView({
   scene.fog = new T.FogExp2(0x132438, 0.057)
   const key = new T.PointLight(0x9bcfff, 37, 15, 1.8),
     back = new T.PointLight(0xf84b1d, 13, 14, 1.76),
-    shaft = new T.PointLight(0x7bcaff, 3, 17, 1.63)
+    shaft = new T.PointLight(0x7bcaff, 2, 17, 1.63)
   key.position.set(-2.6, 11.5, 2.7)
   back.position.set(3.08, 7.45, 4.12)
   shaft.position.set(0.26, 11.22, 12.14)
   root.add(new T.HemisphereLight(0xa8cbff, 0xa06c5e, 0.733), key, back, shaft)
   const frame = ({
-    stage = 0,
+    fov,
     clock: t = 0,
     elapsed = 0,
     lookX = 0,
     lookY = 0,
     aspect = 1,
   }) => {
-    const age = stage < 4 ? -1 : stage === 4 ? elapsed : elapsed + 2.72
-    const ignition = age < 0 ? 0 : exp(-5.2 * age),
-      lift = S(age, 1.97, 5.47)
-    const inspect = S(age, 0.31, 1.63) * (1 - S(age, 3.38, 5.61))
+    const ignition = exp(-5.2 * elapsed)
     const pulse = 0.64 + 0.36 * cos(6.43 * t)
-    open(age, t)
-    mist(t, age)
-    support.position.z = 9.73 * lift
-    for (const { s, arm, fore, fist } of arms) {
-      const a = inspect * (0.97 + s * 0.03)
-      arm.rotation.set(-0.84 - 0.777 * a, -s * 0.219 * a, s * 0.033, 'YXZ')
-      fore.rotation.x = -0.553 - 0.144 * a
-      fist.rotation.y = s * 0.286 * a
-      fist.rotation.x = 0.187 * a
-    }
-    key.intensity = 34 - 25 * S(age, 0.23, 0.63) + 4 * sin(t * 1.68)
+    rotor.rotation.z = -t * 0.93
+    mist(t)
+    key.intensity = 34 + 4 * sin(t * 1.68)
     back.intensity = 11 + 22 * pulse + 17 * ignition
-    shaft.intensity = 2 + 43 * S(age, 1.12, 2.82)
     const rumble = 0.005 * sin(5.6 * t) + ignition * 0.027 * sin(t * 61)
     camera.position.set(-0.032 * sin(t * 2.88), 9.31 + rumble, -1.253)
-    root.position.z = -support.position.z
     camera.rotation.set(
-      -0.141 + 0.055 * lift + lookY,
+      T.MathUtils.clamp(-0.141 + lookY, -1.54, 1.54),
       lookX,
       rumble * 0.56,
       'YXZ',
     )
-    lens(camera, aspect, 65 + 29 * portrait(aspect))
+    lens(camera, aspect, fov ?? 65 + 29 * portrait(aspect))
   }
   return {
     scene,

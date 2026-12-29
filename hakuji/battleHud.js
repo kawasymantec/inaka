@@ -69,10 +69,11 @@ const sight = `
     </svg>
   </div>`
 
-export function battleHud(host, sim, orbit, switchView) {
+export function battleHud(host, sim, orbit, switchView, recenter) {
   const root = document.createElement('div')
   root.className = 'hk-duel'
   root.innerHTML =
+    '<button class="hk-recenter" hidden type="button" aria-keyshortcuts="R">視点を戻す</button>' +
     '<button class="hk-view" type="button" aria-keyshortcuts="V"><span>操縦席</span><kbd>V</kbd></button>' +
     '<div class="hk-readout">' +
     '<div class="hk-health"><div><strong>白磁一号</strong><span data-ui="hp"></span><i><b data-ui="life"></b></i></div>' +
@@ -113,6 +114,17 @@ export function battleHud(host, sim, orbit, switchView) {
     special = q('[data-act=special]'),
     dodge = q('[data-act=dodge]')
   const view = q('.hk-view')
+  const reset = q('.hk-recenter')
+  function home() {
+    recenter()
+    reset.hidden = true
+    drag = null
+  }
+  function turn(dx, dy) {
+    orbit(dx, dy)
+    reset.hidden = !root.classList.contains('hk-cockpit')
+  }
+  reset.addEventListener('click', home)
   root.style.setProperty(
     '--hk-target',
     (support.tolerance / 0.33) * 100 + 'vmin',
@@ -123,6 +135,7 @@ export function battleHud(host, sim, orbit, switchView) {
     const cockpit = switchView()
     text(view.firstChild, cockpit ? '外部視点' : '操縦席')
     root.classList.toggle('hk-cockpit', cockpit)
+    reset.hidden = true
     drag = null
   }
   // A second thumb can switch the camera while the first holds the stick.
@@ -172,6 +185,8 @@ export function battleHud(host, sim, orbit, switchView) {
       e.metaKey
     )
       return
+    if (e.code === 'KeyR' && down && !e.repeat && sim.mode === 'fight')
+      return home()
     if (e.code === 'KeyV') {
       e.preventDefault()
       if (down && !e.repeat) toggleView()
@@ -224,7 +239,7 @@ export function battleHud(host, sim, orbit, switchView) {
       thumb.style.transform =
         'translate(' + stickPos.x * d + 'px,' + -stickPos.z * d + 'px)'
     } else if (drag?.id === e.pointerId) {
-      orbit((drag.x - e.clientX) * 0.007, (drag.y - e.clientY) * 0.055)
+      turn((drag.x - e.clientX) * 0.007, (drag.y - e.clientY) * 0.055)
       drag.x = e.clientX
       drag.y = e.clientY
     }
@@ -233,6 +248,7 @@ export function battleHud(host, sim, orbit, switchView) {
     if (e.button !== 0) return
     const act = e.target.closest('[data-act]')
     e.preventDefault()
+    if (reset.contains(e.target)) return home()
     if (view.contains(e.target)) return toggleView()
     if (act) {
       queue.add(act.dataset.act)
@@ -274,7 +290,7 @@ export function battleHud(host, sim, orbit, switchView) {
       dy = axis('ArrowUp', 'ArrowDown')
     if (sim.mode === 'aim') {
       if (x || z || dx || dy) steer(dt)
-    } else if (dx || dy) orbit(dx * dt * 1.57, dy * dt * 8)
+    } else if (dx || dy) turn(dx * dt * 1.57, dy * dt * 13)
     for (const act of queue) sim.press(act, x)
     queue.clear()
     return { x, z }

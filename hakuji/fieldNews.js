@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { rig, group } from './modelParts.js'
-import { houseCrush, impact } from './houseCrush.js'
+import { houseCrush, impact, march } from './houseCrush.js'
 
 const { sin, cos, PI } = Math
 const { smoothstep, lerp } = T.MathUtils
@@ -183,7 +183,10 @@ export function arrival(context) {
   const { scene, arena, monster, bloom, fx, look, shake, tmp } = context
   const { cart, lamp, pole } = equipment(scene)
   const house = arena.homes.find((h) => h.x === 10 && h.z === -5)
-  const crush = houseCrush(context, house, cart)
+  const advance = houseCrush(context, house, cart)
+  // Finish one stride behind the loudspeaker before addressing the village.
+  const settle = 0.83
+  const endZ = march.z + march.speed * (march.pass + settle * 0.5)
   const gust = { value: 0 }
   sectionRice(scene, arena.crops)
   const material = arena.crops.material
@@ -216,11 +219,13 @@ export function arrival(context) {
     cart.visible = n === 8
     pole.visible = n === 9
     gust.value = n === 5 ? lerp(-38, 36, u) : -36
-    root.position.set(8, 0, -1.85)
-    if (n !== 8) {
-      monster.rig.body.rotation.z = 0
+    root.position.set(march.x, 0, endZ)
+    if (n === 9 && t < settle) advance(march.pass + t * (1 - t / (2 * settle)), dt)
+    if (n !== 8 && n !== 7) {
+      const walking = n === 9 && t < settle
+      if (!walking) monster.rig.body.rotation.z = 0
       for (const { calf, digits, thumb } of monster.rig.limbs) {
-        calf.rotation.set(0, 0, 0)
+        if (!walking) calf.rotation.set(0, 0, 0)
         for (const digit of digits) digit.rotation.set(0, 0, 0)
         thumb.rotation.set(0, 0, 0)
       }
@@ -264,27 +269,11 @@ export function arrival(context) {
         break
       }
       case 7: {
-        const stop = smoothstep(t, 0.65, 2.55)
-        const step = 1 - (1 - u) ** 1.37
-        root.position.set(-0.63 + 2.13 * stop, 0, -8.1 + 5.178 * step)
-        update(dt, {
-          action: 'roar',
-          progress: smoothstep(t, 0.71, 2.93),
-          speed: 0.54 * (1 - stop),
-        })
-        for (const { s, arm, fore } of monster.rig.limbs) {
-          arm.rotation.z += s * 0.062
-          if (s > 0) {
-            arm.rotation.x -= 0.566
-            fore.rotation.x -= 0.561
-          }
-        }
-        monster.rig.torso.rotation.y += 0.01 * stop
-        monster.rig.neck.rotation.y += 0.142 * stop
-        monster.rig.skull.rotation.x += 0.26 * stop
-        fx.plume(t + 1, 3, 0, -12, 3, true)
-        fx.plume(t, 3, 0, -7, 1.83, false, true)
-        bloom(tmp.set(4, 5, -11), 13, 0xff5937, 903, 0.74)
+        const elapsed = t - march.entrance
+        advance(elapsed, dt)
+        fx.plume(t + 1, 3, 0, -20, 3, true)
+        fx.plume(t, 3, 0, -15, 1.83, false, true)
+        bloom(tmp.set(4, 5, -17), 13, 0xff5937, 903, 0.74)
         // Leave the sky above the raised claws. The narrow lens places
         // the full silhouette above the lower title, clear of the subtitles.
         const aspect = context.camera.aspect
@@ -298,10 +287,10 @@ export function arrival(context) {
         look(
           1.7 - 1.5 * u,
           1.11 + 0.77 * u,
-          19 - u * 4.3,
-          aim + (wide ? 0.22 - 0.54 * follow : -0.27 + 0.68 * follow) + 1.86 * stop,
+          root.position.z + 21.92 - u * 4.3,
+          aim + (wide ? 0.22 - 0.54 * follow : -0.27 + 0.68 * follow) + march.x,
           (wide ? 4.03 : 1.48) + 1.53 * u + 0.68 * pull,
-          -5,
+          root.position.z - 2.08,
           2 * T.MathUtils.radToDeg(
             Math.atan((0.331 + 0.072 * pull) * span),
           ),
@@ -311,15 +300,14 @@ export function arrival(context) {
         break
       }
       case 8:
-        // The red glow of the comet fades behind the shoulder as it rises.
+        // The afterglow stays behind as the beast walks past the house.
         if (t < 1)
-          bloom(tmp.set(4, 5, -11), 13, 0xff5937, 903 * (1 - t), 0.74 * (1 - t))
-        crush(t, dt)
+          bloom(tmp.set(4, 5, -17), 13, 0xff5937, 903 * (1 - t), 0.74 * (1 - t))
+        advance(t, dt, true)
         break
       case 9: {
         const sweep = smoothstep(t, 0.09, 0.65)
-        root.position.set(5, 0, -5)
-        update(dt, { action: 'charge', progress: 0.3 * u })
+        if (t >= settle) update(dt, { action: 'charge', progress: 0.3 * u })
         lamp.rotation.y = t * 9
         bloom(
           tmp.set(-2.12, 9.713, 7.39),
@@ -333,17 +321,16 @@ export function arrival(context) {
         break
       }
       case 10: {
-        root.position.set(5, 0, -5)
         update(dt, { action: 'charge', progress: u })
         const jaw = anchors.jaw.getWorldPosition(tmp)
         bloom(jaw, 3.1 + u * 6, 0x329cff, 13 + u * u * 108, 0.12 + u * 0.32)
         look(
-          1.018 + 4.42 * u,
+          march.x - 3.982 + 4.42 * u,
           1.35 + 2.69 * u,
-          9.5 - 5.42 * u,
-          5.07,
+          endZ + 14.5 - 5.42 * u,
+          march.x + 0.07,
           6.68,
-          -3.33,
+          endZ + 1.67,
           45 - 8 * u,
         )
         break

@@ -17,7 +17,9 @@ const next = {
   button: 'down',
   down: 'cockpit',
   cockpit: 'team',
-  team: 'up',
+  team: 'transfer',
+  transfer: 'openField',
+  openField: 'up',
   up: 'fight',
   win: 'victory',
   broken: 'defeat',
@@ -143,6 +145,8 @@ export function playEpisode({
         down: 'bay',
         cockpit: 'cockpit',
         team: 'base',
+        transfer: 'bay',
+        openField: 'base',
         up: 'bay',
         fight: 'fight',
         win: 'storm',
@@ -157,6 +161,7 @@ export function playEpisode({
     skip.hidden = !(
       (reels[name] && name !== 'sit') ||
       name === 'down' ||
+      name === 'transfer' ||
       name === 'up'
     )
     if (reels[name]) stage = createReel({ ...args, name })
@@ -164,13 +169,19 @@ export function playEpisode({
       stage = ending(name === 'victory')
     else if (name === 'seat' || name === 'button')
       stage = enterRoom({ ...args, button: name === 'button' })
-    else if (name === 'down' || name === 'up') {
+    else if (name === 'down' || name === 'up' || name === 'transfer') {
       if (name === 'down') sound.warmLine('fumi-intro')
       if (name === 'down' && session?.down) {
         stage = session.down
         session.down = null
         stage.enter(args)
-      } else stage = createLift({ ...args, mode: name })
+      } else
+        stage = createLift({
+          ...args,
+          mode: name,
+          clearance: (ready) =>
+            createReel({ ...args, name: 'clearance', finish: ready }),
+        })
     } else if (name === 'cockpit') stage = createCockpit(args)
     else if (name === 'fight') stage = createBattle(args)
     else throw Error('Invalid scene ' + name)
@@ -210,6 +221,11 @@ export function playEpisode({
       return
     }
     fx.resume(null)
+    if (phase === 'transfer' || phase === 'up') {
+      if (stage.canSkip) stage.skip()
+      if (stage?.canSkip === false) skip.hidden = true
+      return
+    }
     show(next[phase])
   }
   skip.onclick = leap
@@ -268,7 +284,11 @@ export function playEpisode({
     }
     now.update(dt)
     if (!dead) score.duck(Boolean(sound.currentSpeaker()), stage?.command)
-    if (stage === now && phase === 'fight' && skip.hidden === now.canSkip)
+    if (
+      stage === now &&
+      (phase === 'fight' || phase === 'transfer' || phase === 'up') &&
+      skip.hidden === now.canSkip
+    )
       skip.hidden = !now.canSkip
     if (stage === now && stage?.scene) drawStage(renderer, stage)
   }

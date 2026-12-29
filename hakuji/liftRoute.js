@@ -1,9 +1,16 @@
 import * as T from 'three'
-import { boarding, seal, closed } from './boarding.js'
+import { boarding, seal, innerLock, pairStroke, closed } from './boarding.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { deckLights } from './floodlights.js'
 import { group } from './modelParts.js'
 import { shaftDepth } from './launchMotion.js'
+import { transferScene } from './transfer.js'
+
+export { transferEnd } from './transfer.js'
+
+export function buildTransfer(p) {
+  return transferScene(p, hangar(p, true))
+}
 
 const { sin, cos, PI } = Math
 const { lerp, smoothstep } = T.MathUtils
@@ -326,7 +333,7 @@ function tunnel({ root, box, rod, lamp }) {
   }
 }
 
-function hangar({ root, box, rod, cylinder, lamp, emit }) {
+function hangar({ root, box, rod, cylinder, lamp, emit }, transfer = false) {
   const g = group(root),
     link = group(g, 0, 5.01, 0)
   const steelBlue = 0x4e5a6a,
@@ -352,7 +359,16 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
   // Pressure doors in the ceiling and side trusses have dark recesses.
   box(g, graphite, 0, -0.22, 0, 19, 0.32, 31)
   box(g, graphite, 0, 7, -8.21, 19, 15, 0.47)
-  box(g, graphite, 0, 14.8, 0, 19, 0.38, 31)
+  box(
+    g,
+    graphite,
+    0,
+    14.8,
+    transfer ? -5.15 : 0,
+    19,
+    0.38,
+    transfer ? 20.7 : 31,
+  )
   box(g, weld, 0, -0.091, 0, 8.23, 0.195, 6.92)
   for (const k of side) {
     box(g, graphite, k * 8.93, 6.92, 0, 0.3, 15, 31)
@@ -373,6 +389,7 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
     box(g, black, k * 4.04, 0, 0, 0.08, 0.09, 7.02)
     box(g, graphite, k * 1.61, 0.028, 0.237, 1.996, 0.056, 3.117)
     box(g, black, k * 1.61, 0.032, 0.244, 1.834, 0.062, 2.837)
+    if (transfer) box(g, cast, k * 1.61, 0.046, 2.537, 1.834, 0.02, 1.745)
     for (const x of [0.447, 2.837]) {
       box(g, graphite, k * x, 0.041, 0, 0.153, 0.046, 6.721)
       box(g, steel, k * (x + 0.079), 0.053, 0, 0.023, 0.055, 6.763)
@@ -382,13 +399,18 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
         box(g, amber, k * x, 0.089, z, 0.059, 0.012, 0.156)
       }
     }
+    // Lower the raised stop plates flush before walking.
     for (let n = 0; n < 8; n++) {
       const x = k * (0.714 + n * 0.262)
-      box(g, weld, x, 0.049, 2.469, 0.244, 0.079, 1.006)
-      box(g, graphite, x, 0.088, 2.32, 0.166, 0.046, 0.411)
-      box(g, enamel, x, 0.102, 2.778, 0.124, 0.014, 0.243, [0, k * 0.546, 0])
+      box(g, weld, x, transfer ? 0.018 : 0.049, 2.469, 0.244, 0.079, 1.006)
+      box(g, graphite, x, transfer ? 0.036 : 0.088, 2.32, 0.166, 0.046, 0.411)
+      box(g, enamel, x, transfer ? 0.055 : 0.102, 2.778, 0.124, 0.014, 0.243, [
+        0,
+        k * 0.546,
+        0,
+      ])
     }
-    for (let j = 0; j < 11; j++) {
+    for (let j = 0; j < (transfer ? 7 : 11); j++) {
       const z = j * 1.764 - 7.25
       box(g, cast, k * 4.25, 14.29, z + 0.87, 8.29, 0.28, 1.6)
       box(g, weld, k * 4.25, 13.94, z, 8.53, 0.56, 0.1)
@@ -682,6 +704,7 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
       }
       if (!upper) continue
       const jack = group(base)
+      jack.name = '白磁一号／肩部拘束具' + (k < 0 ? '右' : '左')
       clamps.push(jack)
       carriage.push(base)
       const axle = (p, tint, u, r, w, z = 0.155, y = 0) =>
@@ -848,22 +871,25 @@ function hangar({ root, box, rod, cylinder, lamp, emit }) {
   }
   mist.frustumCulled = false
   g.add(mist)
-  return (t) => {
+  return (t, unlock = 0) => {
     g.visible = t >= 7
     if (!g.visible) return
     link.visible = t < 8
-    const release = smoothstep(t, 12.71, 13.36)
+    // Keep the shoulders locked through boarding and the power checks.
+    const release = smoothstep(unlock, 1.08, 1.83)
     for (const [i, k] of side.entries()) {
       clamps[i].position.x = k * 0.59 * release
-      carriage[i].position.y = 7.714 + 1.193 * smoothstep(t, 13.44, 14.29)
+      carriage[i].position.y = 7.714 + 1.193 * smoothstep(unlock, 1.79, 2.57)
     }
-    const pulse = 0.64 + 0.36 * cos(8.7 * t)
+    const pulse = transfer
+      ? 0.35 + 1.19 * Math.max(0, cos(8.7 * unlock)) ** 2
+      : 0.64 + 0.36 * cos(8.7 * t)
     for (const flare of lamps) flare.scale.set(1.25 * pulse, 1.35 * pulse, 1)
     for (let i = 0; i < mist.count; i++) {
       const k = i % 2 ? 1 : -1
       const jet = i < 20
       const a = jet
-        ? Math.min(1, Math.max(0, (t - 12.61 - (i % 10) * 0.031) * 1.27))
+        ? Math.min(1, Math.max(0, (unlock - 0.88 - (i % 10) * 0.031) * 1.27))
         : (t * 0.578 + i * 0.173) % 1
       const rise = sin(a * PI)
       if (jet) {
@@ -968,9 +994,16 @@ export function buildRoute(p) {
     mecha.update(dt, {
       action: 'standby',
       power: 0.04 + 0.9 * smoothstep(t, 10.69, 10.91),
-      // Individual mechanisms ease their own stroke and wait for the other lock.
+      // The pressure door uses the upper 40% of the travel. Re-time only
+      // the lower half, divided equally between the three pairs of leaves.
       hatch: T.MathUtils.clamp(
-        Math.min((t - 8.12) / 1.95, (closed - t) / (closed - seal)),
+        Math.min(
+          (t - 8.12) / 1.95,
+          Math.max(
+            1 - (0.4 * (t - seal)) / (innerLock - seal),
+            (closed - t) / (6 * pairStroke),
+          ),
+        ),
         0,
         1,
       ),
@@ -1062,7 +1095,8 @@ export function buildRoute(p) {
         true,
       )
     } else if (t < 13.5) {
-      setCamera(4.65, 7.28, 3.29 - (t - 12.5), 3.19, 7.685, 0, 48)
+      const rise = t - 12.5
+      setCamera(-2.57 + rise, 7.58 + rise, 3.5, 0, 9.12, 0, 47)
     }
   }
 }

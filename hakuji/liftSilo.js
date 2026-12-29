@@ -12,6 +12,7 @@ const { PI, sin, cos } = Math
 const { lerp, smoothstep } = T.MathUtils
 const sides = [-1, 1]
 const deck = 0x515c69,
+  steel = 0x939ca9,
   black = 0x1c2431,
   brass = 0xc78b38,
   amber = -0xffaa43
@@ -160,7 +161,7 @@ export function crosshead({ box, cylinder }, root) {
   }
 }
 
-export function pit({ root, box, rod, cylinder, lamp }) {
+export function pit({ root, box, rod, cylinder, lamp }, entry = false) {
   // The workshop's last crosshead stays at eye level at the bottom. Guide
   // rails run uninterrupted to the field. The steel frames and their marker
   // lights share two draws per wall, independent of the number of levels.
@@ -172,25 +173,22 @@ export function pit({ root, box, rod, cylinder, lamp }) {
   const ribs = Math.floor(shaftDepth / 3.5)
   const braces = []
   box(root, black, 0, base - 0.57, 0, 10.3, 0.56, 10.3)
+  // The transfer shot uses the same firing platform, but only the lowest
+  // storeys and three shaft walls are in view. The gate forms its fourth wall.
+  const wallHeight = entry ? 35 : shaftDepth
+  const centre = base + wallHeight / 2 - 0.04
   for (let j = 0; j < 4; j++) {
+    if (entry && j === 2) continue
     const g = group(root)
     g.rotation.y = (j * PI) / 2
-    box(g, 0x0a1120, 0, base / 2 - 0.04, -5.18, 10.2, shaftDepth, 0.34)
+    box(g, 0x0a1120, 0, centre, -5.18, 10.2, wallHeight, 0.34)
     for (const k of sides) {
-      box(g, deck, 3.73 * k, base / 2 - 0.04, -4.86, 0.351, shaftDepth, 0.378)
-      cylinder(g, 0xacbac4, 3.73 * k, base / 2 - 0.04, -4.6, 0.093, shaftDepth)
-      box(g, black, 2.36 * k, base / 2 - 0.04, -4.85, 0.44, shaftDepth, 0.29)
-      box(
-        g,
-        -0x3487ab,
-        2.36 * k,
-        base / 2 - 0.04,
-        -4.69,
-        0.055,
-        shaftDepth,
-        0.02,
-      )
-      for (let h = 0; h < ribs; h++) {
+      box(g, deck, 3.73 * k, centre, -4.86, 0.351, wallHeight, 0.378)
+      cylinder(g, 0xacbac4, 3.73 * k, centre, -4.6, 0.093, wallHeight)
+      box(g, black, 2.36 * k, centre, -4.85, 0.44, wallHeight, 0.29)
+      box(g, -0x3487ab, 2.36 * k, centre, -4.69, 0.055, wallHeight, 0.02)
+      const doorway = entry && ((j === 1 && k < 0) || (j === 3 && k > 0))
+      for (let h = entry ? ribs - 10 : 0; h < ribs; h++) {
         const y = (-(h + 0.48) * shaftDepth) / ribs
         const gate = h % 4 === 0
         if (k > 0) box(g, deck, 0, y, -4.961, 9.91, gate ? 0.43 : 0.203, 0.173)
@@ -207,6 +205,8 @@ export function pit({ root, box, rod, cylinder, lamp }) {
         )
         box(g, black, k * 3.72, y, -4.71, 0.646, 0.306, 0.647)
         box(g, gate ? brass : deck, k * 3.72, y, -4.37, 0.576, 0.221, 0.05)
+        // Leave the shoulder and foot paths clear at the entrance.
+        if (doorway && y - base < 11.5) continue
         // Chamfered corner struts and nested chevrons mark the direction.
         box(g, 0x283042, k * 4.129, y, -4.129, 2.31, 0.282, 0.22, [
           0,
@@ -233,6 +233,8 @@ export function pit({ root, box, rod, cylinder, lamp }) {
             lamp(g, k * 1.46, y, -4.66, 2.52, 1.07, 0xff9a39, 0.58)
         }
       }
+      // Opposite walls otherwise stamp duplicate coplanar rails.
+      if (doorway || j > 1) continue
       box(g, deck, k * 4.11, base + 0.08, 0, 0.207, 0.166, 8.32)
       box(g, amber, k * 4.11, base + 0.173, 0, 0.057, 0.072, 8.19)
     }
@@ -243,43 +245,66 @@ export function pit({ root, box, rod, cylinder, lamp }) {
     box(cage, amber, k * 3.47, 0.028, 0, 0.091, 0.024, 5.76)
     for (const n of sides) {
       box(cage, brass, k * 3.6, -0.128, n * 3.56, 0.441, 0.28, 1.1)
-      box(cage, -0xffbb51, k * 1.57, 0.012, n * 2.84, 2.96, 0.027, 0.115)
+      box(cage, -0xffbb51, k * 1.57, -0.0135, n * 2.84, 2.96, 0.027, 0.115)
       lamp(cage, k * 2.82, 0.14, n * 2.84, 2.7, 2.7, 0xff8234, 0.82)
     }
   }
   for (const k of sides) {
     const g = group(root, 0, base, 0)
+    g.name = '白磁一号／足部拘束具' + (k > 0 ? '右' : '左')
     braces.push(g)
-    cylinder(g, deck, k * 2.47, 0.927, 0, 0.328, 1.93)
+    // The two jaws seat against different radii: the foot projects
+    // farther than the shin. Pads take up the last few centimetres.
+    const axle = k * 2.824
+    cylinder(g, deck, axle, 0.927, 0, 0.288, 1.93)
     for (const h of [0.69, 1.69]) {
-      box(g, black, k * 2.47, h, 0, 0.624, 0.45, 1.91)
-      box(g, deck, k * 1.9, h, -0.937, 1.671, 0.422, 0.384)
+      const z = h < 1 ? -1.894 : -1.493
+      const depth = h < 1 ? 0.323 : 0.176
+      box(g, black, axle, h, (z + 0.63) * 0.5, 0.564, 0.45, 0.63 - z)
+      box(g, deck, k * 2.079, h, z, 1.999, 0.396, 0.344)
+      box(g, 0x14171c, k * 1.649, h, z + 0.15 + depth / 2, 0.844, 0.329, depth)
+      box(g, 0x172333, k * 1.896, h, z - 0.18, 1.442, 0.333, 0.037)
       for (let j = 0; j < 4; j++)
         box(
           g,
           0xe8aa29,
-          k * (1.312 + j * 0.35),
+          k * (1.36 + j * 0.35),
           h,
-          -1.142,
-          0.182,
-          0.431,
-          0.06,
-          [0, 0, -0.447],
+          z - 0.205,
+          0.164,
+          0.316,
+          0.022,
+          [0, 0, -k * 0.447],
         )
+      cylinder(g, steel, axle, h + 0.23, 0, 0.311, 0.082)
+      cylinder(g, black, axle, h, z - 0.19, 0.151, 0.109, 0.166, [PI / 2, 0, 0])
+      cylinder(
+        g,
+        steel,
+        axle,
+        h,
+        z - 0.248,
+        0.079,
+        0.025,
+        0.079,
+        [PI / 2, 0, 0],
+        6,
+      )
+      box(g, amber, k * 2.789, h - 0.109, z - 0.26, 0.154, 0.024, 0.022)
     }
     for (let i = 0; i < 7; i++)
       rod(
         cage,
         deck,
-        [k * 0.4, -0.03, i * 0.4 - 1.2],
-        [k * 3.24, -0.03, i * 0.4 - 1.2],
+        [k * 0.4, -0.032, i * 0.4 - 1.2],
+        [k * 3.24, -0.032, i * 0.4 - 1.2],
         0.032,
       )
   }
   return (t, height = base) => {
     cage.position.y = height
     for (const [i, k] of sides.entries()) {
-      braces[i].position.x = k * 1.79 * smoothstep(t, 4.08, 4.72)
+      braces[i].position.x = k * 1.318 * smoothstep(t, 4.08, 4.72)
       braces[i].position.y = base - 0.83 * smoothstep(t, 4.67, 5.22)
     }
   }
@@ -415,7 +440,7 @@ export function buildSilo(p) {
       guard: smoothstep(age, 0.41, 1.653),
       idleTime: t - 10.5,
       progress: smoothstep(t, 5.89, 8.91),
-      power: smoothstep(t, 5.1, 5.55),
+      power: 1,
     })
     water(t, time)
     beast.root.visible = t >= 6.22

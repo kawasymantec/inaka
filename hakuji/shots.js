@@ -1,8 +1,8 @@
-import { impact } from './houseCrush.js'
+import { impact, march } from './houseCrush.js'
 import { clash } from './crossfire.js'
 import { releaseSet } from './releaseSet.js'
 import { createFieldFilm } from './fieldFilm.js'
-import { deckPower, commCheck } from './bridge.js'
+import { deckPower, commCheck, dispatch } from './bridge.js'
 import { crewTitles } from './crewTitles.js'
 import { giantTitles } from './giantTitles.js'
 import { createCrewFilm } from './crewFilm.js'
@@ -21,8 +21,8 @@ export const frames = {
   4: [2, ''],
   5: [2.5, ''],
   6: [2.67, ''],
-  7: [3.61, '防災無線「皆さん、直ちに避難を……」'],
-  8: [3.17, ''],
+  7: [march.entrance, '防災無線「皆さん、直ちに避難を……」'],
+  8: [march.pass, ''],
   9: [4.31, 'ヨイバミ「聞け、地球人。わが名はヨイバミ」'],
   10: [5.58, 'ヨイバミ「地中の門を開き、数万の兵でこの星を奪う！」'],
   11: [7.11, 'フミ「昭和41年、あの彗星から落ちた輪が動きよる！」'],
@@ -40,6 +40,9 @@ export const frames = {
   34: [4.14, '清「装甲の温度、異常なし。いつでもよかぞ！」'],
   35: [3.29, 'サヨ「第一水田、開放準備完了！」'],
   36: [4.08, 'ハル「上等、上等。まだまだ現役ばい！」'],
+  38: [4.72, '源「格納庫、ロック解除！　ハル、射出台まで進め！」'],
+  39: [4.87, 'フミ「サヨ、第一水田を開けて！」／サヨ「了解、開放！」'],
+  40: [4.26, 'フミ「ハル、白磁一号の発進を許可します！」'],
   62: [
     clash.end,
     'ヨイバミ「この星は、我らのものだッ！」／フミ「ハル！　押し返されよる！」／ハル「ここは、うちらの里たいッ！」',
@@ -70,18 +73,22 @@ export const frames = {
 export const reels = {
   news: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   sit: [13],
-  team: [31, 32, 33, 34, 35, 36],
+  team: [31, 32, 33, 34, 35, 36, 38],
+  openField: [39],
+  clearance: [40],
   win: [62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72],
   broken: [73, 74, 75, 79, 80, 81, 82, 83],
   timeout: [76, 77, 78, 79, 80, 81, 82, 83],
 }
 // Leave room for each reaction within the continuous tracking shots.
-const lineChanges = { 12: [5.75], 62: [2.78, 5.22] }
+const lineChanges = { 12: [5.75], 39: [dispatch.reply], 62: [2.78, 5.22] }
 
 const labels = {
   news: '夕方のニュース',
   sit: 'ハルの家',
   team: '対怪獣特別防衛隊　／　K-SDF',
+  openField: '指揮所　／　第一水田管制',
+  clearance: '指揮所　／　発進許可',
   win: '決着',
   broken: '白磁一号　大破',
   timeout: '転送門　全開',
@@ -104,15 +111,20 @@ const tracks = {
     [1.57, 'thunder', 0.51],
   ],
   7: [
-    [0.2, 'stomp', 0.81, -0.25],
+    [march.entrance + march.first - 4 * march.step, 'stomp', 0.81, -0.25],
     [1.04, 'roar'],
+    [march.entrance + march.first - 3 * march.step, 'stomp', 0.48, 0.03],
+    [march.entrance + march.first - 2 * march.step, 'stomp', 0.54, -0.21],
+    [march.entrance + march.first - march.step, 'stomp', 0.61, 0.08],
   ],
   8: [
-    [impact.swing, 'swipe', 0.81, 0.16],
+    [march.first, 'stomp', 0.65, -0.17],
     [impact.tile, 'smash', 1.19, 0.16],
     [impact.timber, 'splinter', 0.68, 0.37],
+    [march.first + march.step, 'stomp', 0.41, 0.08],
     [impact.ground, 'land', 0.9, 0.13],
     [impact.ground + 0.5, 'rattle', 0.6, 0.32],
+    [march.first + 2 * march.step, 'stomp', 0.79, -0.22],
   ],
   9: [[0.35, 'static']],
   10: [[1, 'rumble']],
@@ -147,8 +159,24 @@ const tracks = {
     [0.94, 'click'],
     [1.21, 'sync'],
   ],
-  35: [[1.36, 'lock']],
+  35: [[1.45, 'click']],
   36: [[1.61, 'engine']],
+  38: [
+    [dispatch.key, 'switch', 0.95, -0.2],
+    [dispatch.key + 0.11, 'servo', 0.7, -0.12],
+    [dispatch.unlocked, 'lock'],
+    [dispatch.unlocked + 0.32, 'hiss', 0.6, 0.22],
+  ],
+  39: [
+    [dispatch.reply, 'click', 0.57],
+    [dispatch.pull, 'slide', 0.73],
+    [dispatch.detent, 'lock'],
+    [dispatch.detent + 0.15, 'alarm', 0.39, 0.28],
+  ],
+  40: [
+    [0.12, 'static', 0.3, -0.18],
+    [dispatch.cleared, 'sync', 0.86],
+  ],
   62: [
     [0, 'snarl', 0.63, 0.38],
     [clash.spit, 'laser', 1.06, 0.37],
@@ -264,7 +292,7 @@ function setFor(n) {
   if (n === 1 || n === 67) return createNewsroom
   if (n === 2 || n === 4 || (n >= 68 && n <= 72)) return createVillageFilm
   if (n === 11) return chamber
-  if (n === 3 || (n >= 12 && n <= 36) || n === 81) return createCrewFilm
+  if (n === 3 || (n >= 12 && n <= 40) || n === 81) return createCrewFilm
   if (n === 66) return windBell
   if (n === 74) return failing
   if (n === 82) return lostWorld

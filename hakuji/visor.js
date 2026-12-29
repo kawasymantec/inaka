@@ -1,3 +1,4 @@
+import { lookAround } from './pilotLook.js'
 import * as T from 'three'
 import { buildPod } from './pod.js'
 import { shaftDepth } from './launchMotion.js'
@@ -72,6 +73,7 @@ function symbology(host, mode) {
     target,
     top = 0.6,
     load = 1,
+    lookX = 0,
   }) {
     if (canvas.hidden !== !active) canvas.hidden = !active
     if (!active) return
@@ -141,7 +143,7 @@ function symbology(host, mode) {
     line(half, band + 3, half + 5, band + 7)
     // Gyro reticle, roll index and boresight. Thin discontinuous arcs
     // leave the enemy and the opening shutters readable through the glass.
-    if (!fight) {
+    if (!fight && !boot) {
       for (const s of [-1, 1]) {
         arc(
           half,
@@ -226,28 +228,63 @@ function symbology(host, mode) {
       }
     }
     if (boot) {
-      const online = stage === 5
-      const separation = online ? 0 : 1 - smoothstep(elapsed, 0, 0.79)
-      // Two floating optical gates converge on the camera's boresight.
-      const size = (r + 12) * (1 + separation)
-      const tick = scale * 7
-      for (const u of [-1, 1])
-        for (const v of [-1, 1]) {
-          const x = half + size * u,
-            y = cy + size * v
-          line(x, y, x - tick * u, y, ink)
-          line(x, y, x, y - tick * v, ink)
+      // Three alignment marks on a segmented bore. All type remains
+      // upright as the independently damped outer register drifts.
+      const inner = r * 1.04
+      const outer = inner + 9 * scale
+      g.save()
+      g.translate(half, cy)
+      g.shadowColor = '#427fed'
+      g.shadowBlur = 5
+      for (let j = 0; j < 24; j++) {
+        const a = (j * PI) / 12 + sin(clock * 0.53) * 0.18
+        arc(
+          0,
+          0,
+          outer,
+          a + 0.012,
+          a + PI / 12 - 0.026,
+          j % 4 ? '#73cfff87' : '#cebeffdf',
+          j % 4 ? 2 : 3,
+        )
+      }
+      for (let j = 0; j < 3; j++) {
+        g.rotate((2 * PI) / 3)
+        arc(0, 0, inner, -1.39, -0.724, '#a1daffbc', 1.3)
+        arc(0, 0, inner, -2.42, -1.75, '#88bbff94', 1.3)
+        const d = inner + 2
+        for (const dy of [0, 4]) {
+          line(-4, -d + dy, 0, -d - 5 + dy, '#92eaff', 1.9)
+          line(0, -d - 5 + dy, 4, -d + dy, '#92eaff', 1.9)
         }
-      type(
-        online ? 'LAUNCH READY' : 'MAIN CAMERA  /  ONLINE',
-        half,
-        cy + r + 32,
-        12 * scale,
-        frost,
-      )
+        line(-1.5, -inner * 0.25, 1.5, -inner * 0.25, frost, 2.8)
+      }
+      g.restore()
+      type('PANORAMA  /  ONLINE', half, cy + r + 32, 12 * scale, frost)
     }
     if (target) {
       vec.copy(target).project(camera)
+      if (
+        vec.z > 1 ||
+        vec.z < 0 ||
+        Math.abs(vec.x) > 0.96 ||
+        Math.abs(vec.y) > 0.99
+      ) {
+        const dir = vec.z > 1 ? Math.sign(lookX) || 1 : Math.sign(vec.x) || 1
+        const x = half + dir * w * 0.34
+        const label = vec.z > 1 ? 'REAR' : 'TGT'
+        type(
+          label + '  ' + distance.toFixed(0) + ' m',
+          x,
+          cy + 51,
+          11 * scale,
+          amber,
+        )
+        for (const y of [-1, 1])
+          line(x - dir * 6, cy + 31 + y * 6, x + dir * 3, cy + 31, amber, 2)
+        g.restore()
+        return
+      }
       const a = clamp((1 + vec.x) * half, w * 0.16, w * 0.84)
       const b = clamp((1 - vec.y) * h * 0.5, band + 43, h * 0.456)
       const size = clamp(350 / Math.max(1, distance), 21, 46) * scale
@@ -301,6 +338,7 @@ export function createFlightDeck(host, mode, sharedPod) {
         const drop = mode === 'fight' ? 0.21 : 0.08
         camera.position.set(0, 0.07, 0.43)
         camera.lookAt(0, drop + (mobile ? 0.109 : 0), -1)
+        lookAround(camera, state.lookX ?? 0, state.lookY ?? 0)
         camera.rotateZ(0.004 * sin(state.clock * 5.6))
         camera.updateProjectionMatrix()
         pod.drive(5, 4, 1, state.clock, false)

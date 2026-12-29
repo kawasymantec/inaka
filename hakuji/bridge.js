@@ -24,6 +24,36 @@ const navy = 0x1e3247,
 // The same cues drive the latches in the soundtrack and their telltales.
 export const deckPower = [0.6, 1.15, 1.8, 2.4]
 export const commCheck = [1.2, 1.47, 1.73, 2.07]
+// Share the same clock between the operators, their instruments and the
+// soundtrack. A skipped cut must still leave the next station ready.
+export const dispatch = {
+  key: 1.42,
+  unlocked: 2.08,
+  reply: 2.14,
+  pull: 2.68,
+  detent: 3.7,
+  cleared: 2.93,
+}
+export function bridgeSpeaker(n, t) {
+  if (n === 31 || n === 81 || n === 40) return 32
+  if (n === 38) return 33
+  if (n === 39) return t < dispatch.reply ? 32 : 35
+  if (n >= 32 && n <= 35) return n
+}
+function launchStatus(id, n, t) {
+  if (n < 38 || n > 40) return
+  if (id === 33)
+    return n === 38 && t < dispatch.unlocked ? 'LOCKED' : 'RELEASED'
+  if (id === 35 && n === 39 && t >= dispatch.detent) return 'OPENING'
+  if (id === 35 && n === 40) return 'OPEN'
+  if (id === 32 && n === 40) return t < dispatch.cleared ? 'HOLD' : 'GO'
+}
+function checkProgress(id, n, t) {
+  if (n === 31) return 0
+  if (n >= 38 && n <= 40) return id === 32 ? commCheck.length : 1
+  if (id === 32) return commCheck.filter((at) => t >= at).length
+  return Number(t >= (id === 33 ? 1.42 : id === 34 ? 1.21 : 1.45))
+}
 const posts = [
   // Shot, post, deck coordinates and heading
   [32, '作戦指揮', 0, 0.88, -1.75, 0],
@@ -755,36 +785,36 @@ export function commandBridge(operators, terrain) {
         ? 15 + 10 * sin(t * 8)
         : 3.8 * display.material.color.r
     }
-    const speaker = wide ? 32 : n
+    const speaker = bridgeSpeaker(n, t)
+    const showConsole =
+      relay != null ||
+      (n === 38 && t >= dispatch.unlocked - 0.36) ||
+      (n === 40 && t >= 2.01)
     let anchor
     for (const post of stations) {
       const talking = post.id === speaker
       // Leave completed checks and the release lever in their confirmed state.
       const answered = post.id < n || relay != null
-      const local = talking ? t : answered ? 4.9 : 0
+      const participant = n === 39 && (post.id === 32 || post.id === 35)
+      const local = participant || talking ? t : answered ? 4.9 : 0
       const face = post.act(
         local,
         d,
-        talking && !wide && relay == null ? post.view(frame) : ignore,
+        talking && !wide && !showConsole ? post.view(frame) : ignore,
         n,
         clock,
         talking,
         talking && !wide ? accent : null,
+        relay,
       )
-      const progress =
-        post.id === 32
-          ? n === 31
-            ? 0
-            : commCheck.filter((at) => local >= at).length
-          : Number(
-              local >= (post.id === 33 ? 1.42 : post.id === 34 ? 1.21 : 1.45),
-            )
+      const progress = checkProgress(post.id, n, local)
       const on = deckPower[post.id - 32]
       const power = n === 31 ? T.MathUtils.smoothstep(t, on, on + 0.22) : 1
-      post.project(progress, relay, alarm, power)
+      post.project(progress, relay, alarm, power, launchStatus(post.id, n, t))
       if (talking) {
         anchor = face
-        if (relay != null) relayCloseup(post.view(frame), n, aspect, t / d)
+        if (showConsole)
+          consoleCloseup(post.view(frame), speaker, aspect, t / d, n === 40)
       }
     }
     if (wide) overview(frame, t / d, aspect, alarm)
@@ -793,21 +823,22 @@ export function commandBridge(operators, terrain) {
   return { root, act }
 }
 
-// During fire support keep the operator and the floating status readout
+// Keep the operator and the floating status readout
 // together. Frame in desk coordinates so the sidestations can turn outward.
-function relayCloseup(frame, id, aspect, u) {
+function consoleCloseup(frame, id, aspect, u, clearance) {
   const side = id <= 33 ? 1 : -1
   const tall = T.MathUtils.smoothstep(1.34 - aspect, 0, 0.91)
   const reach = id === 35 ? 0.086 : 0
+  const lower = clearance ? 1 - tall : 0
   // Allow for the near edge of the glass as the lens pushes past the desk.
   const fit = (2 * Math.atan((0.47 - 0.12 * tall) / aspect) * 180) / PI
   frame(
     [
       side * 0.108,
-      1.54 + 0.19 * tall + 0.05 * u,
+      1.54 + 0.19 * tall + 0.05 * u - 0.2 * lower,
       2.07 + 0.49 * tall - 0.126 * u,
     ],
-    [-side * (0.36 + reach), 1.332 + 0.13 * tall, 0.62],
+    [-side * (0.36 + reach), 1.332 + 0.13 * tall - 0.12 * lower, 0.62],
     Math.max(34.4, fit),
     false,
   )

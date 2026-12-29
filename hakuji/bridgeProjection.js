@@ -14,7 +14,13 @@ const panels = {
   35: [0.628, 1.086, 0.763, 0.38, 0.59, 'LAUNCH BAY', '#7feaff'],
 }
 
-function readout(id, progress, relay, alarm) {
+function readout(id, progress, relay, alarm, status) {
+  if (status) {
+    const active = status !== 'LOCKED' && status !== 'HOLD'
+    const label =
+      id === 32 ? 'LAUNCH  01' : id === 33 ? 'HANGAR LOCK' : 'HATCH  01'
+    return [status, label, active ? 1 : 0, active]
+  }
   if (alarm) return ['ALERT', 'GATE DETECTED', 1, 1]
   if (relay != null) {
     if (id === 32) {
@@ -41,9 +47,15 @@ function readout(id, progress, relay, alarm) {
 
 // Rasterize only on a change in the displayed data. The line of light and
 // moving scan bands use the existing clock, with no per-frame pixel uploads.
-function paint(map, id, title, tint, progress, relay, alarm) {
+function paint(map, id, title, tint, progress, relay, alarm, status) {
   const g = map.image.getContext('2d')
-  const [value, caption, level, active] = readout(id, progress, relay, alarm)
+  const [value, caption, level, active] = readout(
+    id,
+    progress,
+    relay,
+    alarm,
+    status,
+  )
   const warning = alarm || value === 'FAULT'
   const color = warning ? '#ff6045' : tint
   g.clearRect(0, 0, 512, 224)
@@ -195,8 +207,10 @@ export function projection(k, id, clock) {
     .lerp(new T.Color(0xffffff), id === 33 ? 0.31 : 0.14)
   if (id !== 34) spill.multiply(new T.Color(1, 0.87, 1.27))
   const red = new T.Color(0xff482b)
+  const wait = new T.Color(0xffaa48)
+  const go = new T.Color(0x61ffbc)
   let last
-  return (progress, relay, alarm, level) => {
+  return (progress, relay, alarm, level, status) => {
     const warning =
       alarm || (id === 33 && relay != null && relay >= support.disabled)
     const t = clock.value
@@ -208,24 +222,32 @@ export function projection(k, id, clock) {
           : chargePercent(relay) / 100
         : progress
     power.value = level
-    beam.copy(warning ? red : normal)
+    const hold = status === 'HOLD' || status === 'LOCKED'
+    const signal = status ? (hold ? wait : go) : null
+    beam.copy(signal ?? (warning ? red : normal))
     glow.color.copy(beam)
     glow.opacity = level * (0.49 + 0.09 * scan)
     light.color.copy(warning ? red : spill)
+    if (signal) light.color.lerp(signal, 0.48)
     light.position.y = y + height * (0.78 + 0.11 * scan)
     light.intensity =
       (0.18 + 0.82 * level) *
       (warning
         ? 2.4 + 0.8 * Math.sin(8 * t)
         : 1.68 + 0.48 * active + 0.095 * scan)
-    const state = alarm
-      ? -2
-      : relay != null
-        ? 10 +
-          (id === 32 ? chargePercent(relay) : Number(relay >= support.disabled))
-        : progress
+    const state =
+      status ??
+      (alarm
+        ? -2
+        : relay != null
+          ? 10 +
+            (id === 32
+              ? chargePercent(relay)
+              : Number(relay >= support.disabled))
+          : progress)
     if (state === last) return
     last = state
-    paint(map, id, title, tint, progress, relay, alarm)
+    const color = signal ? '#' + signal.getHexString() : tint
+    paint(map, id, title, color, progress, relay, alarm, status)
   }
 }

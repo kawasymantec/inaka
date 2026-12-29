@@ -1,13 +1,22 @@
-import { MathUtils, Vector3 } from 'three'
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import { claw, plant } from './beastIK.js'
 
 const { smoothstep: ease, lerp, clamp } = MathUtils
 const { sin, cos, PI } = Math
 
-// Cut 8. The first strike breaks the tiles. The second impact is the
-// frame of the house bottoming out under the weight of the shoulder.
+// Cut 8 starts mid-stride. Use the same clock for the walk out of the
+// crater, the footfalls on either side of the house and the sound cues.
+export const march = {
+  entrance: 3.61,
+  pass: 3.17,
+  step: 1,
+  first: 0.59,
+  speed: 1.86,
+  x: 1.95,
+  z: -9.7,
+}
+
 export const impact = {
-  swing: 0.88,
   tile: 1.24,
   timber: 1.41,
   ground: 1.72,
@@ -23,114 +32,147 @@ export function houseCrush(
   const { body, torso, neck, skull, jaw, limbs, tail } = rig
   const left = limbs.find((l) => l.s === 1)
   const right = limbs.find((l) => l.s === -1)
-  const plantLeft = plant(left, body)
-  const plantRight = plant(right, body)
-  // The left elbow trails behind the hand, clear of the gable.
+  const feet = limbs.map((limb) => ({
+    s: limb.s,
+    plantFoot: plant(limb, body),
+  }))
   const pole = new Vector3()
-  const strike = claw(left, body, torso, pole)
+  const palm = claw(left, body, torso, pole)
   const balance = claw(right, body, torso)
   const { ridge, z } = house
   const x = house.x - house.w / 2
-  const contactX = x + 1.73
-  const startX = 1.5,
-    startZ = -2.922
-  const yaw = 1.09
+  const contactX = x + 0.79
+  const yaw = 0.55
   // The lowest point on the palm pad in wrist coordinates is (0,-.641,.219).
   const palmX = contactX - 0.219 * sin(yaw)
   const palmZ = z - 0.219 * cos(yaw)
+  const { first, step, speed } = march
+  const gaze = new Quaternion(),
+    angles = new Euler()
+  const joints = [
+    left.arm,
+    left.fore,
+    left.wrist,
+    right.arm,
+    right.fore,
+    right.wrist,
+  ]
+  const roarPose = joints.map(() => new Quaternion())
 
-  return (t, dt) => {
-    const age = t - impact.tile
-    const ground = t - impact.ground
-    const load = ease(t, 0, 0.23) * (1 - ease(t, 0.23, 0.61))
-    const lift = ease(t, 0.21, 0.85)
-    const swing = clamp((t - impact.swing) / (impact.tile - impact.swing), 0, 1)
-    const high = lift * (1 - swing * swing)
-    const drive = clamp(age / (impact.ground - impact.tile), 0, 1)
-    const crush = drive * (0.52 + 0.48 * drive)
-    const drop = ease(t, 0.94, 1.81)
-    const recover = ease(t, 1.98, 3.15)
-    const crouch = drop - recover
-    const withdraw = ease(t, 2.07, 3.13)
-    const press = ease(t, 0.77, 1.34) - recover
-    const hit = sin(PI * ease(ground, 0, 0.26))
-    const turn = ease(t, 0, 0.64) - ease(t, 2.04, 3.1)
-    const dx = -0.17 * load + 0.16 * press + 0.26 * crouch
-    root.position.set(startX + dx, 0, startZ)
-    monster.update(dt, { action: 'roar', progress: 0.28 * high })
-    body.position.y =
-      3.89 - 0.245 * load + 0.115 * high - 0.99 * crouch - 0.113 * hit
-    body.rotation.z = 0.04 * load - 0.17 * crouch
+  return (t, dt, passing = false) => {
+    const phase = (t - first) / step
+    const weight = -sin(PI * (phase - 0.08))
+    const bob = cos(2 * PI * phase)
+    const swing = cos(PI * (phase - 0.04))
+    const press =
+      ease(t, impact.tile - 0.07, impact.ground + 0.02) -
+      ease(t, impact.ground + 0.07, impact.ground + 0.6)
+    const roarTime = ease(t + march.entrance, 0.71, 2.93)
+    const roar = sin(PI * roarTime)
+    monster.update(dt, { action: 'roar', progress: roarTime })
+    root.position.set(march.x + 0.22 * weight, 0, march.z + speed * t)
+    body.position.y = 3.76 - 0.099 * bob - 0.182 * press
+    body.rotation.z = -0.047 * weight - 0.038 * press
     torso.rotation.set(
-      0.079 * load - 0.17 * high + 0.204 * crouch,
-      0.01 + 0.034 * turn - 0.078 * high,
-      0.11 * high - 0.191 * crouch - 0.055 * hit,
+      0.043 - 0.23 * roar + 0.073 * press,
+      -0.101 * swing,
+      0.03 * weight - 0.122 * press,
     )
-    neck.rotation.set(
-      0.116 * turn - 0.14 * crouch,
-      0.142 + 0.62 * turn,
-      0.08 * crouch,
-    )
-    skull.rotation.set(
-      0.26 + 0.04 * high - 0.21 * crouch - 0.24 * recover,
-      0.27 * turn,
-      0.115 * crouch,
-    )
-    jaw.rotation.x += 0.106 * sin(PI * swing) - 0.21 * crouch
-    plantLeft(1.87 - dx, 0.8644, -0.09, 0.23)
-    plantRight(-1.95 - dx, 0.83, -0.09, -0.11)
-    balance(
-      -3.56 - 0.7 * high - 0.49 * press,
-      2.05 + 0.64 * high - 0.56 * crouch,
-      2.24 - 1.02 * high + 0.45 * crouch,
-      -0.19,
-      -0.08,
-      0.08,
-    )
-    for (const [i, bone] of tail.entries()) {
-      bone.rotation.y -= (0.12 * high - 0.083 * crouch) * (1 - i * 0.088)
-      bone.rotation.x += i === 0 ? 0.16 * crouch : 0.022 * crouch
+    for (const { s, plantFoot } of feet) {
+      // The foot stays on its world-space footprint until toe-off. The
+      // other leg passes it in the air, with a short double support phase.
+      const cycle = MathUtils.euclideanModulo(phase - (s > 0 ? 1 : 0), 2)
+      const air = ease(cycle, 1.16, 2)
+      const lift = sin(air * PI)
+      const stride = (0.58 - cycle + 2 * air) * speed * step
+      plantFoot(
+        s * (1.82 + 0.091 * lift) - 0.22 * weight,
+        (s > 0 ? 0.8644 : 0.83) + 0.69 * lift,
+        stride - 0.167,
+        s > 0 ? 0.23 : -0.11,
+        0.25 * sin(air * 2 * PI),
+      )
     }
-    // Open the palm above the ridge. Keep the heel of the hand planted as
-    // the fingers spread across the near slope, then peel it off the rubble.
-    const ceiling = lerp(ridge, impact.rubble, crush)
-    const over = ease(t, 0.19, 0.94)
-    const level = ease(t, 0.35, 1.18)
-    const wristX =
-      lerp(5.18, palmX, over) + 0.25 * sin(PI * over) - 2.28 * withdraw
-    const wristZ = lerp(1, palmZ, ease(t, 0.25, 1.06)) + 4.58 * withdraw
-    const wristY =
-      ceiling +
-      0.641 +
-      4.13 * high +
-      0.13 * (1 - lift) -
-      0.16 * load +
-      2.43 * withdraw
-    // Sweep the elbow out in an arc as the palm rolls over. A linear
-    // elbow target here would cross the upper arm and flip its bend.
-    const roll = ease(t, 0.06, 0.78) - ease(t, 2.05, 3.12)
-    pole.set(
-      -0.17 + 0.44 * roll + 0.6 * sin(PI * roll),
-      -cos(2.48 * roll),
-      -0.27 - 0.82 * roll,
+
+    // Counter the shoulder swing at the neck. Keep looking up the valley
+    // even while the left shoulder yields under the weight of the arm.
+    gaze.setFromEuler(angles.set(0.005 - 0.36 * roar + 0.014 * bob, 0, 0))
+    neck.quaternion
+      .copy(body.quaternion)
+      .multiply(torso.quaternion)
+      .invert()
+      .multiply(gaze)
+    skull.rotation.set(0.028 - 0.17 * roar, 0, 0.018 * weight)
+    jaw.rotation.x -= 0.158 * roarTime
+    for (const [i, bone] of tail.entries()) {
+      bone.rotation.y -= 0.074 * sin(PI * phase - i * 0.56)
+      bone.rotation.x += i === 0 ? 0.061 * press : 0.007 * press
+    }
+    // Let the arm already raised in the entrance fall straight into the
+    // next walking swing. No fresh wind-up or pause above the building.
+    const blend = ease(t, -1.91, -0.87)
+    if (blend < 1) {
+      for (const { s, arm, fore } of limbs) {
+        arm.rotation.z += s * 0.062
+        if (s > 0) {
+          arm.rotation.x -= 0.566
+          fore.rotation.x -= 0.561
+        }
+      }
+      if (blend === 0) return
+      joints.forEach((joint, i) => roarPose[i].copy(joint.quaternion))
+    }
+    balance(
+      -3.48 - 0.21 * press,
+      2.24 - 0.079 * bob - 0.197 * swing + 0.15 * press,
+      2.04 - 1.02 * swing,
+      -0.18,
+      -0.086,
+      0.02,
     )
-    strike(
-      wristX - root.position.x,
+    const over = ease(t, -1.48, impact.tile)
+    const release = ease(t, impact.ground, 2.89)
+    const free = ease(t, impact.ground + 0.04, impact.ground + 0.75)
+    const drive = clamp((t - impact.tile) / (impact.ground - impact.tile), 0, 1)
+    const crush = drive * (0.52 + 0.48 * drive)
+    const ceiling = lerp(ridge, impact.rubble, crush)
+    const roll = over - release
+    const wristX = lerp(3.27, palmX - root.position.x, roll)
+    const wristZ = lerp(
+      palmZ - root.position.z + 0.91 * Math.min(0, t - impact.tile),
+      2.1 + 1.18 * swing,
+      release,
+    )
+    const wristY = lerp(
+      ceiling + 0.641 + 0.74 * Math.max(0, impact.tile - t) + 0.67 * (1 - over),
+      2.26 + 0.12 * swing,
+      free,
+    )
+    pole.set(0.93 - 0.49 * roll, -0.53 + 1.27 * roll, -1)
+    palm(
+      wristX,
       wristY,
-      wristZ - startZ,
-      0.24 + (yaw - 0.24) * ease(t, 0.3, 1.08) - 0.86 * withdraw,
-      -1.17 * (1 - level) - 0.24 * withdraw,
+      wristZ,
+      lerp(0.19, yaw, roll),
+      -0.62 * (1 - over) - 0.19 * free,
       0,
     )
-    const open = ease(t, 0.15, 1.15) - ease(t, 2.04, 2.82)
+    if (blend < 1)
+      joints.forEach((joint, i) =>
+        joint.quaternion.slerp(roarPose[i], 1 - blend),
+      )
+    const open = ease(t, -1.14, 1.04) - free
     for (const [i, digit] of left.digits.entries())
       digit.rotation.set(
-        -(0.73 + 0.04 * crush) * open + (0.1 + 0.04 * i) * withdraw,
-        (i - 1.5) * 0.17 * open,
+        -(0.73 + 0.04 * crush) * open + (0.1 + 0.04 * i) * release,
+        (i - 1.5) * 0.135 * open,
         0,
       )
     left.thumb.rotation.set(-0.51 * open, 0, -0.49 * open)
+    if (!passing) return
     arena.debris(house, crush, ceiling)
+    const age = t - impact.tile
+    const ground = t - impact.ground
     fx.burst(
       age,
       contactX,
@@ -164,23 +206,20 @@ export function houseCrush(
       -0.322 * sin(PI * h),
     )
 
+    // Track the passing face and let the falling roof leave the frame.
     const portrait = 1 - ease(camera.aspect, 0.53, 1.05)
-    const pan = ease(t, 0.24, 1.22)
-    const follow = ease(t, 1.13, 1.96)
+    const follow = ease(t, 1.61, march.pass)
     look(
-      7.78 + 3.33 * pan - 1.45 * portrait,
-      3.91 + 1.56 * pan + 0.57 * follow,
-      11 - 2.16 * pan + 1.42 * portrait,
-      4.98 + 0.74 * pan - 0.4 * portrait - 0.99 * recover,
-      4.85 +
-        1.51 * lift -
-        1.51 * ease(t, 0.93, 1.42) -
-        1.85 * follow +
-        1.62 * recover,
-      z + 1.12,
-      47.5 + 2.7 * lift - 6 * follow,
+      5.9 + 1.29 * t - 0.77 * portrait,
+      3.58 + 1.07 * ease(t, 0, 1.43) - 1.52 * follow,
+      10.61 - 1.08 * t + 1.46 * portrait,
+      5.2 - 0.16 * portrait - 2.35 * follow,
+      4.37 - 0.72 * ease(t, 1.22, 1.78) + 0.57 * follow,
+      z + 1.7 * follow,
+      43.4 + 2.1 * follow + 1.81 * portrait,
     )
+    for (let i = 0; i < 3; i++) shake(t - first - i * step, 0.052)
     shake(age, 0.108)
-    shake(ground, 0.258)
+    shake(ground, 0.23)
   }
 }

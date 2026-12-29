@@ -1,19 +1,26 @@
 // Two continuous spaces connected by the cradle track. All lengths in metres.
 // The pilot is a second pose of the walking rig, not a second game actor.
-import { createFlightDeck } from './visor.js'
+import { launchControls } from './launchControls.js'
 import { giantTitles } from './giantTitles.js'
-import { createVisorView } from './visorView.js'
 import * as T from 'three'
 import { disposeLocal } from './releaseSet.js'
 import { rig, random } from './modelParts.js'
 import { createMecha, createBeast } from './models.js'
 import { createArena } from './arena.js'
-import { drop, touchdown, seal, closed, docked } from './boarding.js'
-import { buildRoute } from './liftRoute.js'
+import {
+  drop,
+  touchdown,
+  seal,
+  innerLock,
+  pairStroke,
+  closed,
+  docked,
+} from './boarding.js'
+import { buildRoute, buildTransfer, transferEnd } from './liftRoute.js'
 import { armSolver } from './crewHands.js'
 import { lapCloth } from './ejectionSeat.js'
 import { buildSilo } from './liftSilo.js'
-import { ascent, release, impact, launchEnd } from './launchMotion.js'
+import { release, impact, launchEnd } from './launchMotion.js'
 
 const { sin } = Math
 const { smoothstep } = T.MathUtils
@@ -182,6 +189,7 @@ export function createLift({
   session,
   valley,
   damaged,
+  clearance,
   mode,
   host,
   fx,
@@ -191,7 +199,8 @@ export function createLift({
   finish,
 }) {
   const up = mode === 'up'
-  let giant = !up && host ? giantTitles(host, true, sfx) : null
+  const transfer = mode === 'transfer'
+  let giant = !up && !transfer && host ? giantTitles(host, true, sfx) : null
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(55, 1, 0.034, 240)
   camera.layers.enable(1)
@@ -252,16 +261,55 @@ export function createLift({
         arena: createArena(scene, { launch: true, storm: 1, valley, damaged }),
         beast,
       })
-    : buildRoute(props)
+    : transfer
+      ? buildTransfer(props)
+      : buildRoute(props)
   context.done()
-  const feed =
-    up && host ? createVisorView({ mode: 'up', mecha, scene, beast }) : null
-  const destination = new T.Vector3()
-  let deck = null,
+  // The set and the machine stay resident through each input hold.
+  // Ground interlock, command authorization and pilot input are separate.
+  const haltAt = transfer ? 6.5 : 3.99
+  let controls,
+    command,
     onboard = false
+  let hold = 'approach',
+    reveal = 0
+  const interactive = (transfer || up) && !!host
+  function changeHold(next) {
+    hold = next
+    host.dataset.interlock = hold
+  }
+  function authorize() {
+    command?.dispose()
+    command = null
+    changeHold('manual')
+    fx?.ambience('cockpit')
+    controls = launchControls({
+      host,
+      session,
+      mecha,
+      beast,
+      scene,
+      transfer,
+      sfx,
+    })
+    onboard = true
+    controls.manual(0)
+  }
+  function stopForPilot() {
+    time = haltAt
+    stage(time, 0)
+    caption('')
+    if (transfer) authorize()
+    else {
+      changeHold('clearance')
+      fx?.ambience('base')
+      command = clearance(authorize)
+      command.update(0.001)
+    }
+  }
   const cues = up
     ? [
-        [0, 'lock', 'ハル「田んぼ、開けてよかよ！」'],
+        [0, 'lock'],
         [1.86, 'engine', ''],
         [2.37, 'hiss'],
         [4.08, 'lock'],
@@ -281,44 +329,84 @@ export function createLift({
         [impact + 0.69, 'servo', undefined, 0.82, -0.29],
         [impact + 1.14, 'lock', undefined, 0.8, 0.26],
       ]
-    : [
-        [0, 'lock'],
-        [0.49, 'engine'],
-        [1.97, 'lock'],
-        [3.05, 'lock'],
-        [3.32, 'click'],
-        [3.53, 'engine'],
-        [6.57, 'bell'],
-        [7.08, 'hiss'],
-        [7.63, 'slide', undefined, 0.72],
-        [8.09, 'lock', undefined, 0.77, -0.31],
-        [8.73, 'lock', undefined, 0.73, 0.31],
-        [8.81, '', 'ハル「白磁一号……あんたの出番が来たばい」'],
-        [10.69, 'sync', undefined, 0.79],
-        [12.52, 'hiss', ''],
-        [13.3, 'lock'],
-        [13.59, 'servo'],
-        [14.08, 'lock'],
-        [14.41, 'hiss'],
-        [drop - 0.1, 'switch'],
-        [drop, 'swipe', undefined, 0.48],
-        [15.82, 'servo'],
-        [touchdown, 'lock', undefined, 0.77],
-        [touchdown + 0.09, 'hiss'],
-        [17.38, 'lock'],
-        [17.56, 'servo'],
-        [18.22, 'rumble'],
-        [19.24, 'lock'],
-        [seal, 'slide', undefined, 0.83],
-        [20.14, 'lock'],
-        [20.37, 'strain', undefined, 0.97, -0.34],
-        [20.48, 'servo', undefined, 0.95, 0.34],
-        [20.86, 'rattle', undefined, 0.78],
-        [closed, 'seal'],
-      ]
+    : transfer
+      ? [
+          [0.05, 'alarm', undefined, 1.35, -0.32],
+          [0.88, 'hiss', undefined, 1.24, -0.42],
+          [1.16, 'lock', undefined, 1.21, -0.37],
+          [1.61, 'alarm', undefined, 1.3, 0.26],
+          [1.73, 'servo', undefined, 1.28, 0.46],
+          [2.57, 'lock', undefined, 1.2, 0.43],
+          [2.9, 'slide', undefined, 1.05, -0.36],
+          [3.17, 'alarm', undefined, 1.25, -0.27],
+          [3.6, 'servo', undefined, 1.07, 0.37],
+          [4.73, 'alarm', undefined, 1.18, 0.33],
+          [4.96, 'slide', undefined, 0.67, 0.47],
+          [5.58, 'lock'],
+          [6.66, 'engine'],
+          ...Array.from({ length: 6 }, (_, i) => [
+            [7.21 + i * 1.1, 'strain', undefined, 0.88, i % 2 ? -0.21 : 0.21],
+            [7.75 + i * 1.1, 'step', undefined, 1.18, i % 2 ? -0.17 : 0.17],
+          ]).flat(),
+          [13.36, 'lock'],
+          [13.77, 'hiss'],
+          [14.05, 'gate'],
+          [14.38, 'slide', undefined, 0.75],
+          [15.75, 'seal', '源「背部隔壁、閉鎖。射出準備よし！」'],
+          [16.07, 'lock', undefined, 0.68],
+        ]
+      : [
+          [0, 'lock'],
+          [0.49, 'engine'],
+          [1.97, 'lock'],
+          [3.05, 'lock'],
+          [3.32, 'click'],
+          [3.53, 'engine'],
+          [6.57, 'bell'],
+          [7.08, 'hiss'],
+          [7.63, 'slide', undefined, 0.72],
+          [8.09, 'lock', undefined, 0.77, -0.31],
+          [8.73, 'lock', undefined, 0.73, 0.31],
+          [8.81, '', 'ハル「白磁一号……あんたの出番が来たばい」'],
+          [10.69, 'sync', undefined, 0.79],
+          [12.52, '', ''],
+          [13.59, 'servo', undefined, 0.62],
+          [drop - 0.1, 'switch'],
+          [drop, 'swipe', undefined, 0.48],
+          [15.82, 'servo'],
+          [touchdown, 'lock', undefined, 0.77],
+          [touchdown + 0.09, 'hiss'],
+          [17.38, 'lock'],
+          [17.56, 'servo'],
+          [18.22, 'rumble'],
+          [19.24, 'lock'],
+          [seal, 'slide', undefined, 0.83],
+          [innerLock, 'lock'],
+          [20.37, 'strain', undefined, 0.97, -0.34],
+          [20.48, 'servo', undefined, 0.95, 0.34],
+          [closed - 2 * pairStroke, 'lock', undefined, 0.87, -0.18],
+          [closed - pairStroke, 'armor', undefined, 0.64, 0.18],
+          [closed, 'seal'],
+        ]
   stage(0, 0)
   return {
-    scene,
+    get scene() {
+      return command?.scene ?? scene
+    },
+    get canSkip() {
+      return interactive && hold !== 'manual'
+    },
+    skip() {
+      if (!interactive) return
+      if (hold === 'approach') {
+        while (cue < cues.length && cues[cue][0] <= haltAt) cue++
+        stopForPilot()
+      } else if (hold === 'clearance') authorize()
+      else if (hold === 'moving') finish()
+    },
+    pause() {
+      controls?.pause()
+    },
     // Attach UI and sound only when the descent actually begins.
     enter(args) {
       sfx = args.sfx
@@ -330,14 +418,37 @@ export function createLift({
       stage(t, 0)
     },
     get camera() {
-      return onboard ? feed.camera : camera
+      return command?.camera ?? (onboard ? controls.camera : camera)
     },
     get overlay() {
-      return onboard ? deck : null
+      return onboard ? controls.deck : null
     },
     update(dt) {
       if (ended || disposed) return
+      if (command) return command.update(dt)
+      if (hold === 'manual') {
+        if (controls.manual(dt)) {
+          changeHold('moving')
+          fx?.ambience('bay')
+          // Cut directly from the launch button to the foot clamps. The
+          // exterior camera was still looking down into the open field.
+          if (up) {
+            time = 4
+            stage(time, 0)
+          }
+          onboard = false
+        }
+        return
+      }
       time += dt
+      if (interactive && hold === 'approach' && time >= haltAt) {
+        // Hold on the open field so the mouth of the launch shaft is
+        // clearly visible before the cut back to the command bridge.
+        if (up && reveal < 1.25) {
+          reveal += dt
+          time = haltAt
+        } else return stopForPilot()
+      }
       while (cue < cues.length && time >= cues[cue][0]) {
         const [at, sound, text, level, pan] = cues[cue++]
         if (up && at === release) fx?.ambience('storm')
@@ -345,41 +456,15 @@ export function createLift({
         if (text !== undefined) caption(text)
       }
       stage(time, dt)
-      giant?.draw(time)
-      if (feed) {
-        // Cut from the head camera to an overhead look down the
-        // shaft, then regain the target only when the camera clears the field.
-        onboard =
-          (time >= 5.79 && time < 7.81) ||
-          (time >= release - 0.79 && time < release + 1.78)
-        // The portrait lens looks almost straight up during the climb.
-        // Keep the rim of our own helmet out of the head camera.
-        mecha.anchors.head.visible = !onboard
-        if (onboard) {
-          deck ??= createFlightDeck(host, 'up', session?.pod)
-          feed.frame({ lift: time, aspect: innerWidth / innerHeight })
-          const { height, speed } = ascent(time)
-          const target =
-            time > release + 0.43
-              ? beast.anchors.core.getWorldPosition(destination)
-              : null
-          deck.frame({
-            camera: feed.camera,
-            clock: time,
-            speed,
-            depth: Math.max(0, -height),
-            target,
-            distance: destination.distanceTo(feed.camera.position),
-          })
-        } else if (deck) {
-          if (time < release) deck.frame({ active: false })
-          else {
-            deck.dispose()
-            deck = null
-          }
-        }
+      if (up && reveal > 0 && hold === 'approach') {
+        // Keep the aerial camera drifting over the open shaft.
+        camera.position.y += reveal * 0.46
+        camera.position.z -= reveal * 1.38
+        camera.lookAt(0, -0.73, 20)
       }
-      if (time >= (up ? launchEnd : docked)) {
+      giant?.draw(time)
+      if (controls) onboard = controls.live(time, dt)
+      if (time >= (up ? launchEnd : transfer ? transferEnd + 1.68 : docked)) {
         ended = true
         caption('')
         finish()
@@ -389,7 +474,9 @@ export function createLift({
       if (disposed) return
       disposed = true
       giant?.dispose()
-      deck?.dispose()
+      controls?.dispose()
+      command?.dispose()
+      if (interactive) delete host.dataset.interlock
       // Keep every mesh, portrait and texture that belongs to the main game.
       const shared = new Set(),
         released = new Set()

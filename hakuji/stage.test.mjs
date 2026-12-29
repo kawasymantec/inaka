@@ -38,11 +38,19 @@ test('格納庫の床の投光器は順に点灯し、機体を見上げてか�
   assert.ok(camera.getWorldDirection(new T.Vector3()).y > start)
   assert.ok(camera.position.y < 1.6)
   const shutter = scene.getObjectByName('白磁一号／内隔壁')
-  const leaves = ['＋', '−'].map((side) =>
-    scene.getObjectByName('白磁一号／外装' + side),
+  const pairs = ['上段', '中段', '下段'].map((level) =>
+    ['＋', '−'].map((side) =>
+      scene.getObjectByName('白磁一号／外装' + side + level),
+    ),
   )
-  const opening = leaves.map((leaf) => leaf.rotation.y)
-  assert.ok(opening[0] > Math.PI / 2 && opening[0] === -opening[1])
+  const leaves = pairs.flat()
+  const angles = () =>
+    pairs.map(([right, left]) => {
+      assert.ok(Math.abs(right.rotation.y + left.rotation.y) < 1e-8)
+      return right.rotation.y
+    })
+  const opening = angles()
+  assert.ok(opening.every((angle) => angle > Math.PI / 2))
   assert.ok(!shutter.visible)
   clip.update(4.1)
   assert.equal(on(), 2)
@@ -58,32 +66,37 @@ test('格納庫の床の投光器は順に点灯し、機体を見上げてか�
   const bounds = new T.Box3().setFromObject(seat, true)
   assert.ok(bounds.max.x < 0.51 && bounds.min.x > -0.51)
   assert.ok(bounds.max.y < 4.41 + 2.31 && bounds.min.y > 4.41 + 0.67)
-  const hingePoints = leaves.map((leaf) => leaf.position.clone())
+  const hingePoints = leaves.map((leaf) =>
+    leaf.getWorldPosition(new T.Vector3()),
+  )
   clip.update(0.45)
   assert.ok(
     shutter.visible && shutter.position.y > 0.1 && shutter.position.y < 1.7,
   )
-  assert.deepEqual(
-    leaves.map((leaf) => leaf.rotation.y),
-    opening,
-  )
+  assert.deepEqual(angles(), opening)
   clip.update(0.5)
   assert.equal(shutter.position.y, 0)
   const shield = new T.Box3().setFromObject(shutter, true)
   assert.ok(shield.min.z > bounds.max.z)
   assert.ok(shield.max.x < 0.54 && shield.min.x > -0.54)
+  assert.deepEqual(angles(), opening)
+  // Each pair travels for 0.44 seconds. Confirm one pair is moving,
+  // the preceding ones are latched, and the following ones are still open.
+  clip.update(0.11)
+  for (let i = 0; i < pairs.length; i++) {
+    clip.update(0.22)
+    const now = angles()
+    assert.ok(now[i] > 0 && now[i] < opening[i])
+    assert.ok(now.slice(0, i).every((angle) => angle < 1e-8))
+    assert.deepEqual(now.slice(i + 1), opening.slice(i + 1))
+    clip.update(0.22)
+    assert.ok(angles()[i] < 1e-8)
+  }
   assert.deepEqual(
-    leaves.map((leaf) => leaf.rotation.y),
-    opening,
-  )
-  clip.update(0.6)
-  assert.ok(leaves[0].rotation.y > 0 && leaves[0].rotation.y < opening[0])
-  assert.equal(leaves[0].rotation.y, -leaves[1].rotation.y)
-  assert.deepEqual(
-    leaves.map((leaf) => leaf.position),
+    leaves.map((leaf) => leaf.getWorldPosition(new T.Vector3())),
     hingePoints,
   )
-  clip.update(0.85)
+  clip.update(0.03)
   assert.ok(leaves.every((leaf) => leaf.rotation.y === 0))
   assert.ok(!shutter.parent.visible)
   assert.ok(!seat.visible)

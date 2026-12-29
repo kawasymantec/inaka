@@ -3,6 +3,7 @@ import { releaseSet } from './releaseSet.js'
 import { warmCast } from './crewCast.js'
 import { atHome } from './crewHome.js'
 import { station } from './crewStations.js'
+import { bridgeSpeaker } from './bridge.js'
 
 // Each shot has a moving lens and a real three-dimensional stage. Keep
 // invisible sets out of the draw list and dispose them with the reel.
@@ -63,7 +64,7 @@ export function createCrewFilm({ name, session, valley }) {
       stages.clear()
     },
     frame(n, t, d, dt = 0, relay) {
-      const id = (n >= 31 && n <= 35) || n === 81 ? 31 : n
+      const id = bridgeSpeaker(n, t) ? 31 : n
       if (!stages.has(id)) {
         const set = home
           ? atHome(n === 13, false, n === 3)

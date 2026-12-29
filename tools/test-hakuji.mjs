@@ -49,10 +49,22 @@ await playTest(
     viewport: { width: 390, height: 780 },
     transform(code, id) {
       if (id.endsWith('/hakuji/preload.js'))
-        return code.replace(
-          'return session',
-          'window.sets = () => [session.opening.size, !!session.down, !!session.pod, !!session.crew]; return session',
-        )
+        // Freeze just the first load at the village shot. SwiftShader may
+        // otherwise finish the rest before Playwright dispatches the tap.
+        return code
+          .replace(
+            'progress(percent, label)',
+            `
+          progress(percent, label)
+          if (window.holdForAbort && percent >= 50) {
+            window.holdForAbort = false
+            await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}))
+          }`,
+          )
+          .replace(
+            'return session',
+            'window.sets = () => [session.opening.size, !!session.down, !!session.pod, !!session.crew]; return session',
+          )
       if (id.endsWith('/hakuji/episode.js'))
         return code.replace(
           /drawStage\(renderer,\s*stage\)/,
@@ -170,6 +182,10 @@ await playTest(
     assert.equal(first.site, 'tv')
     // Aborting after the real village shot was built must restore its
     // camera and player, and never start an abandoned reel on retry.
+    await page.evaluate(() => {
+      window.holdForAbort = true
+    })
+    console.log('Test cancellation during the first village shot')
     await tap('#panel .primary')
     await page.waitForFunction(
       () => document.querySelector('#hj-loading progress')?.value >= 50,
@@ -253,7 +269,7 @@ await playTest(
     const control = (i) => page.locator('.hj-contact[data-key="' + i + '"]')
     const mode = async (name) => {
       assert.equal(await pilot.getAttribute('data-mode'), name)
-      await visor(name === 'online' || name === 'ready')
+      await visor(name === 'ready')
     }
     const touch = async (i) => {
       const key = control(i)
@@ -263,6 +279,26 @@ await playTest(
       await page.touchscreen.tap(x + width / 2, y + height / 2)
     }
     await mode('power')
+    const turn = async (x, y, dx, dy) => {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + dx, y + dy, { steps: 5 })
+      await page.mouse.up()
+      await at(0.06)
+    }
+    // Dragging from a real switch is a pan, never an accidental press.
+    const source = await control(0).boundingBox()
+    await turn(
+      source.x + source.width / 2,
+      source.y + source.height / 2,
+      -147,
+      -81,
+    )
+    assert.ok(await control(0).isHidden())
+    await at(2)
+    await mode('power')
+    await tap('.hj-reset')
+    await at(0.09)
     await touch(0)
     await at(0.86)
     await snap('palm')
@@ -270,7 +306,10 @@ await playTest(
     await at(1.84)
     await mode('auth')
     await snap('authenticated')
-    await at(2.3)
+    await turn(62, 180, 250, 14)
+    await press('r')
+    await at(0.05)
+    await at(2.19)
     await mode('log')
     await press('1')
     await press('e')
@@ -307,14 +346,10 @@ await playTest(
     await mode('inspect')
     await snap('clench')
     await at(2.49)
-    await mode('camera')
-    await snap('camera')
-    await touch(5)
-    await at(1.8)
-    await step(4)
-    await mode('online')
+    await mode('ready')
+    assert.equal(await control(5).count(), 0)
     await snap('scan')
-    await at(5)
+    await at(2.2)
     await phase('team')
     assert.deepEqual(await sets(), [0, false, true, true])
     const deck = await page.evaluate(() => game.drawFirst())
@@ -323,9 +358,58 @@ await playTest(
     assert.equal(deck.newGeometry, 0)
     assert.equal(deck.newShaders, 0)
     await tap('.hj-skip')
+    await phase('transfer')
+    await at(2.71)
+    await snap('release')
+    await at(1.5)
+    await snap('gantry')
+    const hold = async (name) =>
+      assert.equal(
+        await page.locator('.hj-stage').getAttribute('data-interlock'),
+        name,
+      )
+    await at(4.21)
+    await hold('manual')
+    await snap('advance')
+    await press('x')
+    await at(4)
+    await hold('manual')
+    assert.ok(await page.locator('.hj-skip').isHidden())
+    const lever = await control('advance').boundingBox()
+    assert.ok(lever && lever.width >= 44)
+    await turn(lever.x + lever.width / 2, lever.y + lever.height / 2, 0, -73)
+    await at(1.62)
+    await hold('moving')
+    await at(2.77)
+    await visor(true)
+    await snap('stride')
+    await at(6.55)
+    await snap('bulkhead')
+    await at(2.1)
+    await phase('openField')
+    await tap('.hj-skip')
     await phase('up')
     assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 98)
-    await at(7.38)
+    await at(4.5)
+    await snap('field')
+    await press('e')
+    await at(2.86)
+    await hold('clearance')
+    await snap('permission')
+    await at(6.11)
+    await hold('manual')
+    await snap('launch')
+    await press('ArrowLeft', 1.46)
+    assert.ok(await control('launch').isHidden())
+    await tap('.hj-menu')
+    await at(5)
+    await tap('#hjResume')
+    await hold('manual')
+    await press('r')
+    await at(0.05)
+    await touch('launch')
+    await at(4.73)
+    await hold('moving')
     await visor(true)
     await snap('ascent')
     await at(1.46)
@@ -334,7 +418,7 @@ await playTest(
     await at(3.04)
     await visor(true)
     await snap('up')
-    await at(3.16)
+    await at(3.35)
     await phase('fight')
     await playing(99)
     await music('crisis')
@@ -344,6 +428,10 @@ await playTest(
     await at(0.11)
     await visor(true)
     await snap('in-seat')
+    await turn(310, 245, -235, 28)
+    assert.ok(await page.locator('.hk-recenter').isVisible())
+    await tap('.hk-recenter')
+    assert.ok(await page.locator('.hk-recenter').isHidden())
     await press('v')
     await at(0.11)
     await visor(false)
@@ -375,11 +463,27 @@ await playTest(
     await at(3.16)
     await mode('inspect')
     await at(7.6)
-    await mode('camera')
-    await press('e')
-    await at(6.8)
+    await mode('ready')
+    await at(2)
     await phase('team')
     await tap('.hj-skip')
+    await phase('transfer')
+    await tap('.hj-skip')
+    await hold('manual')
+    await at(0.83)
+    await press('e')
+    await at(1.42)
+    await tap('.hj-skip')
+    await phase('openField')
+    await tap('.hj-skip')
+    await phase('up')
+    await tap('.hj-skip')
+    await hold('clearance')
+    await tap('.hj-skip')
+    await hold('manual')
+    await at(0.91)
+    await press('e')
+    await at(1.48)
     await tap('.hj-skip')
     await phase('fight')
     await playing(99)

@@ -135,7 +135,7 @@ try {
       new Set(sources).size !== 4
     )
       throw Error('Missing K-SDF plaque, call sign or desk lights')
-    const { deckPower } = await import('/hakuji/bridge.js')
+    const { deckPower, dispatch } = await import('/hakuji/bridge.js')
     for (const [index, at] of deckPower.entries()) {
       const lamp = sources[index]
       const screen = panels[index].material.uniforms.power
@@ -187,6 +187,7 @@ try {
     for (const [name, n, t, index] of [
       ['源の操作卓', 33, 0.71, 0],
       ['清の操作卓', 34, 0.94, 1],
+      ['源の操作卓', 38, dispatch.key, 0],
     ]) {
       session.crew.frame(n, t, frames[n][0], 0)
       const pad = bridge.getObjectByName(name)
@@ -203,6 +204,7 @@ try {
       if (accent.position.distanceTo(target) > 0.1 || accent.intensity < 0.05)
         throw Error('No key light on finger at ' + name)
     }
+    session.crew.frame(34, 0.94, frames[34][0])
     const checkVersion = projections.map((texture) => texture.version)
     session.crew.frame(35, 1.6, frames[35][0], 0)
     if (
@@ -210,6 +212,29 @@ try {
       projections[3].version === checkVersion[3]
     )
       throw Error('Frozen equipment or launch projection')
+    // Sayo waits with both hands on the lever through the team introduction.
+    // Check the actual release in the later reel, and that jumping directly
+    // to launch clearance leaves the lever engaged.
+    const handle = bridge.getObjectByName('第一水田・開放レバー')
+    const standby = handle.rotation.x
+    if (standby < 0.43) throw Error('Hatch opened during system checks')
+    for (const [n, at, index] of [
+      [38, dispatch.unlocked, 1],
+      [39, dispatch.detent, 3],
+      [40, dispatch.cleared, 0],
+    ]) {
+      session.crew.frame(n, at - 0.02, frames[n][0])
+      const version = projections[index].version
+      session.crew.frame(n, at + 0.02, frames[n][0])
+      if (projections[index].version === version)
+        throw Error('Missing launch confirmation on cut ' + n)
+      if (n !== 38 && handle.rotation.x > -0.4)
+        throw Error('Hatch lever did not engage on cut ' + n)
+    }
+    session.crew.frame(39, dispatch.pull, frames[39][0])
+    if (handle.rotation.x !== standby) throw Error('Early hatch release')
+    session.crew.frame(40, 0, frames[40][0])
+    if (handle.rotation.x > -0.4) throw Error('Hatch closed on skip')
     session.crew.frame(33, 1.6, 3, 0, 26)
     const ok = projections[1].version
     const green = sources[1].color.clone()
@@ -330,7 +355,7 @@ try {
           throw Error('Crew ID ' + n)
         const lens = set.camera ?? camera
         if (set.scene) renderer.render(set.scene, lens)
-        if ((n >= 31 && n <= 35) || n === 81) {
+        if ((n >= 31 && n <= 35) || (n >= 38 && n <= 40) || n === 81) {
           if (
             set.scene !== deck ||
             bridge.parent !== deck ||
@@ -408,7 +433,7 @@ try {
     }
   }
   await page.evaluate(() => window.closeBridge())
-  assert.equal(ids.size, 41)
+  assert.equal(ids.size, 44)
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

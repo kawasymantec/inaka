@@ -10,7 +10,7 @@ import {
   silver,
   sides,
 } from './crewProps.js'
-import { commandBridge, commCheck, seated } from './bridge.js'
+import { commandBridge, commCheck, dispatch, seated } from './bridge.js'
 import { group } from './modelParts.js'
 import { ejectionSeat, lapCloth } from './ejectionSeat.js'
 const { PI, sin, cos } = Math
@@ -120,22 +120,32 @@ function command(k, radar) {
   }
   return (t, d, frame, n, clock, speaking, accent) => {
     const u = t / d
-    const touch =
-      n === 81
+    const order = n === 39
+    const clear = n === 40
+    const confirm = clear
+      ? smoothstep(t, dispatch.cleared - 0.32, dispatch.cleared) -
+        smoothstep(t, dispatch.cleared, dispatch.cleared + 0.42)
+      : 0
+    const touch = clear
+      ? 1 - smoothstep(t, 1.04, 1.98)
+      : n === 81
         ? 1 - smoothstep(t, 0.46, 1.81)
         : n === 31
           ? 0
           : smoothstep(t, 0.05, 0.93)
     const answer = smoothstep(t, 1.11, 1.98) - smoothstep(t, 3.15, 4.53)
     a.pose(clock, {
-      talk: speaking && t > 0.21 && t < d - 0.63,
-      lean: 0.062 - 0.041 * touch + 0.02 * answer,
-      nod:
-        n === 81
+      talk:
+        speaking && t > 0.21 && t < (order ? dispatch.reply - 0.18 : d - 0.63),
+      lean: 0.062 - 0.041 * touch + 0.02 * answer + 0.049 * confirm,
+      nod: clear
+        ? -0.18 + 0.23 * smoothstep(t, 0.28, 1.08) - 0.197 * confirm
+        : n === 81
           ? 0.11 + 0.11 * u
           : -0.13 * (1 - touch) + 0.037 * sin(clock * 4.4) + 0.047 * answer,
-      yaw:
-        n === 31
+      yaw: clear
+        ? -0.32 + 0.39 * smoothstep(t, 0.61, 1.53)
+        : n === 31
           ? -0.26 * cos(u * PI * 2)
           : -0.24 + 0.38 * touch + 0.126 * answer,
     })
@@ -148,18 +158,36 @@ function command(k, radar) {
     })
     if (accent) {
       // The four returning channels light the earpiece in succession.
-      const links = commCheck.filter((at) => t >= at).length
+      const links =
+        n > 32 ? commCheck.length : commCheck.filter((at) => t >= at).length
       const since = links ? t - commCheck[links - 1] : 0
       root.localToWorld(accent.position.set(0.298, 1.46 - 0.051 * links, 0.002))
-      accent.color.setHex(0x42caff)
+      accent.color.setHex(clear && t >= dispatch.cleared ? 0x61ffbc : 0x42caff)
       accent.distance = 0.81
       accent.decay = 2
       accent.intensity = links
-        ? 0.052 + links * 0.014 + 0.057 * Math.exp(-9 * since)
+        ? 0.052 + links * 0.014 + 0.057 * Math.exp(-9 * Math.max(0, since))
         : 0
     }
     listen(touch)
     a.reach('right', -0.209, 1.027, 0.367, 1, 'rest', undefined, rest)
+    if (order) {
+      const move = t / dispatch.reply
+      frame(
+        [0.82 - 0.29 * move, a.eyes - 0.06, 0.832 + 0.032 * move],
+        [0.042, a.eyes - 0.05, 0.048],
+        33 - 2 * move,
+      )
+      return a.face
+    }
+    if (clear) {
+      frame(
+        [-0.624 + 0.395 * u, a.eyes + 0.098 - 0.181 * u, 1.03 - 0.35 * u],
+        [0.021, a.eyes - 0.024, 0.074],
+        33 - 4 * u,
+      )
+      return a.face
+    }
     frame(
       [0.72 - 0.419 * u, a.eyes + 0.057 - 0.061 * u, 1.54 - 0.692 * u],
       [0.038, a.eyes - 0.124 + 0.089 * u, 0.087],
@@ -201,22 +229,30 @@ function systems(k, engine, pad) {
   // confirms the subsystem check. Both contacts follow the inclined desk.
   block(root, rubber, 0, 0.931, 0.368, 1.48, 0.088, 0.129)
   return (t, d, frame, n, clock, speaking, accent) => {
-    const acknowledge = engine ? 0.71 : 0.94
+    const release = engine && n === 38
+    const acknowledge = release ? dispatch.key : engine ? 0.71 : 0.94
     const push =
       smoothstep(t, acknowledge - 0.087, acknowledge) -
       smoothstep(t, acknowledge + 0.05, acknowledge + 0.19)
     const tap =
-      smoothstep(t, 0.02, acknowledge - 0.077) -
+      smoothstep(t, release ? 0.72 : 0.02, acknowledge - 0.077) -
       smoothstep(t, acknowledge + 0.14, acknowledge + 0.62)
-    const done = smoothstep(t, acknowledge, engine ? 1.42 : 1.21)
+    const done = smoothstep(
+      t,
+      acknowledge,
+      release ? dispatch.unlocked : engine ? 1.42 : 1.21,
+    )
     const look = smoothstep(t, acknowledge + 0.173, acknowledge + 1.09)
     const turn = clock - (engine ? 0 : 0.36)
-    const listen =
-      n === 31 ? smoothstep(turn, 2.82, 4.24) - smoothstep(turn, 5.68, 6.35) : 0
+    const listen = release
+      ? 1 - smoothstep(t, 0.26, 0.85)
+      : n === 31
+        ? smoothstep(turn, 2.82, 4.24) - smoothstep(turn, 5.68, 6.35)
+        : 0
     a.pose(clock, {
       talk: speaking && t > 0.34 && t < d - 0.63,
       lean: 0.084 + 0.042 * tap - 0.055 * look,
-      yaw: s * (0.128 + 0.246 * look + 0.773 * listen),
+      yaw: s * (0.128 + 0.246 * look + (release ? 0.33 : 0.773) * listen),
       nod: -0.492 + 0.498 * listen + 0.527 * look + 0.022 * sin(clock * 5.4),
     })
     key.position.z = 0.06 - 0.013 * push
@@ -227,7 +263,7 @@ function systems(k, engine, pad) {
       // The local offset follows the actual spring-loaded key, including
       // its travel, so the flash catches the finger and the steel bezel.
       key.localToWorld(accent.position.set(s * 0.034, 0.044, 0.089))
-      accent.color.setHex(0xff971d)
+      accent.color.setHex(release && done === 1 ? 0x61ffbc : 0xff971d)
       accent.distance = 0.43
       accent.decay = 2
       accent.intensity = 0.018 + 0.051 * push + 0.005 * tap
@@ -254,6 +290,21 @@ function systems(k, engine, pad) {
       undefined,
       rest,
     )
+    if (release) {
+      if (t < 0.85)
+        frame(
+          [0.784, h + 0.038, 0.841 - 0.15 * t],
+          [0.04, h - 0.047, 0.066],
+          31,
+        )
+      else
+        frame(
+          [0.573 - 0.046 * t, 1.428, 0.105 + 0.051 * t],
+          [0.217, 1.034, 0.513],
+          30 - 3 * t,
+        )
+      return a.face
+    }
     // Begin on the recessed key. Cut up to the speaker before the call sign appears.
     if ((n === 33 && t < 0.91) || (n === 34 && t < 1.066)) {
       frame(
@@ -294,6 +345,7 @@ function lock(k) {
     length = 0.282,
     span = 0.147
   const pivot = group(root, 0, height, distance)
+  pivot.name = '第一水田・開放レバー'
   const point = new T.Vector3(),
     wrap = new T.Quaternion()
   for (const s of sides) {
@@ -326,29 +378,41 @@ function lock(k) {
   cylinder(beacon, 0xa62a17, 0, -0.007, 0, 0.081, 0.191, 0.082)
   block(beacon, red, 0, 0, 0.069, 0.114, 0.159, 0.035)
   const flash = k.glow(beacon, 0, 0, 0.091, 0.79, 0.69, 0xff3212, 0.5)
-  return (t, d, frame, n, clock, speaking, accent) => {
+  return (t, d, frame, n, clock, speaking, accent, relay) => {
     const scan =
       n === 31
         ? smoothstep(clock, 2.62, 3.87) - smoothstep(clock, 5.99, 6.72)
         : 0
-    const pull = smoothstep(t, 0.43, 1.45)
-    const brace = smoothstep(t, 0, 0.45) - smoothstep(t, 0.48, 1.08)
-    const rebound = smoothstep(t, 1.39, 1.51) - smoothstep(t, 1.51, 1.74)
+    // Sayo grips the bar on standby. Wait for the command after Hakuji
+    // reaches the platform before pulling, even if earlier cuts were skipped.
+    const opening = n === 39
+    const stroke = opening
+      ? t - dispatch.pull
+      : n >= 40 || relay != null
+        ? 2
+        : -1
+    const pull = smoothstep(stroke, 0, dispatch.detent - dispatch.pull)
+    const brace =
+      smoothstep(stroke, -0.43, 0.02) - smoothstep(stroke, 0.05, 0.65)
+    const rebound =
+      smoothstep(stroke, 0.96, 1.08) - smoothstep(stroke, 1.08, 1.31)
+    const look = opening
+      ? smoothstep(stroke, 0.35, 1.25)
+      : smoothstep(t, 0.78, 1.68)
     pivot.rotation.x = 0.445 - 0.864 * pull - 0.018 * rebound
     a.pose(clock, {
-      talk: speaking && t > 0.18 && t < d - 0.65,
+      talk:
+        speaking &&
+        t > (opening ? dispatch.reply + 0.06 : 0.18) &&
+        t < d - 0.65,
       lean:
         0.174 -
         0.097 * scan +
         0.047 * brace -
-        0.161 * smoothstep(t, 0.51, 1.63),
+        0.161 * smoothstep(stroke, 0.08, 1.2),
       roll: -0.022 * sin(pull * PI),
-      yaw: -0.066 + 0.13 * smoothstep(t, 1.07, 1.68),
-      nod:
-        -0.368 +
-        0.447 * scan +
-        0.375 * smoothstep(t, 0.78, 1.68) -
-        0.041 * rebound,
+      yaw: -0.066 + 0.13 * look,
+      nod: -0.368 + 0.447 * scan + 0.375 * look - 0.041 * rebound,
     })
     // The wrist turns with the pull on the round bar.
     wrap.setFromAxisAngle(X, -0.512 - 0.526 * pull)
@@ -365,17 +429,28 @@ function lock(k) {
         wrap,
       )
     }
-    beacon.rotation.y = pull
-      ? Math.max(0, (speaking ? t : clock) - 0.823) * 11
+    const rotating = opening || n === 81
+    beacon.rotation.y = rotating
+      ? Math.max(0, opening ? stroke : clock) * 11
       : 0
-    const sweep = pull * (0.5 + 0.5 * cos(beacon.rotation.y - 2.14))
-    flash.opacity = 0.4 + 0.48 * pull
+    const sweep = rotating
+      ? pull * (0.5 + 0.5 * cos(beacon.rotation.y - 2.14))
+      : 0
+    flash.opacity = rotating ? 0.4 + 0.48 * pull : 0.1
     if (accent) {
       beacon.localToWorld(accent.position.set(0, 0, 0.16))
       accent.color.setHex(0xff3b16)
       accent.distance = 2.32
       accent.decay = 1.64
       accent.intensity = 0.51 + 2.21 * sweep
+    }
+    if (opening) {
+      frame(
+        [-0.878 + 0.225 * pull, 1.225 + 0.104 * pull, 0.916 + 0.256 * pull],
+        [0.01, 1.169 + 0.06 * pull, 0.284 - 0.135 * pull],
+        37 - 5 * pull,
+      )
+      return a.face
     }
     frame(
       [0.39 - (0.433 * t) / d, 1.276 + 0.096 * pull, 1.387 - 0.112 * pull],

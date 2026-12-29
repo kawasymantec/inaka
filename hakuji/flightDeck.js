@@ -52,12 +52,24 @@ function label(s) {
     g.lineTo(0, 104)
     g.fill()
     g.fillStyle = '#07131f'
-    g.font = 'bold 66px monospace'
-    g.fillText(['01', '02', '03'][i], 12, 77)
+    if (s === 1) {
+      // The camera indicator is automatic. A lens replaces the step number.
+      g.strokeStyle = g.fillStyle
+      g.lineWidth = 7
+      g.beginPath()
+      g.arc(53, 52, 31, 0, tau)
+      g.stroke()
+      g.beginPath()
+      g.arc(53, 52, 16, 0, tau)
+      g.fill()
+    } else {
+      g.font = 'bold 66px monospace'
+      g.fillText(['01', '02'][i], 12, 77)
+    }
     g.font = 'bold 57px "Noto Sans CJK JP",sans-serif'
     g.fillStyle = '#eafffb'
     g.fillText(
-      ['主電源', '四肢駆動', 'メインカメラ'][i],
+      ['主電源', '四肢駆動', '全天周・自動'][i],
       138,
       74,
       s === 1 ? 349 : 297,
@@ -65,7 +77,7 @@ function label(s) {
     g.fillStyle = '#77caff'
     g.font = 'bold 27px monospace'
     g.textAlign = 'right'
-    g.fillText(['POWER', 'ACTUATORS', 'CAM'][i], 632, 53)
+    g.fillText(['POWER', 'ACTUATORS', 'AUTO'][i], 632, 53)
     g.fillRect(508, 71, 124, 3)
     for (let j = 0; j < 3; j++) g.fillRect(508 + 12 * j, 80, 7, 8)
   })
@@ -494,7 +506,7 @@ export function flightDeck({ root, emit, box, cylinder, panel, ring, screen }) {
         handles.push({ hinge, point, lamp })
       }
     } else {
-      // A separate spring-loaded camera key with a lens symbol in the glass.
+      // Automatic panoramic display indicator, illuminated at power-up.
       cameraBase = group(deck, 0, -0.009, 0)
       tile(cameraBase, seal, inset(159, 150, 34), 32, 11, 2)
       tile(cameraBase, 0x324153, inset(149, 141, 36), 44, 4, 2)

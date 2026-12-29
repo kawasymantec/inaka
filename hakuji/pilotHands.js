@@ -13,7 +13,7 @@ function handTools(root, s, emit) {
   const dot = new T.OctahedronGeometry()
   const ball = (g, c, x, y, z, w, h, d, ang) =>
     emit(g, orb, c, x, y, z, w, h, d, ang, 'skin')
-  function loft(c, rings, segments, shape) {
+  function loft(c, rings, segments, shape, frame = root) {
     const g = new T.BufferGeometry(),
       points = [],
       shades = [],
@@ -36,7 +36,7 @@ function handTools(root, s, emit) {
     g.setAttribute('glint', new T.Float32BufferAttribute(shades, 1))
     g.setIndex(idx)
     g.computeVertexNormals()
-    emit(root, g, c, 0, 0, 0, 1, 1, 1, null, 'skin')
+    emit(frame, g, c, 0, 0, 0, 1, 1, 1, null, 'skin')
   }
   // Smooth articulated digits with narrowed skin at both creases. Each
   // centreline is parameterised independently so the little finger lands low.
@@ -57,7 +57,7 @@ function handTools(root, s, emit) {
         bulge *
         tip *
         (fold ? 0.953 : 1) *
-        (thumb ? 1 + 0.48 * Math.max(0, 1 - t * 2.81) : 1)
+        (thumb ? 1 + 0.53 * Math.max(0, 1 - t * 2.09) : 1)
       const v = path[j]
         .clone()
         .addScaledVector(frames.normals[j], c * size)
@@ -101,7 +101,10 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
     [0.395, 0.048, 0.153, 0.037, 0.041],
     [0.405, 0.048, 0.152, 0.002, 0.002],
   ]
-  loft(skin, rows.length, 40, (j, c, b) => {
+  const forearm = group(root)
+  forearm.name = 'hakuji-forearm-' + s
+  const wrist = new V(s * 0.024, 0.287, 0.119)
+  const skinAt = (j, c, b) => {
     const [z, x, y, w, h] = rows[j]
     const fold = Math.max(0, 1 - Math.abs(z - 0.12) * 18)
     const ridge =
@@ -117,7 +120,10 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
         (1 - 0.033 * fold * (j % 2)) *
         (1 - 0.105 * Math.max(0, -b)),
     ]
-  })
+  }
+  // The overlapping wrist folds keep the seam closed in both directions.
+  loft(skin, 11, 40, skinAt)
+  loft(skin, rows.length - 8, 40, (j, c, b) => skinAt(j + 8, c, b), forearm)
   for (let j = 0; j < 4; j++) {
     const y = 0.339 - j * 0.0194,
       r = [0.0099, 0.0101, 0.0096, 0.0088][j]
@@ -147,27 +153,30 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
       [0, 0.06, -0.087 * s],
     )
   }
-  // The thumb lies beside the red trigger, on the rear shoulder of the stick.
-  // Its broad pad is opposed to the fingers rather than fixed to the palm.
-  ball(root, skin, 0.018 * s, 0.312, 0.078, 0.0178, 0.0245, 0.017, [
+  // The thumb pivots out of the palm to release the right interlock or
+  // depress the left launch button. Keep its nail in the same moving frame.
+  ball(root, skin, 0.022 * s, 0.312, 0.079, 0.022, 0.03, 0.0196, [
     0.22,
     0.15 * s,
     -0.358 * s,
   ])
-  digit(
+  const thumb = group(root, s * 0.021, 0.307, 0.077)
+  thumb.name = 'hakuji-thumb-' + s
+  const pad = handTools(thumb, s, emit)
+  pad.digit(
     [
-      [0.021, 0.307, 0.077],
-      [0.016, 0.322, 0.078],
-      [0.011, 0.333, 0.078],
-      [0.005, 0.347, 0.079],
-      [-0.003, 0.355, 0.084],
-      [-0.011, 0.359, 0.086],
-      [-0.02, 0.361, 0.087],
+      [0, 0, 0],
+      [-0.007, 0.015, 0.002],
+      [-0.015, 0.025, 0.008],
+      [-0.024, 0.034, 0.014],
+      [-0.035, 0.04, 0.017],
+      [-0.046, 0.043, 0.018],
+      [-0.052, 0.044, 0.019],
     ],
     0.0122,
     true,
   )
-  ball(root, nail, -0.012 * s, 0.359, 0.0967, 0.00668, 0.0085, 0.00181, [
+  pad.ball(thumb, nail, -0.042 * s, 0.042, 0.0287, 0.00668, 0.0085, 0.00181, [
     0.081,
     0.051 * s,
     1.263 * s,
@@ -179,7 +188,7 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
     const [z, x, y, w, h] = rows[j]
     const r = 0.00048 + 0.00077 * rand()
     emit(
-      root,
+      j > 9 ? forearm : root,
       dot,
       i % 3 === 0 ? 0xb27e66 : blush,
       s * (x + w * Math.cos(angle)),
@@ -204,7 +213,8 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
         y + h * Math.sin(angle),
         z + 0.00348 * Math.cos(angle),
       ]
-      if (prev) rod(root, 0xc89c83, prev, cur, 0.00023, 0.00026, 6)
+      if (prev)
+        rod(j > 9 ? forearm : root, 0xc89c83, prev, cur, 0.00023, 0.00026, 6)
       prev = cur
     }
   }
@@ -233,13 +243,13 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
       1 + rand() * 0.127,
     ]
   }
-  loft(ink, sleeve.length, 24, cloth)
+  loft(ink, sleeve.length, 24, cloth, forearm)
   for (const j of [2, 5, 8])
     for (let i = 0; i < 14; i++) {
       const a = ((i + (j % 2) * 0.5) * tau) / 14
       const [x, y, z] = cloth(j, Math.cos(a), Math.sin(a))
       emit(
-        root,
+        forearm,
         dot,
         0xbbb9b0,
         s * x,
@@ -252,6 +262,83 @@ export function pilotHands({ root: stick, side: s, rod, emit }) {
         'skin',
       )
     }
+  const upper = sleeveJoint(forearm, emit)
+  upper.mesh.name = 'hakuji-elbow-' + s
+  const elbow = new V(s * 0.047, 0.146, 0.4)
+  const shoulder = new V()
+  const rest = elbow.clone().sub(wrist)
+  const length = Math.hypot(rest.y, rest.z)
+  const angle = Math.atan2(rest.z, rest.y)
+  const upperLengthSq = elbow.distanceToSquared(
+    shoulderAt(s, shoulder).sub(stick.position),
+  )
+  function pose(lift, touch, press) {
+    // Lift clear of the bezel, roll toward the key, then compress the pad.
+    thumb.rotation.set(
+      0.22 * (lift - touch) - 0.149 * press,
+      0,
+      -s * 0.64 * lift,
+      'ZXY',
+    )
+    // Solve the elbow angle in the forearm's swing plane. The off-axis
+    // component of the upper arm changes during the emergency lateral tug.
+    root.worldToLocal(shoulderAt(s, shoulder)).sub(wrist)
+    const reach = Math.hypot(shoulder.y, shoulder.z)
+    const cos =
+      (reach * reach +
+        length * length +
+        (shoulder.x - rest.x) ** 2 -
+        upperLengthSq) /
+      (2 * length * reach)
+    forearm.rotation.x =
+      Math.atan2(shoulder.z, shoulder.y) +
+      Math.acos(T.MathUtils.clamp(cos, -1, 1)) -
+      angle
+    forearm.position
+      .copy(wrist)
+      .applyQuaternion(forearm.quaternion)
+      .negate()
+      .add(wrist)
+    upper.pointAt(s, elbow)
+  }
+  return { pose }
+}
+
+function shoulderAt(s, point) {
+  return point.set(s * 0.174, -0.312, 0.121)
+}
+
+// Wrist and elbow follow the moving grip. Keep the shoulder at the pilot's
+// seat, transforming it into the local frame of the moving column.
+function sleeveJoint(root, emit) {
+  const upper = group(root)
+  const { loft, ball, ink } = handTools(upper, 1, emit)
+  ball(upper, ink, 0, 0, 0, 0.062, 0.062, 0.064)
+  const seams = [
+    [0, 0.061],
+    [0.08, 0.062],
+    [0.16, 0.065],
+    [0.19, 0.062],
+    [0.22, 0.066],
+    [0.42, 0.069],
+    [0.81, 0.076],
+    [0.94, 0.079],
+    [1, 0.043],
+  ]
+  loft(ink, seams.length, 20, (i, c, b) => {
+    const [z, r] = seams[i]
+    const w = r + 0.0016 * Math.sin(c * 11 + z * 7.2)
+    return [c * w, b * w, z]
+  })
+  const toward = new V(),
+    forward = new V(0, 0, 1)
+  function pointAt(s, elbow) {
+    upper.position.copy(elbow)
+    root.worldToLocal(shoulderAt(s, toward)).sub(elbow)
+    upper.scale.z = toward.length()
+    upper.quaternion.setFromUnitVectors(forward, toward.normalize())
+  }
+  return { mesh: upper, pointAt }
 }
 
 // For a switch the index is extended, with the remaining fingers flexed
@@ -506,27 +593,7 @@ export function reachControls({ root, marks, toggles, emit }) {
   openPalm(palm, emit)
   // A pilot can look sideways while reaching. Keep the cuff attached to
   // the moving elbow and the other end of the sleeve against the seat.
-  const upper = group(root)
-  const { loft, ball, ink } = handTools(upper, 1, emit)
-  ball(upper, ink, 0, 0, 0, 0.062, 0.062, 0.064)
-  const seams = [
-    [0, 0.061],
-    [0.08, 0.062],
-    [0.16, 0.065],
-    [0.19, 0.062],
-    [0.22, 0.066],
-    [0.42, 0.069],
-    [0.81, 0.076],
-    [0.94, 0.079],
-    [1, 0.043],
-  ]
-  loft(ink, seams.length, 20, (i, c, b) => {
-    const [z, r] = seams[i]
-    const w = r + 0.0016 * Math.sin(c * 11 + z * 7.2)
-    return [c * w, b * w, z]
-  })
-  const toward = new V(),
-    forward = new V(0, 0, 1)
+  const upper = sleeveJoint(root, emit)
   const target = new V(),
     delta = new V(),
     orient = new T.Quaternion(),
@@ -534,19 +601,18 @@ export function reachControls({ root, marks, toggles, emit }) {
   return (stage, f, busy, selected) => {
     const authenticate = stage === 1
     const toggle = stage === 2 && busy && selected >= 0
-    const pointing = toggle || stage === 3
     const left = authenticate || (toggle && selected % 2 === 0)
     const s = left ? -1 : 1
     grips[0].visible = !left
-    grips[1].visible = !pointing || left
+    grips[1].visible = !toggle || left
     palm.visible = authenticate
-    pointer.visible = pointing
-    upper.visible = authenticate || pointing
-    if (!upper.visible) return
+    pointer.visible = toggle
+    upper.mesh.visible = authenticate || toggle
+    if (!upper.mesh.visible) return
     const marker = toggle ? toggles[selected] : marks[stage]
     marker.getWorldPosition(target)
     marker.getWorldQuaternion(orient)
-    const elbow = upper.position
+    const elbow = upper.mesh.position
     const ease = T.MathUtils.smoothstep
     if (authenticate) {
       const back = 1 - ease(f, 0, 0.22) + ease(f, 0.78, 1)
@@ -563,32 +629,21 @@ export function reachControls({ root, marks, toggles, emit }) {
       palm.localToWorld(elbow.set(0.024, -0.322, 0.157))
     } else {
       const back = 1 - ease(f, 0, 0.35) + ease(f, 0.68, 1)
-      const travel = toggle
-        ? 1 - ease(f, 0, 0.29) + ease(f, 0.71, 1)
-        : ease(f, 0.7, 1)
+      const travel = 1 - ease(f, 0, 0.29) + ease(f, 0.71, 1)
       delta.set(
-        s * ((toggle ? 0.048 : 0.046) * back + 0.059 * travel),
-        -(toggle ? 0.037 : 0.074) * back - 0.161 * travel,
+        s * (0.048 * back + 0.059 * travel),
+        -0.037 * back - 0.161 * travel,
         0.066 * back + 0.082 * travel,
       )
       pointer.position.copy(target).add(delta.applyQuaternion(orient))
       pointer.scale.x = s
       pointer.quaternion.copy(orient)
       pointer.quaternion.multiply(
-        orient.setFromEuler(
-          angle.set(
-            toggle ? 0.45 : 0.693,
-            s * (toggle ? 0.36 : 0.26),
-            s * 0.34,
-            'YXZ',
-          ),
-        ),
+        orient.setFromEuler(angle.set(0.45, s * 0.36, s * 0.34, 'YXZ')),
       )
       pointer.localToWorld(elbow.set(0.029, -0.024, 0.467))
     }
     root.worldToLocal(elbow)
-    toward.set(s * 0.174, -0.26, 0.137).sub(elbow)
-    upper.scale.z = toward.length()
-    upper.quaternion.setFromUnitVectors(forward, toward.normalize())
+    upper.pointAt(s, elbow)
   }
 }

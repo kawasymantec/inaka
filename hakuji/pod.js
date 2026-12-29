@@ -1,4 +1,5 @@
-import { pilotHands, reachControls } from './pilotHands.js'
+import { reachControls } from './pilotHands.js'
+import { controlColumns } from './controlColumns.js'
 import { pilotLens, auxiliary } from './consoleParts.js'
 import { diagnostic } from './diagnostic.js'
 import { canopy } from './canopy.js'
@@ -117,13 +118,61 @@ export function buildPod() {
         )
       }
   }
-  box(root, rubber, 0, -1.08, -0.44, 2, 0.21, 3)
-  box(root, ink, 0, -0.829, -1.146, 2.4, 1.015, 0.226)
-  box(root, ink, 0, -0.78, 1.02, 2.26, 1.51, 0.23)
+  // Suspended bucket, leather pads, foot rests and the articulated spine.
+  // The shell is continuous behind the low shoulder pads and underfoot.
+  panel(root, ink, 0, -0.903, 0.128, 0.64, 0.117, 0.626, 0.051)
+  panel(root, steel, 0, -0.595, 0.549, 0.55, 0.718, 0.148, 0.047)
+  panel(root, 0x684637, 0, -0.524, 0.48, 0.422, 0.579, 0.087, 0.039, 'skin')
+  panel(root, ink, 0, -1.048, 0.12, 0.259, 0.26, 0.288, 0.024)
   for (const k of [-1, 1]) {
-    box(root, ink, k * 1.113, -0.696, -0.039, 0.323, 1.117, 1.866)
-    panel(root, ink, k * 0.787, -0.504, -0.613, 0.309, 0.594, 0.42, 0.051)
-    panel(root, steel, k * 0.86, -0.599, 0.739, 0.228, 1.169, 0.562, 0.074)
+    panel(root, ink, k * 0.28, -0.437, 0.41, 0.11, 0.532, 0.267, 0.043)
+    panel(
+      root,
+      0x835942,
+      k * 0.227,
+      -0.454,
+      0.37,
+      0.069,
+      0.461,
+      0.225,
+      0.033,
+      'skin',
+    )
+    panel(root, steel, k * 0.248, -0.186, 0.418, 0.148, 0.102, 0.222, 0.025)
+    panel(root, blue, k * 0.248, -0.134, 0.414, 0.033, 0.004, 0.104)
+    rod(
+      root,
+      steel,
+      [k * 0.196, -0.894, 0.27],
+      [k * 0.16, -1.202, -0.462],
+      0.039,
+    )
+    rod(root, ink, [k * 0.28, -0.801, 0.212], [k * 0.23, -0.728, -0.224], 0.04)
+    panel(root, rubber, k * 0.15, -1.193, -0.474, 0.204, 0.061, 0.27, 0.013)
+    panel(
+      root,
+      0x13192a,
+      k * 0.112,
+      -1.008,
+      -0.331,
+      0.151,
+      0.319,
+      0.164,
+      0.065,
+      'skin',
+    )
+    panel(root, rubber, k * 0.12, -1.132, -0.409, 0.133, 0.105, 0.26, 0.045)
+    for (let j = 0; j < 5; j++)
+      box(
+        root,
+        silver,
+        k * 0.15,
+        -1.16,
+        -0.577 + j * 0.052,
+        0.183,
+        0.008,
+        0.012,
+      )
   }
   const face = group(root, 0, -0.229, -0.943)
   face.scale.set(0.35, 0.35, 0.35)
@@ -194,8 +243,6 @@ export function buildPod() {
     brass,
     blue,
     gold,
-    Z,
-    emit,
   })
   const cameraGlow = capFrame.flare(
     cameraBase,
@@ -245,6 +292,7 @@ export function buildPod() {
     0,
     0,
   )
+  cap.name = '白磁一号／全天周表示灯'
   cap.scale.z = 0.54
   const beam = mesh(
     root,
@@ -260,118 +308,21 @@ export function buildPod() {
     0,
   )
   beam.renderOrder = 8
-  const marks = [
-    null,
-    group(moving, 0, 0, 0.0605),
-    center,
-    group(gem, 0, 0, 0.042),
-  ]
-  const columns = []
-  for (let s of [-1, 1]) {
-    // Two control columns, throttle, flexible conduits and guarded triggers.
-    const stick = group(root, s * 0.171, -0.794, -0.365)
-    columns.push(stick)
-    panel(stick, steel, 0, 0.385, 0.031, 0.078, 0.061, 0.083, 0.025)
-    panel(stick, ink, 0.003 * s, 0.414, 0.033, 0.077, 0.035, 0.084, 0.017)
-    panel(stick, brass, 0.008 * s, 0.429, 0.038, 0.053, 0.014, 0.067, 0.007)
-    panel(stick, rubber, 0.008 * s, 0.434, 0.038, 0.049, 0.014, 0.061, 0.007)
-    for (let q = 0; q < 4; q++)
-      box(
-        stick,
-        q === 0 ? blue : q === 1 ? gold : steel,
-        0.008 * s,
-        0.443,
-        0.02 + 0.012 * q,
-        0.031,
-        0.004,
-        0.005,
-      )
-    panel(stick, rubber, s * 0.017, 0.409, 0.072, 0.041, 0.043, 0.029, 0.009)
-    cylinder(stick, steel, s * 0.017, 0.407, 0.089, 0.014, 0.009, 0.014, Z, 16)
-    for (let q = 0; q < 7; q++)
-      box(stick, ink, s * 0.017, 0.397 + 0.0035 * q, 0.094, 0.017, 0.002, 0.003)
-    rod(
-      stick,
-      brass,
-      [s * 0.028, 0.365, 0.013],
-      [s * 0.04, 0.385, 0.035],
-      0.006,
-    )
-    rod(stick, brass, [s * 0.04, 0.385, 0.035], [s * 0.04, 0.403, 0.061], 0.006)
-    pilotHands({ root: stick, side: s, ball, rod, emit })
-    const sleeve = stick.getObjectByName('hakuji-grip-' + s)
-    panel(
-      sleeve,
-      0x181e36,
-      s * 0.047,
-      0.165,
-      0.41,
-      0.117,
-      0.121,
-      0.118,
-      0.054,
-      'skin',
-    )
-    const upperArm = new T.CatmullRomCurve3([
-      new V(s * 0.047, 0.153, 0.399),
-      new V(s * 0.049, 0.182, 0.491),
-      new V(s * 0.032, 0.245, 0.587),
-      new V(-s * 0.022, 0.34, 0.743),
-      new V(-s * 0.068, 0.41, 0.823),
-    ])
-    emit(
-      sleeve,
-      new T.TubeGeometry(upperArm, 10, 0.069, 16),
-      0x181e36,
-      0,
-      0,
-      0,
-      1,
-      1,
-      1,
-      null,
-      'skin',
-    )
-    cylinder(stick, rubber, 0, 0.167, 0, 0.052, 0.039, 0.064, null, 18)
-    cylinder(stick, steel, 0, 0.182, 0, 0.046, 0.009, 0.05, null, 18)
-    cylinder(stick, ink, 0, 0, 0, 0.084, 0.163, 0.091, undefined, 32)
-    for (let j = 0; j < 7; j++)
-      cylinder(
-        stick,
-        j % 2 ? steel : rubber,
-        0,
-        0.069 + j * 0.011,
-        0,
-        0.076 - 0.006 * j,
-        0.012,
-        0.079 - 0.006 * j,
-        undefined,
-        20,
-      )
-    rod(stick, silver, [0, 0.14, 0], [0, 0.212, 0.039], 0.023)
-    panel(stick, ink, 0, 0.286, 0.032, 0.05, 0.183, 0.05, 0.025)
-    for (let j = 0; j < 8; j++)
-      box(stick, rubber, 0, 0.229 + j * 0.014, 0.057, 0.04, 0.006, 0.007)
-    cylinder(stick, rubber, 0, 0.381, 0.031, 0.032, 0.045, 0.033, null, 36)
-    cylinder(stick, brass, 0, 0.398, 0.031, 0.033, 0.011, 0.033, null, 36)
-    cylinder(stick, silver, 0, 0.405, 0.031, 0.032, 0.006, 0.032, null, 36)
-    cylinder(stick, ink, 0, 0.41, 0.031, 0.03, 0.006, 0.032, null, 36)
-    cylinder(stick, brass, -s * 0.01, 0.389, 0.062, 0.014, 0.014, 0.015, Z, 21)
-    cylinder(
-      stick,
-      0x932614,
-      -s * 0.01,
-      0.389,
-      0.069,
-      0.009,
-      0.006,
-      0.009,
-      Z,
-      21,
-    )
+  const marks = [null, group(moving, 0, 0, 0.0605), center]
+  const controls = controlColumns({
+    root,
+    panel,
+    cylinder,
+    rod,
+    box,
+    screen,
+    emit,
+  })
+  const { columns, advanceTarget, launchTarget } = controls
+  for (const s of [-1, 1]) {
     for (let j = 0; j < 3; j++) {
       const pts = [
-        [s * (0.08 + j * 0.034), -0.565, -0.35],
+        [s * (0.13 + j * 0.036), -0.752, -0.355],
         [s * (0.35 + j * 0.044), -0.76, -0.32],
         [s * (0.802 + j * 0.038), -0.501, -0.32],
         [s * (0.81 + j * 0.026), -0.29, -0.65],
@@ -421,7 +372,18 @@ export function buildPod() {
   }
   function drive(stage, age, f, time, busy, mask = 15, selected = -1) {
     failure = false
-    for (const col of columns) col.rotation.set(0, 0, 0)
+    // Manual inputs replay on a normalized clock. Retain the positional
+    // form for film playback, preloading and combat.
+    const manual = typeof stage === 'object' ? stage : null
+    if (manual) {
+      stage = manual.stage
+      age = manual.age ?? 4
+      f = manual.travel ?? 0
+      time = manual.time ?? 0
+      mask = manual.mask ?? 15
+      selected = manual.selected ?? -1
+      busy = manual.busy ?? false
+    }
     // Switch contact, illuminated bezels, voltage ramp and LCD in that
     // order. A cool reflection identifies the unpowered switch in the dark.
     blackout.visible = false
@@ -438,7 +400,7 @@ export function buildPod() {
       (stage === 1 ? 0.58 : 0.084) + 0.886 * bulbs,
     )
     lens.live.value = bulbs
-    capFrame.update(stage, time, bulbs)
+    capFrame.update(stage, time, bulbs, age)
     aux(stage, screens)
     key.color.setHex(0xf6fbff)
     rim.color.setHex(0x60bcff)
@@ -457,31 +419,23 @@ export function buildPod() {
     const active = stage === 2 && busy ? selected : -1
     const connected = stage < 2 ? 0 : stage === 2 ? mask : 15
     deck.update(dials, connected, active, ease(0.36, 0.62), time)
-    const press = busy && stage === 3 ? ease(0.36, 0.51) - ease(0.6, 0.68) : 0
-    gem.position.z = 0.091 - 0.015 * press
+    controls.update(stage === 5 ? manual?.action : null, f, time, dials)
     reach(stage, f, busy, active)
-    lens.lamp.value =
-      stage < 3
-        ? 0.021
-        : stage === 3
-          ? 0.56 + 0.14 * Math.sin(5 * time) + press * 0.31
-          : 0.37
-    const m = stage === 1 || stage === 3 ? marks[stage] : null
-    beam.visible = !!m && !busy
+    // Panoramic cameras come online automatically with the instrument bus.
+    // Only the actual palm reader is an interactive, highlighted target.
+    lens.lamp.value = 0.021 + 0.46 * dials
+    beam.visible = stage === 1 && !busy
     if (beam.visible) {
-      m.getWorldPosition(beam.position)
+      marks[1].getWorldPosition(beam.position)
       beam.quaternion.copy(camera.quaternion)
-      beam.scale.setScalar(
-        (stage === 1 ? 0.135 : 0.111) + 0.005 * Math.sin(time * 5),
-      )
+      beam.scale.setScalar(0.135 + 0.005 * Math.sin(time * 5))
       beam.material.opacity = 0.43 + 0.25 * Math.sin(time * 5)
-      beam.material.color.setHex(stage === 1 ? 0x91fdff : 0x70d9ff)
+      beam.material.color.setHex(0x91fdff)
     }
     spill.intensity = 0.0032 + 0.039 * bulbs + 0.007 * hold
     consoleLight.intensity =
       stage >= 3 ? 0.036 + 0.009 * Math.sin(time * 6) : 0.006 * bulbs
-    cameraGlow.opacity =
-      stage < 3 ? 0.035 * bulbs : stage === 3 ? 0.16 + 0.11 * press : 0.22
+    cameraGlow.opacity = 0.18 * dials
     scannerGlow.opacity = 0.075 * bulbs + 0.064 * hold
     key.intensity = 0.28 + 1.15 * bulbs
     moon.intensity = 0.205 + 0.55 * dials
@@ -502,6 +456,7 @@ export function buildPod() {
     const pulse = 0.5 + 0.5 * cos(t * 11)
     const level = 1 - 0.88 * step(0.83, 1)
     if (!failure) {
+      controls.update(null, 0, t, 0.22)
       reach(5, 1, false, -1)
       blackout.visible = true
       standby.visible = false
@@ -515,7 +470,6 @@ export function buildPod() {
       beam.visible = false
       scanner.visible = false
       moving.position.z = 0
-      gem.position.z = 0.091
       failure = true
     }
     for (let i = 0; i < 2; i++) {
@@ -526,6 +480,7 @@ export function buildPod() {
         k * (0.051 * pull + 0.039 * sin(19 * t + k) * tremor),
       )
     }
+    controls.brace()
     capFrame.update(6, t)
     aux(6)
     scan(6, t, t)
@@ -580,6 +535,8 @@ export function buildPod() {
     drive,
     emergency,
     marks,
+    advanceTarget,
+    launchTarget,
     dispose,
     toggles,
     monitor,

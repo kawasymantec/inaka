@@ -650,3 +650,51 @@ body.hj-playing #hud #credit {
     font-size: min(17.7vw, 12.3vh);
   }
 }
+
+.hj-controls,
+#hakuji .hj-pilot .hj-contact:disabled {
+  pointer-events: none;
+}
+.hj-controls button {
+  pointer-events: auto;
+}
+.hj-controls .hj-reset {
+  margin-left: auto;
+}
+#hakuji .hj-sortie .hj-contact {
+  --spot: #86eaff;
+  border-radius: 50%;
+  border: 1px solid var(--spot);
+  box-shadow:
+    0 0 15px #72d1ff40,
+    inset 0 0 15px #72d1ff28;
+  animation: hj-acquire 1.65s ease-in-out infinite;
+}
+#hakuji .hj-sortie [data-key='launch'] {
+  --spot: #ffcb75;
+  box-shadow:
+    0 0 15px #ffb24050,
+    inset 0 0 16px #ffb44035;
+}
+.hj-sortie [data-key='advance']::before,
+.hj-sortie [data-key='advance']::after {
+  content: '';
+  position: absolute;
+  width: 20%;
+  height: 20%;
+  top: -23%;
+  left: 40%;
+  border-left: 3px solid var(--spot);
+  border-top: 3px solid var(--spot);
+  transform: rotate(45deg);
+  filter: drop-shadow(0 0 4px #2266cd);
+}
+.hj-sortie [data-key='advance']::after {
+  top: -36%;
+  opacity: 0.58;
+}
+@keyframes hj-acquire {
+  50% {
+    opacity: 0.55;
+  }
+}

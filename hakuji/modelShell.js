@@ -1,5 +1,6 @@
 import { group, PI, tau } from './modelParts.js'
 import { armourer } from './modelCeramics.js'
+import { sphericalBay } from './sphereBay.js'
 const white = 0xfffefd,
   pearl = 0xf3f1ed,
   joint = 0x191b25,
@@ -170,8 +171,8 @@ function trunk(ctx) {
       [0, a, 0],
     )
   }
-  cylinder(chest, joint, 0, 3.236, 0, 1.1, 1.606, 1.23, null, 12)
-  ball(chest, voidBlack, 0, 3.233, 0.043, 1.758, 0.811, 1.184)
+  cylinder(chest, joint, 0, 3.265, 0, 1.1, 1.548, 1.23, null, 12)
+  ball(chest, voidBlack, 0, 3.27, 0.043, 1.758, 0.768, 1.184)
   cylinder(chest, steel, 0, 3.205, 0, 0.688, 4.168, 0.695, Z, 16)
   // Back armour follows C042. Exposed central spine, paired segment locks
   // and articulated wing-like scapulae instead of a bolt-on backpack.
@@ -213,8 +214,8 @@ function trunk(ctx) {
     0,
     -0.283,
     [
-      [0.54, 0.85],
-      [2.51, 1.06],
+      [0.54, 0.956],
+      [2.51, 1.075],
     ],
     0,
     PI * 0.51,
@@ -228,10 +229,10 @@ function trunk(ctx) {
       voidBlack,
       0,
       0,
-      -0.103,
+      -0.175,
       [
-        [y - 0.176, 0.842 + j * 0.049],
-        [y + 0.176, 0.863 + j * 0.046],
+        [y - 0.176, 1.005 + j * 0.027],
+        [y + 0.176, 1.025 + j * 0.024],
       ],
       0,
       PI * 0.51,
@@ -243,7 +244,7 @@ function trunk(ctx) {
       steel,
       0,
       y,
-      -1.024 - j * 0.066,
+      -1.113 - j * 0.061,
       0.812,
       0.33,
       0.335,
@@ -272,14 +273,14 @@ function trunk(ctx) {
       rod(
         chest,
         j === 0 ? chrome : steel,
-        [s * x, 0.697, -0.666],
+        [s * x, 0.697, -0.783],
         [s * (x + 0.185), 2.645, -0.908 + j * 0.153],
         0.086,
       )
       rod(
         chest,
         voidBlack,
-        [s * (x + 0.111), 1.701, -0.806 + j * 0.077],
+        [s * (x + 0.111), 1.701, -0.931 + j * 0.077],
         [s * (x + 0.185), 2.645, -0.908 + j * 0.153],
         0.131,
       )
@@ -382,85 +383,27 @@ function trunk(ctx) {
       [0, 0, -a],
     )
   }
-  // The shoulder restraints stand up as the empty seat travels out. Leave
-  // 1.02m between jambs and a recessed channel for each telescoping runner.
-  const trunk = group(chest)
-  trunk.name = '白磁一号／搭乗口'
-  const backdrop = group(trunk)
-  const lamps = [group(trunk), group(trunk), group(trunk)]
-  const shadow = -0x03050a,
-    graphite = -0x0c101a,
-    lead = -0x171d27
-  // Matte lining inside the unpowered cockpit. The catwalk floodlights
-  // must not light the far wall through the body of the machine.
-  block(backdrop, shadow, 0, 1.69, -0.44, 1.31, 1.43, 0.12, 0.024)
-  box(backdrop, shadow, 0, 0.764, -0.702, 1.2, 0.43, 0.066)
-  box(trunk, shadow, 0, 2.374, 0.23, 1.25, 0.128, 1.44)
-  box(trunk, graphite, 0, 0.53, 0.26, 1.23, 0.114, 1.54)
-  box(trunk, lead, 0, 0.624, 0.26, 0.52, 0.083, 1.54)
+  const { boardingBay, backdrop } = sphericalBay(ctx)
+  // Keep the three porcelain courses and hinge axes of Hakuji's original
+  // waist. Only the spherical pressure vessel is behind the ceramic doors.
   for (const s of sides) {
-    box(trunk, shadow, s * 0.586, 1.463, 0.209, 0.11, 1.772, 1.383)
-    for (let j = 0; j < 4; j++) {
-      const z = -0.23 + 0.33 * j
-      box(trunk, graphite, s * 0.532, 1.367, z, 0.041, 1.52, 0.062)
-      rod(trunk, lead, [s * 0.524, 2.173, z], [s * 0.34, 2.337, z], 0.024)
-      rod(trunk, graphite, [s * 0.34, 2.337, z], [0, 2.337, z], 0.024)
-      for (let k = 0; k < 3; k++) {
-        const x = s * (0.47 - 0.038 * k)
-        box(
-          lamps[(j + k + (s + 1)) % 3],
-          j % 2 ? amber : -0x68edfa,
-          x,
-          2.064 - 0.016 * (j % 2),
-          z,
-          0.022,
-          0.012,
-          0.016,
-        )
-      }
-      box(
-        lamps[(j + 1) % 3],
-        j % 2 ? -0xe8512f : -0x85f8ff,
-        s * 0.505,
-        1.203 + j * 0.122,
-        z,
-        0.012,
-        0.023,
-        0.031,
-      )
-    }
-    for (let j = 0; j < 2; j++) {
-      rod(
-        trunk,
-        j ? lead : graphite,
-        [0.508 * s, 1.81 + j * 0.065, -0.326],
-        [0.508 * s, 1.86 + j * 0.065, 0.791],
-        0.016,
-      )
-    }
-    for (let j = 0; j < 4; j++) {
-      box(
-        lamps[j % 3],
-        j === 0 ? -0xff5330 : -0x509cbf,
-        s * (0.39 - j * 0.05),
-        1.968,
-        -0.366,
-        0.03,
-        0.015,
-        0.024,
-      )
-    }
-    block(chest, steel, s * 0.811, 1.444, 0.132, 0.429, 1.752, 1.183, 0.073)
-    block(chest, joint, s * 0.77, 1.432, 0.925, 0.435, 1.76, 0.342, 0.06)
-    block(chest, steel, s * 0.568, 1.432, 1.036, 0.113, 1.728, 0.171, 0.021)
-    box(chest, bronze, s * 0.542, 1.433, 1.13, 0.024, 1.652, 0.024)
-    box(trunk, -0xffad49, s * 0.539, 1.433, 1.145, 0.01, 0.281, 0.019)
-    // The cut corners are above the folded yoke and clear of the rails.
-    block(chest, steel, s * 0.466, 2.246, 1.037, 0.253, 0.085, 0.168, 0.018, [
+    shell(
+      chest,
+      joint,
       0,
       0,
-      -s * 0.773,
-    ])
+      0,
+      [
+        [0.555, 1.226, 1.139],
+        [1.492, 1.274, 1.209],
+        [2.36, 1.229, 1.161],
+      ],
+      0,
+      s > 0 ? 0.456 : -1.564,
+      1.108,
+      14,
+    )
+    box(chest, bronze, s * 0.554, 1.433, 1.101, 0.024, 1.652, 0.024)
     for (const y of [0.827, 1.455, 2.077]) {
       block(chest, joint, s * 0.666, y, 1.161, 0.086, 0.119, 0.266, 0.018)
       cylinder(
@@ -479,56 +422,36 @@ function trunk(ctx) {
       cylinder(chest, bronze, s * 0.6, y, 1.296, 0.069, 0.042, 0.069, null, 14)
     }
   }
-  block(chest, steel, 0, 0.517, 1.02, 1.244, 0.146, 0.26, 0.03)
-  block(chest, joint, 0, 2.383, 1.041, 1.273, 0.155, 0.212, 0.031)
-  // One rigid pressure door stows above the aperture, behind the breastplate.
-  // Only the lower edge passes the pilot. Neither side moves laterally.
-  const shutter = group(trunk)
-  shutter.name = '白磁一号／内隔壁'
-  block(shutter, steel, 0, 1.44, 0.859, 1.055, 1.755, 0.074, 0.017)
-  block(shutter, joint, 0, 1.448, 0.9, 0.921, 1.561, 0.023, 0.009)
-  block(shutter, steel, 0, 1.448, 0.913, 0.874, 1.519, 0.017, 0.006)
-  for (const s of sides) {
-    box(shutter, bronze, s * 0.484, 1.435, 0.901, 0.033, 1.604, 0.01)
-    for (let j = 0; j < 7; j++) {
-      const y = 0.876 + j * 0.192
-      box(shutter, joint, s * 0.249, y, 0.927, 0.349, 0.018, 0.012, [
-        0,
-        0,
-        s * 0.27,
-      ])
-      cylinder(
-        shutter,
-        chrome,
-        s * 0.406,
-        y + 0.026,
-        0.929,
-        0.016,
-        0.011,
-        0.016,
-        X,
-        6,
-      )
-    }
-  }
-  cylinder(shutter, joint, 0, 1.439, 0.934, 0.134, 0.022, 0.134, X, 16)
-  cylinder(shutter, bronze, 0, 1.439, 0.95, 0.095, 0.015, 0.095, X, 16)
-  cylinder(shutter, steel, 0, 1.439, 0.962, 0.069, 0.014, 0.069, X, 6)
-  block(shutter, chrome, 0, 0.619, 0.93, 1.045, 0.081, 0.06, 0.012)
-  box(shutter, amber, 0, 0.618, 0.966, 0.868, 0.012, 0.01)
-  function boardingBay(hatch, time) {
-    trunk.visible = hatch > 0
-    // Forty percent of the closing stroke, a brief stop, then the leaves.
-    const lift = f((hatch - 0.6) / 0.4)
-    shutter.position.y = 1.774 * lift * lift * (3 - 2 * lift)
-    shutter.visible = lift < 1
-    lamps[0].visible = sin(time * 4.8) > 0.16
-    lamps[1].visible = sin(time * 6.7 + 1.62) > -0.49
-    lamps[2].visible = sin(time * 3.42 + 3.51) > -0.02
-  }
+
   // Waist belt with a central falling keystone and two floating hip flanges.
-  cylinder(pelvis, voidBlack, 0, 0.01, -0.034, 1.059, 0.488, 1.249, null, 14)
-  ball(pelvis, joint, 0, -0.069, 0, 1.334, 0.332, 0.969)
+  // The joint is annular. A solid upper cap here cuts through the lower
+  // screen and the docking rails, visible when looking in at a low angle.
+  shell(
+    pelvis,
+    voidBlack,
+    0,
+    0,
+    -0.034,
+    [
+      [-0.234, 1.249],
+      [0.031, 1.143],
+      [0.254, 1.059],
+    ],
+    0,
+  )
+  shell(
+    pelvis,
+    joint,
+    0,
+    0,
+    0,
+    [
+      [-0.313, 0.912, 0.714],
+      [-0.069, 1.334, 0.969],
+      [0.206, 1.182, 0.885],
+    ],
+    0,
+  )
   plates(
     pelvis,
     (a) => {
@@ -569,8 +492,67 @@ function trunk(ctx) {
   return { furnace, boardingBay, backdrop }
 }
 
+// The pressure door seals the cabin. Each porcelain course carries its own
+// pressed alloy return, inset face, stiffening ribs and six captive bolts.
+// Mirror the profile in height so glaze's rim rolls towards the porcelain,
+// leaving the concave face of the metal visible from inside the open doors.
+function linePanel({ glaze, cylinder, shell }, leaf, side, arc, edge) {
+  const [[lo, radius, bottom], [mid, , waist], [hi, , top]] = arc
+  const depth = (y) =>
+    y < mid
+      ? waist + ((mid - y) / (mid - lo)) * (bottom - waist)
+      : waist + ((y - mid) / (hi - mid)) * (top - waist)
+  function pressing(color, inset, a, b, y0, y1, wall) {
+    const levels = y0 < mid && y1 > mid ? [y1, mid, y0] : [y1, y0]
+    glaze(
+      leaf,
+      levels.map((y) => [y, radius - inset, depth(y) - inset]),
+      {
+        atlas: 0,
+        color,
+        start: side > 0 ? a : -b,
+        sweep: b - a,
+        segs: b - a < 0.04 ? 1 : 4,
+        wall: -wall,
+        bevel: -0.008,
+        faceted: true,
+      },
+    )
+  }
+  pressing(0x909bad, 0.088, 0.008, edge, lo + 0.008, hi - 0.008, 0.035)
+  pressing(0x464e5a, 0.105, 0.055, edge - 0.047, lo + 0.043, hi - 0.043, 0.024)
+  const count = Math.round((hi - lo) / 0.23)
+  for (let i = 0; i < count; i++) {
+    const y = lo + ((i + 0.5) * (hi - lo)) / count
+    pressing(0x777e8c, 0.134, 0.064, edge - 0.055, y - 0.026, y + 0.026, 0.036)
+  }
+  pressing(bronze, 0.114, 0.065, 0.081, lo + 0.05, hi - 0.05, 0.019)
+  for (const a of [0.032, edge - 0.022]) {
+    for (const y of [lo + 0.031, mid, hi - 0.031]) {
+      const x = side * sin(a) * (radius - 0.093)
+      const z = cos(a) * (depth(y) - 0.093)
+      cylinder(leaf, steel, x, y, z, 0.019, 0.018, 0.019, X, 10)
+      cylinder(leaf, bronze, x, y, z - 0.011, 0.012, 0.011, 0.012, X, 6)
+    }
+  }
+  // A short tongue on the mating seam of this pair only.
+  if (side > 0)
+    shell(
+      leaf,
+      joint,
+      0,
+      0,
+      0,
+      arc.map(([y, x, z]) => [y, x, z - 0.106]),
+      0,
+      -0.013,
+      0.026,
+      1,
+    )
+}
+
 function carapace(ctx, s) {
-  const { chest, plates, glaze, block, box, cylinder } = ctx
+  const { chest, plates, glaze, block } = ctx
   const panel = group(chest),
     flange = group(chest)
   const angles =
@@ -605,7 +587,7 @@ function carapace(ctx, s) {
     { segs: 3, wall: 0.119, faceted: true },
   )
   // The kiln's lower lip remains shut during boarding. The side cheeks
-  // stay on the torso. Only the two narrow porcelain doors pivot forward.
+  // stay on the torso. Only the three pairs of waist plates pivot forward.
   plates(
     flange,
     [
@@ -616,31 +598,9 @@ function carapace(ctx, s) {
     s > 0 ? [0.007, 0.447, 0.757] : [-0.757, -0.447, -0.007],
     { segs: 3, faceted: true },
   )
-  const hinge = group(chest, 0.6 * s, 0, 1.296)
-  hinge.name = s > 0 ? '白磁一号／外装＋' : '白磁一号／外装−'
-  const leaf = group(hinge, -0.6 * s, 0, -1.296)
-  // Inner ribbing and a gasket around the exposed reverse of each door.
-  block(leaf, joint, 0.302 * s, 1.439, 1.246, 0.584, 1.755, 0.103, 0.023)
-  block(leaf, steel, 0.305 * s, 1.451, 1.191, 0.473, 1.547, 0.028, 0.012)
-  block(leaf, voidBlack, 0.31 * s, 1.446, 1.167, 0.401, 1.42, 0.022, 0.009)
-  for (let i = 0; i < 7; i++) {
-    const y = 0.851 + 0.197 * i
-    block(leaf, steel, 0.305 * s, y, 1.144, 0.368, 0.119, 0.04, 0.012, [
-      0,
-      0,
-      s * 0.14,
-    ])
-    box(leaf, chrome, 0.304 * s, y + 0.023, 1.121, 0.303, 0.014, 0.009, [
-      0,
-      0,
-      s * 0.14,
-    ])
-    cylinder(leaf, bronze, s * 0.053, y, 1.189, 0.017, 0.019, 0.017, X, 8)
-  }
-  box(leaf, bronze, 0.083 * s, 1.446, 1.162, 0.024, 1.592, 0.04)
-  for (const y of [0.776, 1.334, 1.961]) {
-    box(leaf, amber, 0.083 * s, y, 1.139, 0.013, 0.084, 0.009)
-  }
+  const hinges = []
+  const mount = group(chest, 0.6 * s, 0, 1.296)
+  mount.name = s > 0 ? '白磁一号／外装＋' : '白磁一号／外装−'
   // Constant arc at the hinge. Split the armour into three formed bands.
   const edge = 0.438
   for (const [lo, mid, hi, z0, zm, z1] of [
@@ -648,11 +608,16 @@ function carapace(ctx, s) {
     [1.152, 1.605, 1.993, 1.41, 1.503, 1.39],
     [2.026, 2.158, 2.311, 1.359, 1.396, 1.361],
   ]) {
+    const hinge = group(mount)
+    hinge.name = mount.name + ['下段', '中段', '上段'][hinges.length]
+    hinges.push(hinge)
+    const leaf = group(hinge, -0.6 * s, 0, -1.296)
     const arc = [
       [lo, 1.362, z0],
       [mid, 1.362, zm],
       [hi, 1.362, z1],
     ]
+    linePanel(ctx, leaf, s, arc, edge)
     glaze(leaf, arc, {
       start: s > 0 ? 0.008 : -edge,
       sweep: edge - 0.008,
@@ -688,8 +653,12 @@ function carapace(ctx, s) {
     1,
   )
   function actuate(hatch, charge) {
-    const outer = f(hatch / 0.49)
-    hinge.rotation.y = s * 1.993 * outer * outer * (3 - 2 * outer)
+    // The first half of the stroke opens bottom to top. Reverse it after
+    // the pressure door latches, with one matched pair moving at a time.
+    for (let i = 0; i < hinges.length; i++) {
+      const u = f(hatch * 6 - i)
+      hinges[i].rotation.y = s * 1.993 * u * u * (3 - 2 * u)
+    }
     flange.position.set(s * 0.929 * charge, 0, 0.041 * charge)
     flange.rotation.y = 0.188 * charge * s
   }

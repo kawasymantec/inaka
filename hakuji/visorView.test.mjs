@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createVisorView } from './visorView.js'
 
-test('格納庫のカメラは発進方向を向き、窓の外の整備設備を通過する', () => {
+test('格納庫のカメラは全天周を見渡せるが、拘束解除とレバー操作までは前進しない', () => {
   const map = new T.Texture()
   let releases = 0
   map.addEventListener('dispose', () => releases++)
@@ -29,7 +29,9 @@ test('格納庫のカメラは発進方向を向き、窓の外の整備設備�
   assert.ok(direction.x < 0 && direction.y > 0)
   frame({ stage: 5, elapsed: 2.98, clock: 17, aspect: 1.78 })
   const relativeDistance = bay.getWorldPosition(position).z - start
-  assert.ok(relativeDistance > 9 && relativeDistance < 10)
+  assert.ok(Math.abs(relativeDistance) < 1e-7)
+  frame({ elapsed: 3.1, clock: 18, aspect: 1.78, lookX: Math.PI })
+  assert.ok(camera.getWorldDirection(direction).z > 0.97)
   assert.equal(camera.aspect, 1.78)
   dispose()
   assert.equal(scene.children.length, 0)

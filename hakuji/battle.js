@@ -1,3 +1,4 @@
+import { lookAround } from './pilotLook.js'
 import { smooth, support } from './support.js'
 import { openSky } from './finishes.js'
 import * as T from 'three'
@@ -124,6 +125,8 @@ export function createBattle({
     camOffset = 0,
     elev = 0,
     dragDelay = 0,
+    lookX = 0,
+    lookY = 0,
     disposed = false,
     result = '',
     burst = 0,
@@ -152,7 +155,7 @@ export function createBattle({
         })
     }
     cockpit = !cockpit
-    camOffset = elev = dragDelay = 0
+    lookX = lookY = camOffset = elev = dragDelay = 0
     sfx('switch', 0.56)
     return cockpit
   }
@@ -162,11 +165,21 @@ export function createBattle({
     host,
     sim,
     (dx, dy) => {
+      if (inCabin()) {
+        lookX =
+          T.MathUtils.euclideanModulo(lookX + dx + Math.PI, 2 * Math.PI) -
+          Math.PI
+        lookY = clamp(lookY + dy * 0.098, -1.57, 1.93)
+        return
+      }
       camOffset = clamp(camOffset + dx, -1.3, 1.3)
       elev = clamp(elev + dy, -5.8, 9)
-      dragDelay = inCabin() ? 0.46 : 1.45
+      dragDelay = 1.45
     },
     switchView,
+    () => {
+      lookX = lookY = camOffset = elev = 0
+    },
   )
   function event(name) {
     if (['win', 'broken', 'timeout'].includes(name)) {
@@ -290,13 +303,16 @@ export function createBattle({
       // Put the sight line above the console, at 39% of the screen.
       visor.setViewOffset(camera.aspect, 1, 0, 0.11, camera.aspect, 1)
       visor.lookAt(target)
-      visor.rotateY(camOffset * 0.235)
-      visor.rotateX(elev * 0.027)
+      const pitch = visor.rotation.reorder('YXZ').x
+      lookY = clamp(lookY, -1.54 - pitch, 1.54 - pitch)
+      lookAround(visor, lookX, lookY)
       visor.rotateZ(0.041 * shake * cos(sim.time * 51))
       visor.updateMatrixWorld()
     }
     deck.frame({
       camera: visor,
+      lookX,
+      lookY,
       clock: sim.time,
       hp: sim.hp,
       alert: !!sim.warning,

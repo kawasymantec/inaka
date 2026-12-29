@@ -485,3 +485,23 @@
     display: none;
   }
 }
+#hakuji .hk-duel .hk-recenter {
+  position: absolute;
+  top: calc(var(--hj-top) + 49px);
+  right: var(--hj-edge);
+  padding: 6px 12px;
+  min-height: 38px;
+  background: #091a2cd9;
+  color: #adf3ff;
+  border: 1px solid #79d7ee77;
+}
+#hakuji .hk-duel:not([data-mode='fight']) .hk-recenter {
+  display: none;
+}
+@media (max-width: 700px) and (orientation: portrait), (max-width: 505px) {
+  #hakuji .hk-duel .hk-recenter {
+    top: calc(var(--hj-top) + 50px);
+    right: calc(var(--hj-edge) + 90px);
+    min-height: 42px;
+  }
+}
