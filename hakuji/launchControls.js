@@ -3,7 +3,13 @@ import { buildPod } from './pod.js'
 import { pilotLook } from './pilotLook.js'
 import { createFlightDeck } from './visor.js'
 import { createVisorView } from './visorView.js'
-import { ascent, release, shaftDepth } from './launchMotion.js'
+import {
+  ascent,
+  ignition,
+  overhead,
+  release,
+  shaftDepth,
+} from './launchMotion.js'
 
 const { clamp, smoothstep, lerp } = T.MathUtils
 const strokeTime = 1.35
@@ -164,8 +170,8 @@ export function launchControls({
   function live(time, dt) {
     const onboard = transfer
       ? time >= 8.95 && time < 10.85
-      : (time >= 5.79 && time < 7.81) ||
-        (time >= release - 0.79 && time < release + 1.78)
+      : (time >= ignition - 0.21 && time < ignition + 1.81) ||
+        (time >= release - 0.79 && time < overhead)
     if (onboard === ui.hidden) visible(onboard)
     if (!onboard) return false
     const aspect = innerWidth / innerHeight

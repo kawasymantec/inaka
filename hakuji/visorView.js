@@ -2,7 +2,7 @@ import * as T from 'three'
 import { group, rig, random } from './modelParts.js'
 import { inspectionArms } from './models.js'
 import { crosshead } from './liftSilo.js'
-import { surfaceTime } from './launchMotion.js'
+import { ignition, surfaceTime } from './launchMotion.js'
 import { releaseSet } from './releaseSet.js'
 
 const { PI, sin, cos, exp } = Math,
@@ -428,10 +428,10 @@ function launchView(camera, mecha, beast) {
   const focus = new T.Vector3()
   return ({ lift: time = 0, lookX = 0, lookY = 0, aspect = 1 }) => {
     const t = surfaceTime(time)
-    const rise = S(time, 5.89, 6.96),
+    const rise = S(time - ignition, -0.11, 0.96),
       air = S(t, 6.24, 6.98)
     const shake =
-      exp(-Math.abs(time - 6.047) * 5) * 0.057 +
+      exp(-Math.abs(time - ignition - 0.047) * 5) * 0.057 +
       sin(S(t, 8.42, 8.83) * PI) * 0.063
     const cameraFov = lerp(73 + rise * 12, 57, air) + 27 * portrait(aspect)
     mecha.anchors.head.localToWorld(camera.position.set(0, 0.028, 1.076))

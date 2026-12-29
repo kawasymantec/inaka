@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import { support } from '../hakuji/support.js'
 import { banks } from '../hakuji/soundBank.js'
 import { theft } from '../hakuji/battleRules.js'
+import {
+  fieldEnd,
+  overhead,
+  ignition,
+  shutters,
+} from '../hakuji/launchMotion.js'
 
 // Advance simulation time only. Inputs go through the same DOM pointers,
 // ray tests, keyboard listeners and collision routines as the deployed game.
@@ -390,10 +396,14 @@ await playTest(
     await tap('.hj-skip')
     await phase('up')
     assert.equal(await page.evaluate(() => window.bgm.at(-1)[0]), 98)
-    await at(4.5)
+    await at(shutters[1].open + 0.4)
     await snap('field')
     await press('e')
-    await at(2.86)
+    await at(fieldEnd - shutters[1].open - 0.58)
+    await phase('up')
+    await visor(false)
+    await snap('shaft-open')
+    await at(0.69)
     await hold('clearance')
     await snap('permission')
     await at(6.11)
@@ -415,10 +425,13 @@ await playTest(
     await at(1.46)
     await visor(false)
     await snap('shaft')
-    await at(3.04)
+    await at(overhead - ignition - 3.4)
     await visor(true)
     await snap('up')
-    await at(3.35)
+    await at(0.95)
+    await visor(false)
+    await snap('shaft-sealing')
+    await at(3.25)
     await phase('fight')
     await playing(99)
     await music('crisis')

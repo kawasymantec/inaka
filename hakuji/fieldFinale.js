@@ -2,8 +2,6 @@ import { Vector3, MathUtils } from 'three'
 import { clash, crossfire, front, pressure } from './crossfire.js'
 import { beam } from './fieldGate.js'
 import { fracture, wave, sheath, splinters, plasma } from './victoryFX.js'
-import { doors, pit, spray } from './liftSilo.js'
-import { rig, random } from './modelParts.js'
 const { sin, cos, PI, max, exp } = Math,
   { smoothstep: S, clamp } = MathUtils
 const blue = [0x32c3ff, 0x083047, 0x587a8b, 0xa7e4ff]
@@ -43,23 +41,6 @@ function rupture(gate) {
     })
   }
 }
-function riceDoors(scene, arena) {
-  const deck = rig(null, '水田・格納庫上扉')
-  scene.add(deck.root)
-  deck.root.position.z = 20
-  const rng = random(232),
-    args = { ...deck, lamp: () => {}, arena, random: rng }
-  const leaves = doors(args),
-    braces = pit(args),
-    water = spray(deck.root, rng)
-  deck.done()
-  braces(5)
-  return (t) => {
-    const clock = 3.94 - 2.17 * clamp((t - 0.28) / 2.57, 0, 1)
-    leaves(clock)
-    water(clock, t)
-  }
-}
 
 export function victory({
   scene,
@@ -88,8 +69,7 @@ export function victory({
     shock = wave(scene),
     echo = wave(scene)
   const tide = wave(scene, true),
-    split = rupture(gate),
-    cover = riceDoors(scene, arena)
+    split = rupture(gate)
   const farms = arena.homes.filter(
     (b) => b.age >= 0 || b.z === -5 || b.z === 22 || b.z === 24,
   )
@@ -108,7 +88,6 @@ export function victory({
       if (restore) arena.restore(b, clamp((t - arrive) / 1.33, 0, 1))
       else arena.debris(b, shot || fire ? 1 : 0)
     }
-    cover(n === 65 ? t : 0)
     mecha.root.visible = shot || fire
     monster.root.visible = shot && t < clash.pierce + 1.07
     if (!shot) counter()
@@ -434,21 +413,26 @@ export function victory({
           48 - 6 * f,
           0.96,
         )
-        fx.burst((t - 2.84) * 1.23, 0, 0.19, 20, 0.24, blue, 0xccf3ff)
-        bloom(tmp.set(0, -1.2, 20), 8, 0x42baff, 54 * (1 - S(t, 1.48, 2.83)))
-        shake(t - 2.85, 0.071)
-        const ripple = max(0, t - 2.84)
+        // The last of the restoration wave crosses the sealed rice field.
+        const ripple = max(0, t - 0.36)
+        bloom(
+          tmp.set(0, 0.38, 20),
+          4.1,
+          0x90dfff,
+          12 * (1 - S(t, 0.38, 1.94)),
+          0.3 * (1 - S(t, 0.46, 1.61)),
+        )
         shock(
           tmp.set(0, 0.054, 20),
-          ripple * 3.17,
-          0.87 * (1 - S(ripple, 0.11, 0.86)),
+          ripple * 4.23,
+          0.66 * (1 - S(ripple, 0.64, 1.85)),
           0xc2f9ff,
           -PI / 2,
         )
         echo(
           tmp.set(0.21, 0.053, 21.61),
-          max(0, t - 3.8) * 1.86,
-          0.32 * (1 - S(t, 3.86, 4.31)),
+          max(0, t - 2.91) * 1.86,
+          0.32 * (1 - S(t, 3.02, 4.31)),
           0xa7ddff,
           -PI / 2,
         )

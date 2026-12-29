@@ -299,6 +299,7 @@ export function createArena(
   scene,
   {
     launch = false,
+    detailedPaddy = launch,
     invasion = false,
     news = false,
     thunder,
@@ -366,7 +367,7 @@ export function createArena(
   }
   const travel = { value: 0 },
     seamLight = { value: 0 }
-  if (launch) paddyLight(water, travel, weather.uniforms, seamLight)
+  if (detailedPaddy) paddyLight(water, travel, weather.uniforms, seamLight)
   const tile = new T.PlaneGeometry()
   function floor(x, z, w, d, mat, y = 0) {
     const part = new T.Mesh(tile, mat)
@@ -394,10 +395,19 @@ export function createArena(
   split(242, 242, 0, -0.11, ground)
   split(52, 46, 14, 0, water)
   floor(0, -15, 157, 9, water, -0.023)
-  const crops = rice(scene, launch, rnd, clock, weather)
-  const plant = launch
-    ? launchRice(scene, clock, weather.uniforms, travel, riceMaterial)
+  const crops = rice(scene, detailedPaddy, rnd, clock, weather)
+  const plant = detailedPaddy
+    ? launchRice(scene, clock, weather.uniforms, riceMaterial)
     : null
+  // On the victory pass the surface has already closed. Retain the close
+  // rice rows without rebuilding the launch shaft or cutting the water.
+  if (plant && !launch) {
+    const field = new T.Group()
+    field.position.z = 20
+    scene.add(field)
+    plant(field, -1)
+    plant(field, 1)
+  }
   const blocks = [],
     homes = []
   const blank = new T.Object3D()

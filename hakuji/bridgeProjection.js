@@ -31,7 +31,7 @@ function readout(id, progress, relay, alarm, status) {
       return relay >= support.disabled
         ? ['FAULT', 'BARREL OFFLINE', 0, 1]
         : ['ONLINE', 'TWIN CANNON', 1, 1]
-    if (id === 35) return ['OPEN', 'HATCH  01', 1, 1]
+    if (id === 35) return ['SEALED', 'HATCH  01', 0, 1]
   }
   if (id === 32) return ['0' + progress + ' / 04', 'TEAM LINK', progress / 4, 1]
   if (id === 33) return ['31.2 MPa', 'KNEE   L + R', 0.78, progress]

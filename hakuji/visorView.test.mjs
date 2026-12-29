@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createVisorView } from './visorView.js'
+import { ignition, release } from './launchMotion.js'
 
 test('格納庫のカメラは全天周を見渡せるが、拘束解除とレバー操作までは前進しない', () => {
   const map = new T.Texture()
@@ -56,13 +57,13 @@ test('射出時の視点は頭部に固定し、縦横とも上昇中の照準�
   assert.equal(view.scene, scene)
   for (const aspect of [0.48, 1.78]) {
     head.position.set(0, -100, 20)
-    view.frame({ aspect, lift: 7.53 })
+    view.frame({ aspect, lift: ignition + 1.53 })
     assert.ok(camera.getWorldDirection(new T.Vector3()).y > 0.9)
     const sky = new T.Vector3(0, 0, 20).project(camera)
     assert.ok(Math.abs(sky.y) < 0.6, '縦坑の出口は地上へ出る前から画面内')
     for (const [h, z, t] of [
-      [7, 20, 11.26],
-      [11.7, 15.6, 12.1],
+      [7, 20, release + 0.76],
+      [11.7, 15.6, release + 1.6],
     ]) {
       head.position.set(0, h, z)
       view.frame({ aspect, lift: t })

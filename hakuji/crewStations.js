@@ -378,7 +378,7 @@ function lock(k) {
   cylinder(beacon, 0xa62a17, 0, -0.007, 0, 0.081, 0.191, 0.082)
   block(beacon, red, 0, 0, 0.069, 0.114, 0.159, 0.035)
   const flash = k.glow(beacon, 0, 0, 0.091, 0.79, 0.69, 0xff3212, 0.5)
-  return (t, d, frame, n, clock, speaking, accent, relay) => {
+  return (t, d, frame, n, clock, speaking, accent) => {
     const scan =
       n === 31
         ? smoothstep(clock, 2.62, 3.87) - smoothstep(clock, 5.99, 6.72)
@@ -386,11 +386,7 @@ function lock(k) {
     // Sayo grips the bar on standby. Wait for the command after Hakuji
     // reaches the platform before pulling, even if earlier cuts were skipped.
     const opening = n === 39
-    const stroke = opening
-      ? t - dispatch.pull
-      : n >= 40 || relay != null
-        ? 2
-        : -1
+    const stroke = opening ? t - dispatch.pull : n === 40 ? 2 : -1
     const pull = smoothstep(stroke, 0, dispatch.detent - dispatch.pull)
     const brace =
       smoothstep(stroke, -0.43, 0.02) - smoothstep(stroke, 0.05, 0.65)

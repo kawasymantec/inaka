@@ -235,6 +235,10 @@ try {
     if (handle.rotation.x !== standby) throw Error('Early hatch release')
     session.crew.frame(40, 0, frames[40][0])
     if (handle.rotation.x > -0.4) throw Error('Hatch closed on skip')
+    const opened = projections[3].version
+    session.crew.frame(35, 1.01, 2, 0, 4.97)
+    if (handle.rotation.x !== standby || projections[3].version === opened)
+      throw Error('Hatch control still open during support fire')
     session.crew.frame(33, 1.6, 3, 0, 26)
     const ok = projections[1].version
     const green = sources[1].color.clone()

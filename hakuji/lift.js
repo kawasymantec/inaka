@@ -20,7 +20,17 @@ import { buildRoute, buildTransfer, transferEnd } from './liftRoute.js'
 import { armSolver } from './crewHands.js'
 import { lapCloth } from './ejectionSeat.js'
 import { buildSilo } from './liftSilo.js'
-import { release, impact, launchEnd } from './launchMotion.js'
+import {
+  fieldEnd,
+  ignition,
+  release,
+  impact,
+  launchEnd,
+  paddy,
+  shutters,
+  unsealTime,
+  sealTime,
+} from './launchMotion.js'
 
 const { sin } = Math
 const { smoothstep } = T.MathUtils
@@ -267,12 +277,11 @@ export function createLift({
   context.done()
   // The set and the machine stay resident through each input hold.
   // Ground interlock, command authorization and pilot input are separate.
-  const haltAt = transfer ? 6.5 : 3.99
+  const haltAt = transfer ? 6.5 : fieldEnd
   let controls,
     command,
     onboard = false
-  let hold = 'approach',
-    reveal = 0
+  let hold = 'approach'
   const interactive = (transfer || up) && !!host
   function changeHold(next) {
     hold = next
@@ -310,24 +319,42 @@ export function createLift({
   const cues = up
     ? [
         [0, 'lock'],
-        [1.86, 'engine', ''],
-        [2.37, 'hiss'],
-        [4.08, 'lock'],
-        [4.45, 'hiss'],
-        [5.39, 'bell'],
-        [5.93, 'catapult', 'ハル「白磁一号、発進！」'],
-        [6.48, 'hiss'],
-        [7.18, 'rattle', undefined, 0.94, -0.5],
-        [7.87, 'rattle', '', 0.87, 0.5],
-        [8.48, 'rattle', undefined, 0.87, -0.5],
-        [9.1, 'rattle', undefined, 0.8, 0.5],
+        [paddy.lower, 'servo'],
+        [paddy.down, 'lock', undefined, 0.7],
+        [paddy.slide, 'engine', ''],
+        [paddy.slide + 0.3, 'splash', undefined, 0.54],
+        [paddy.open, 'hiss', undefined, 0.78],
+        ...shutters.flatMap(({ open }, i) => [
+          [
+            open,
+            i === 1 ? 'servo' : 'slide',
+            undefined,
+            0.88,
+            i === 1 ? 0.28 : -0.16,
+          ],
+          [open + unsealTime, i === 2 ? 'seal' : 'lock', undefined, 0.83],
+        ]),
+        [fieldEnd + 0.08, 'lock'],
+        [fieldEnd + 0.45, 'hiss'],
+        [ignition - 0.61, 'bell'],
+        [ignition - 0.07, 'catapult', 'ハル「白磁一号、発進！」'],
+        [ignition + 0.48, 'hiss'],
+        [ignition + 1.18, 'rattle', undefined, 0.94, -0.5],
+        [ignition + 1.87, 'rattle', '', 0.87, 0.5],
+        [ignition + 2.48, 'rattle', undefined, 0.87, -0.5],
+        [ignition + 3.1, 'rattle', undefined, 0.8, 0.5],
         [release - 0.35, 'hiss'],
         [release, 'rush'],
         [release + 0.29, 'splash', undefined, 0.75],
+        [shutters[2].close, 'slide', undefined, 0.69],
+        [shutters[2].close + sealTime, 'lock', undefined, 0.74, -0.27],
+        [shutters[1].close + sealTime, 'lock', undefined, 0.79, 0.27],
         [impact - 0.35, 'strain', undefined, 0.55],
+        [shutters[0].close + sealTime, 'seal', undefined, 0.68],
         [impact, 'touchdown', ''],
-        [impact + 0.69, 'servo', undefined, 0.82, -0.29],
-        [impact + 1.14, 'lock', undefined, 0.8, 0.26],
+        [paddy.return, 'slide', undefined, 0.7],
+        [paddy.raise, 'servo', undefined, 0.82, -0.29],
+        [paddy.flush, 'lock', undefined, 0.8, 0.26],
       ]
     : transfer
       ? [
@@ -430,25 +457,13 @@ export function createLift({
         if (controls.manual(dt)) {
           changeHold('moving')
           fx?.ambience('bay')
-          // Cut directly from the launch button to the foot clamps. The
-          // exterior camera was still looking down into the open field.
-          if (up) {
-            time = 4
-            stage(time, 0)
-          }
           onboard = false
         }
         return
       }
       time += dt
-      if (interactive && hold === 'approach' && time >= haltAt) {
-        // Hold on the open field so the mouth of the launch shaft is
-        // clearly visible before the cut back to the command bridge.
-        if (up && reveal < 1.25) {
-          reveal += dt
-          time = haltAt
-        } else return stopForPilot()
-      }
+      if (interactive && hold === 'approach' && time >= haltAt)
+        return stopForPilot()
       while (cue < cues.length && time >= cues[cue][0]) {
         const [at, sound, text, level, pan] = cues[cue++]
         if (up && at === release) fx?.ambience('storm')
@@ -456,12 +471,6 @@ export function createLift({
         if (text !== undefined) caption(text)
       }
       stage(time, dt)
-      if (up && reveal > 0 && hold === 'approach') {
-        // Keep the aerial camera drifting over the open shaft.
-        camera.position.y += reveal * 0.46
-        camera.position.z -= reveal * 1.38
-        camera.lookAt(0, -0.73, 20)
-      }
       giant?.draw(time)
       if (controls) onboard = controls.live(time, dt)
       if (time >= (up ? launchEnd : transfer ? transferEnd + 1.68 : docked)) {

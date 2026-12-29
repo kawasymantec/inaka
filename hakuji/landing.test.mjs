@@ -3,6 +3,16 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createLift } from './lift.js'
 import { createMecha } from './models.js'
+import {
+  ignition,
+  shutters,
+  launchEnd,
+  impact,
+  release,
+  carriageHeight,
+  ascent,
+  sealTime,
+} from './launchMotion.js'
 
 test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開始時の構えにつなぐ', (t) => {
   t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture())
@@ -38,7 +48,7 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
     return frames
   }
   const cage = clip.scene.getObjectByName('白磁一号／射出台')
-  clip.update(6)
+  clip.update(ignition)
   assert.equal(machine.position.y, -140)
   let y = -140
   for (let i = 1; i <= 18; i++) {
@@ -50,7 +60,22 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
   assert.equal(y, -14)
   clip.update(1.05)
   assert.ok(machine.position.y > 0 && cage.position.y < 0)
-  clip.update(1.44)
+  const gates = shutters.map((_, i) =>
+    clip.scene.getObjectByName('発進口／第' + (i + 1) + '隔壁'),
+  )
+  const gap = (gate) =>
+    gate.children[1].position.x - gate.children[0].position.x
+  assert.ok(gates.every((g) => gap(g) > 9))
+  const next = shutters[2].close - release - 1.05
+  clip.update(next)
+  assert.ok(cage.position.y < shutters[2].y - 0.6, '射出台も下段隔壁を通過した')
+  assert.ok(
+    soles().every((p) => p.y > 0),
+    '両足が地上に抜けた後に閉め始める',
+  )
+  assert.ok(gates.every((g) => gap(g) > 9))
+  clip.update(1.44 - next)
+  assert.ok(gates.every((g) => gap(g) < 1e-6))
   assert.ok(soles().every((p) => p.y > 0.05))
   assert.ok(!sounds.includes('touchdown'))
   clip.update(0.01)
@@ -89,7 +114,19 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
   }
   clip.update(1e-6)
   assert.ok(ended)
-  assert.deepEqual(sounds.slice(-3), ['touchdown', 'servo', 'lock'])
+  assert.deepEqual(sounds.slice(-5), [
+    'seal',
+    'touchdown',
+    'slide',
+    'servo',
+    'lock',
+  ])
+  assert.equal(launchEnd - impact, 2)
+  for (const side of ['左', '右']) {
+    const tray = clip.scene.getObjectByName('発進口／水田' + side)
+    assert.equal(tray.position.length(), 0)
+    assert.ok(tray.visible)
+  }
   assert.equal(sounds.filter((s) => s === 'touchdown').length, 1)
   const idle = createMecha(null)
   idle.root.position.set(0, 0, 12)
@@ -104,4 +141,15 @@ test('白磁一号は両足で接地し、膝と腰で受けてから戦闘開�
       '戦闘開始と同じ姿勢',
     )
   })
+})
+
+test('射出台は下段の閉鎖前に退避し、機体は閉鎖中に水面より高い', () => {
+  for (const { y, close } of shutters) {
+    for (let i = 0; i <= 60; i++) {
+      const time = close + (sealTime * i) / 60
+      const { height } = ascent(time)
+      assert.ok(carriageHeight(time, height) < y - 0.6)
+      assert.ok(height > 0)
+    }
+  }
 })

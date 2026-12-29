@@ -4,7 +4,15 @@ import { group } from './modelParts.js'
 import {
   shaftDepth,
   ascent,
+  fieldEnd,
+  ignition,
+  impact,
+  overhead,
+  paddy,
   release,
+  shutters,
+  unsealTime,
+  sealTime,
   surfaceTime,
   carriageHeight,
 } from './launchMotion.js'
@@ -17,14 +25,112 @@ const deck = 0x515c69,
   brass = 0xc78b38,
   amber = -0xffaa43
 
+// All leaves are built along local X. Turning the whole cassette also
+// turns its split line, slide rails, seals, hazard paint and edge lamps.
+function bulkheads({ root, box, cylinder }) {
+  const pairs = shutters.map(({ axis, y }, index) => {
+    const frame = group(root, 0, y, 0)
+    frame.name = '発進口／第' + (index + 1) + '隔壁'
+    if (axis === 'z') frame.rotation.y = -PI / 2
+    const light = index === 1 ? -0x6bd9ff : amber
+    const face = [0x606c76, 0x374b62, 0x48535f][index]
+    return sides.map((k) => {
+      // A pocket at each end, with the bright leading edge still visible
+      // when the doors are locked back. Keep the central 9 m clear.
+      box(frame, black, 4.92 * k, 0, 0, 0.2, 0.8, 10)
+      for (const s of sides) {
+        box(frame, steel, 4.78 * k, 0.34 * s, 0, 0.32, 0.1, 9.76)
+        box(frame, black, 2.43 * k, 0, s * 4.94, 4.86, 0.72, 0.29)
+        box(frame, deck, 2.43 * k, 0.33, s * 4.77, 4.86, 0.087, 0.18)
+        box(frame, light, 2.43 * k, 0.38, s * 4.77, 3.88, 0.018, 0.059)
+      }
+      const leaf = group(frame)
+      box(leaf, 0x101924, 2.5 * k, -0.041, 0, 5, 0.446, 9.53)
+      // Raised armour panels, dark seal, recessed actuator covers.
+      box(leaf, deck, 0.21 * k, 0.012, 0, 0.39, 0.492, 9.52)
+      box(leaf, light, 0.127 * k, 0.26, 0, 0.061, 0.021, 9.18)
+      for (const s of sides) {
+        box(leaf, steel, 0.327 * k, 0.27, s * 2.38, 0.068, 0.038, 4.61)
+        box(leaf, brass, 2.69 * k, 0.219, s * 4.44, 4.47, 0.06, 0.187)
+        for (let j = 0; j < 3; j++) {
+          const z = s * (0.715 + 1.423 * j)
+          box(leaf, face, 2.74 * k, 0.2, z, 4.59, 0.086, 1.377)
+          box(leaf, black, 3.44 * k, 0.249, z, 2.31, 0.025, 0.94)
+          box(leaf, deck, 3.44 * k, 0.257, z, 2.14, 0.028, 0.78)
+          for (const x of [0.65, 2.06, 4.72])
+            cylinder(
+              leaf,
+              steel,
+              x * k,
+              0.245,
+              z + s * 0.51,
+              0.052,
+              0.041,
+              0.052,
+              null,
+              6,
+            )
+          for (let i = 0; i < 3; i++)
+            box(
+              leaf,
+              0x18222c,
+              (3.89 + 0.183 * i) * k,
+              0.276,
+              z,
+              0.096,
+              0.018,
+              0.62,
+            )
+          box(leaf, light, 0.005 * k, -0.037, z, 0.01, 0.102, 0.84)
+        }
+        // Double chevrons point away from the centre in the direction of travel.
+        for (const x of [0.98, 1.55]) {
+          const rot = [0, -k * s * 0.56, 0]
+          box(leaf, black, x * k, 0.252, s * 0.57, 0.348, 0.035, 1.448, rot)
+          box(leaf, brass, x * k, 0.274, s * 0.57, 0.211, 0.022, 1.36, rot)
+        }
+        for (let i = 0; i < 6; i++)
+          box(
+            leaf,
+            brass,
+            0.763 * k,
+            0.252,
+            s * (1.81 + 0.414 * i),
+            0.55,
+            0.022,
+            0.177,
+            [0, -0.53 * k * s, 0],
+          )
+      }
+      // One, two, three illuminated indices distinguish successive decks.
+      for (let j = 0; j <= index; j++)
+        box(leaf, light, k * (2.9 + j * 0.295), 0.279, 0, 0.141, 0.033, 1.44)
+      return leaf
+    })
+  })
+  return (time) => {
+    shutters.forEach(({ open, close }, i) => {
+      const travel =
+        4.65 *
+        (smoothstep(time, open, open + unsealTime) -
+          smoothstep(time, close, close + sealTime))
+      pairs[i][0].position.x = -travel
+      pairs[i][1].position.x = travel
+    })
+  }
+}
+
 // Each moving panel carries the crop and water together. The gap below
 // is cut into the same field and sky used by the playable battle.
-export function doors({ root, arena, box, lamp }) {
+export function doors(parts) {
+  const { root, arena, box, lamp } = parts
+  const moveShutters = bulkheads(parts)
   const topPlane = new T.PlaneGeometry()
   const leaves = []
   const strips = []
   for (const k of sides) {
     const g = group(root)
+    g.name = '発進口／水田' + (k < 0 ? '左' : '右')
     leaves.push(g)
     box(g, black, k * 2.5, -0.364, 0, 5, 0.57, 9.98)
     const top = new T.Mesh(topPlane, arena.water)
@@ -47,22 +153,30 @@ export function doors({ root, arena, box, lamp }) {
     }
     arena.plant(g, k)
   }
-  const seam = group(root)
-  for (let j = 0; j < 13; j++)
-    lamp(seam, 0, 0.018, 0.7 * j - 4, 0.33, 0.083, 0x55c9ff, 0.26)
-  return (t) => {
-    const open = smoothstep(t, 1.77, 3.94) * (1 - smoothstep(t, 7.55, 8.54))
-    for (const [i, k] of sides.entries())
-      leaves[i].position.set(k * open * 5.09, open * 0.089, 0)
-    arena.travel.value = open * 5.09
-    // Reveal the disguised seam only as the two trays are unlocked.
-    const ignited = smoothstep(t, 0.83, 1.52)
+  return (time) => {
+    moveShutters(time)
+    const lowered =
+      smoothstep(time, paddy.lower, paddy.down) -
+      smoothstep(time, paddy.raise, paddy.flush)
+    const open =
+      smoothstep(time, paddy.slide, paddy.open) -
+      smoothstep(time, paddy.return, paddy.shut)
+    const travel = open * 5.09
+    const y = -paddy.depth * lowered
+    for (const [i, k] of sides.entries()) {
+      leaves[i].position.set(k * travel, y, 0)
+      leaves[i].visible = open < 1
+    }
+    arena.travel.value = travel
+    // The marker belongs to the trays, never the standing water outside.
+    const ignited =
+      smoothstep(time, 0.27, 0.7) - smoothstep(time, paddy.raise, paddy.flush)
     for (const strip of strips) {
       strip.visible = ignited > 0
       strip.position.y = -0.047 * (1 - ignited)
     }
     arena.seamLight.value = ignited
-    seam.visible = t > 0.94 && t < 1.83
+    return y
   }
 }
 
@@ -177,19 +291,39 @@ export function pit({ root, box, rod, cylinder, lamp }, entry = false) {
   // storeys and three shaft walls are in view. The gate forms its fourth wall.
   const wallHeight = entry ? 35 : shaftDepth
   const centre = base + wallHeight / 2 - 0.04
+  // Each guide section terminates at a pocket. No rail crosses a shutter.
+  const tracks = entry
+    ? [[base, base + wallHeight]]
+    : shutters.map(({ y }, i) => [
+        shutters[i + 1] ? shutters[i + 1].y + 0.49 : base,
+        y - 0.49,
+      ])
   for (let j = 0; j < 4; j++) {
     if (entry && j === 2) continue
     const g = group(root)
     g.rotation.y = (j * PI) / 2
     box(g, 0x0a1120, 0, centre, -5.18, 10.2, wallHeight, 0.34)
+    if (!entry) {
+      box(g, black, 0, -0.147, -5, 10, 0.24, 0.12)
+      box(g, deck, 0, -0.327, -4.994, 10, 0.13, 0.09)
+      for (let i = -4; i <= 4; i++) {
+        box(g, 0x384858, i, -0.625, -5.004, 0.969, 0.42, 0.063)
+        box(g, i % 2 ? amber : -0xb3dfee, i, -0.592, -4.962, 0.54, 0.071, 0.03)
+      }
+    }
     for (const k of sides) {
-      box(g, deck, 3.73 * k, centre, -4.86, 0.351, wallHeight, 0.378)
-      cylinder(g, 0xacbac4, 3.73 * k, centre, -4.6, 0.093, wallHeight)
-      box(g, black, 2.36 * k, centre, -4.85, 0.44, wallHeight, 0.29)
-      box(g, -0x3487ab, 2.36 * k, centre, -4.69, 0.055, wallHeight, 0.02)
+      for (const [low, high] of tracks) {
+        const railCentre = (high + low) / 2,
+          rails = high - low
+        box(g, deck, 3.73 * k, railCentre, -4.86, 0.351, rails, 0.378)
+        cylinder(g, 0xacbac4, 3.73 * k, railCentre, -4.6, 0.093, rails)
+        box(g, black, 2.36 * k, railCentre, -4.85, 0.44, rails, 0.29)
+        box(g, -0x3487ab, 2.36 * k, railCentre, -4.69, 0.055, rails, 0.02)
+      }
       const doorway = entry && ((j === 1 && k < 0) || (j === 3 && k > 0))
-      for (let h = entry ? ribs - 10 : 0; h < ribs; h++) {
+      for (let h = entry ? ribs - 10 : 1; h < ribs; h++) {
         const y = (-(h + 0.48) * shaftDepth) / ribs
+        if (shutters.some((gate) => Math.abs(y - gate.y) < 0.86)) continue
         const gate = h % 4 === 0
         if (k > 0) box(g, deck, 0, y, -4.961, 9.91, gate ? 0.43 : 0.203, 0.173)
         const c = gate ? amber : -0x94e6ff
@@ -219,6 +353,8 @@ export function pit({ root, box, rod, cylinder, lamp }, entry = false) {
             (k * PI) / 4,
             0,
           ])
+          if (shutters.some((gate) => Math.abs(y + 1.22 - gate.y) < 0.86))
+            continue
           box(g, c, k * 0.32, y + 1.22, -4.94, 0.718, 0.153, 0.064, [
             0,
             0,
@@ -311,7 +447,7 @@ export function pit({ root, box, rod, cylinder, lamp }, entry = false) {
 }
 
 // Hundreds of changing water paths, batched into one instanced mesh.
-export function spray(root, random, feet) {
+function spray(root, random, feet) {
   const N = 1576
   const mat = new T.MeshBasicMaterial({
     color: 0xcdeaff,
@@ -332,21 +468,22 @@ export function spray(root, random, feet) {
     w: random(),
   }))
   const tap = new T.Object3D()
-  const marks = feet?.map(() => new T.Vector3())
-  // During closure the hatch clock reverses while the stream keeps falling.
-  return (t, flowTime = t) => {
+  const marks = feet.map(() => new T.Vector3())
+  return (time, t, travel, waterY) => {
     // Reuse the launch spray for the two separate impacts in the paddy.
     // Project the actual sole positions into the water tray's local frame.
-    const splash = feet && t >= 8.5
-    rain.visible = t > 1.83 && t < (splash ? 9.53 : 8.98)
+    const splash = time >= impact
+    const spill =
+      smoothstep(time, paddy.slide, paddy.slide + 0.31) *
+      (1 - smoothstep(time, paddy.open - 0.3, paddy.open + 0.23))
+    rain.visible = spill > 0 || (t > 6.31 && t < 9.53)
     if (!rain.visible) return
     if (splash)
       feet.forEach((foot, i) =>
         root.worldToLocal(foot.getWorldPosition(marks[i])),
       )
-    mat.opacity = splash ? 0.157 : 0.33
-    const start = smoothstep(t, 1.77, 3.94),
-      burst = t > 6.32
+    mat.opacity = splash ? 0.157 : spill ? 0.23 * spill : 0.33
+    const burst = t > 6.31
     const end = smoothstep(t, 7.48, 8.87)
     for (let i = 0; i < N; i++) {
       const { k, z, s, r, v, w } = drops[i]
@@ -369,14 +506,15 @@ export function spray(root, random, feet) {
         tap.rotation.z = k * (a - 0.74)
         tap.scale.set(r, r * Math.max(0.25, 1 + 2 * (1 - a)), r)
       } else {
-        const a = (s + flowTime * (0.94 + 0.39 * v)) % 1
+        // Break the sheet up against the first closed shutter, not through it.
+        const a = (s + time * (1.82 + 0.64 * v)) % 1
         tap.position.set(
-          k * (start * 4.961 - a * (2.2 + w)),
-          0.014 - a * a * 14,
-          z + 0.3 * sin(7 * a),
+          k * (travel - a * (0.64 + w)),
+          waterY - a * a * 0.86,
+          z + 0.17 * sin(7 * a),
         )
-        tap.rotation.z = (-k * 0.059) / (a + 0.076)
-        tap.scale.set(r, r * (12 + 30 * a), r)
+        tap.rotation.z = (-k * 0.24) / (a + 0.19)
+        tap.scale.set(r, r * (1.7 + 3.4 * a), r)
       }
       if (!splash) tap.scale.multiplyScalar(1 - end)
       tap.updateMatrix()
@@ -415,9 +553,14 @@ export function buildSilo(p) {
   return (time, dt) => {
     const t = surfaceTime(time)
     const { height } = ascent(time)
-    open(t)
+    const waterY = open(time)
     braces(t, carriageHeight(time, height))
-    const inside = smoothstep(time, 3.88, 4) * (1 - smoothstep(height, -26, -5))
+    const downShaft = smoothstep(
+      time,
+      shutters[0].open + 0.31,
+      shutters[1].open,
+    )
+    const inside = downShaft * (1 - smoothstep(height, -26, -5))
     scene.fog.color.lerpColors(fogColor, underground, inside)
     scene.fog.density = lerp(fogDensity, 0.015, inside)
     // The impact travels up through the knees, then the torso, while
@@ -442,15 +585,22 @@ export function buildSilo(p) {
       progress: smoothstep(t, 5.89, 8.91),
       power: 1,
     })
-    water(t, time)
+    water(time, t, arena.travel.value, waterY)
     beast.root.visible = t >= 6.22
     beast.update(dt, { action: 'idle' })
-    flare.visible = time >= 5.34 && time < 6
+    flare.visible = t >= 5.34 && time < ignition
     flare.scale.y = 0.21 + 0.16 * sin(PI * smoothstep(t, 5.39, 5.91))
-    light.position.y = height + 3 + 6 * smoothstep(t, 4.84, 5.07)
+    const lowerView =
+      downShaft * (shutters[0].y - shutters[1].y) +
+      smoothstep(time, shutters[1].open + 0.31, shutters[2].open) *
+        (shutters[1].y - shutters[2].y)
+    light.position.y =
+      time < fieldEnd
+        ? 2 - lowerView
+        : height + 3 + 6 * smoothstep(t, 4.84, 5.07)
     light.intensity =
       (29 +
-        sin(PI * smoothstep(time, 5.57, 6.56)) * 87 +
+        sin(PI * smoothstep(time - ignition, -0.43, 0.56)) * 87 +
         17 * inside * (1 + cos((height * PI) / 7))) *
       (1 - smoothstep(t, 6.29, 7.12))
     const narrow = T.MathUtils.clamp(
@@ -458,26 +608,45 @@ export function buildSilo(p) {
       0,
       1,
     )
-    if (t < 2) {
+    const portraitPullback = Math.max(0, 0.62 / (innerWidth / innerHeight) - 1)
+    if (time < paddy.lower) {
       setCamera(
         0.034,
-        0.217 + smoothstep(t, 1, 2) * 0.52,
-        24.32 - t * 1.4,
+        0.29 + 0.38 * smoothstep(time, 0, paddy.lower),
+        24.32 - time * 1.4,
         0,
         0.225,
         15,
         58,
       )
-    } else if (t < 4) {
-      const rise = smoothstep(t, 1.82, 4)
+    } else if (time < paddy.open) {
+      // Keep the fixed rim in frame as a height reference before sliding.
+      const rise = smoothstep(time, paddy.lower, paddy.open)
       setCamera(
-        3.2 * rise,
-        7.5 + 9.54 * rise,
-        25.18 + 3.73 * rise,
+        4.4 - 2.8 * rise,
+        7.8 + 6.8 * rise + 2.8 * narrow + 7 * portraitPullback,
+        30.6 - 3.4 * rise + 1.4 * narrow + 6 * portraitPullback,
         0,
-        -0.73,
+        -0.45,
         20,
-        55,
+        56 - 8 * rise,
+      )
+    } else if (time < fieldEnd) {
+      // Drop through each opening, keeping the next pair facing the same
+      // screen axes. When the last pair slides away we see down to the bay.
+      const f = smoothstep(time, paddy.open, fieldEnd)
+      const plunge = smoothstep(time, shutters[2].open + 0.33, fieldEnd)
+      const eyeY =
+        12.9 + 4.7 * narrow + 4.5 * portraitPullback - lowerView - 7.9 * plunge
+      setCamera(
+        0.25 * (1 - f),
+        eyeY,
+        21.56 - 1.21 * f,
+        0,
+        eyeY - 15,
+        20,
+        52 + 12 * plunge,
+        -0.047 + 0.146 * f,
       )
     } else if (t < 5) {
       setCamera(
@@ -502,7 +671,7 @@ export function buildSilo(p) {
     } else if (time < release) {
       // From the lip of the shaft the tiny lamps on the helmet rise
       // through a hundred metres of alternating cyan and amber steel rings.
-      const u = smoothstep(time, 7.76, 9.67)
+      const u = smoothstep(time - ignition, 1.76, 3.67)
       setCamera(
         1.42 - u * 2.41,
         -1.24,
@@ -512,6 +681,18 @@ export function buildSilo(p) {
         20,
         55 - 27 * u,
         0.05 - 0.16 * u,
+      )
+    } else if (time >= overhead && time < impact) {
+      // Follow the heels past the lip and look back into the closing shaft.
+      const f = smoothstep(time, overhead, impact)
+      setCamera(
+        -0.6 - 0.36 * f,
+        19.7 - 6.3 * f + 4 * narrow,
+        23.4 + f * 1.3,
+        0,
+        -0.7,
+        18.95 + 0.88 * f,
+        52,
       )
     } else if (t < 8.5) {
       const f = smoothstep(t, 6.34, 7.83)

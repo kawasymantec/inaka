@@ -1,6 +1,6 @@
 // Same tillering habit and planting pitch as riceLeaves.js / irrigation.js.
 // Fit whole rows to the two 5 m trays. Keep a fixed root in tray space,
-// while the wind and the shadow of a sliding lid move in world space.
+// while the wind moves in world space. The trays park below the standing crop.
 import * as T from 'three'
 import { random } from './modelParts.js'
 
@@ -58,7 +58,7 @@ function fan(detail) {
   return g
 }
 
-export function launchRice(scene, clock, uniforms, travel, riceMaterial) {
+export function launchRice(scene, clock, uniforms, riceMaterial) {
   const close = fan(true),
     middle = fan(false)
   const mat = riceMaterial(close, clock, uniforms)
@@ -76,9 +76,8 @@ export function launchRice(scene, clock, uniforms, travel, riceMaterial) {
   const shade = mat.onBeforeCompile
   mat.onBeforeCompile = (shader) => {
     shade(shader)
-    shader.uniforms.travel = travel
     shader.vertexShader =
-      'uniform float travel; varying vec4 riceLeaf;\n' +
+      'varying vec4 riceLeaf;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `
@@ -92,11 +91,6 @@ export function launchRice(scene, clock, uniforms, travel, riceMaterial) {
       #include <project_vertex>
       vec2 drift=vec2(.137*wind-.036,.059*wind+.032*wave);
       vec3 bend=vec3(drift.x,-.042*wind*wind,drift.y)*tip*min(.93,position.y*1.39);
-      // Push the standing crop below each moving tray before it passes.
-      if(modelMatrix[3].z==0. && abs(root.z-20.)<5.){
-        float edge=abs(root.x)-5.-travel;
-        bend.y-=1.1*(1.-smoothstep(-.04,.11,edge));
-      }
       mvPosition.xyz+=mat3(viewMatrix)*bend;
       gl_Position=projectionMatrix*mvPosition;
       riceLeaf=vec4(uv,wind,root.x);
@@ -184,7 +178,7 @@ export function paddyLight(water, travel, uniforms, seamLight) {
       if(abs(wet.x)<26.&&wet.z>-9.&&wet.z<37.){
         float t=brookClock;
         vec2 bed=wet.xz-vec2(0.,20.);
-        if(abs(bed.y)<5. && abs(bed.x)<travel+5.)bed.x-=sign(bed.x)*travel;
+        if(abs(bed.y)<5. && abs(bed.x)<5.)bed.x-=sign(bed.x)*travel;
         float gust=sin(dot(bed,vec2(.538,.284))-t*1.86+.79*sin(bed.y*.71-t*.694));
         float a=dot(bed,vec2(25.7,7.49))-3.1*t+.81*gust;
         float b=dot(bed,vec2(16.3,-18.61))-2.34*t;
