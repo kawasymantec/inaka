@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera } from 'three'
 import { battleAudio } from './battleAudio.js'
-import { createCombat } from './battleRules.js'
+import { createCombat, takedown } from './battleRules.js'
 
 function stage() {
   const camera = new PerspectiveCamera()
@@ -28,6 +28,24 @@ function stage() {
   }
   return { sim, audio, notes, advance }
 }
+
+test('投げの接地音と地鳴りが同時に鳴り、踏み直した後で一度だけ吠える', () => {
+  const { sim, notes, advance } = stage()
+  sim.enemy.z = sim.player.z - 7
+  sim.ready = true
+  assert.ok(sim.press('special'))
+  advance(Math.ceil(takedown.end * 60))
+  const beats = notes.filter((n) =>
+    ['land', 'rumble', 'snarl', 'stomp', 'roar'].includes(n.name),
+  )
+  assert.deepEqual(
+    beats.map((n) => n.name),
+    ['land', 'rumble', 'snarl', 'stomp', 'stomp', 'roar'],
+  )
+  assert.equal(beats[0].time, beats[1].time)
+  assert.ok(Math.abs(beats[0].time - takedown.impact) < 1 / 60)
+  assert.ok(Math.abs(beats.at(-1).time - takedown.roar) < 1 / 60)
+})
 
 test('各攻撃の予兆、風切り、被弾はこの順で一度ずつ鳴る', () => {
   const { notes, advance } = stage()

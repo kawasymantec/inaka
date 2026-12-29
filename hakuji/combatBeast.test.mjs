@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
 import { createBeast } from './modelBeast.js'
+import { takedown } from './battleRules.js'
 
 const world = (node) => node.getWorldPosition(new Vector3())
 const low = (node) => new Box3().setFromObject(node, true).min.y
@@ -72,6 +73,65 @@ test('突進・光線・怯み・投げの途中でも足裏、爪と尾が地�
       }
     }
   }
+})
+
+test('投げで左側を下に横転し、腹ばいから両手で体を起こして吠え、構えに戻る', () => {
+  const { root, update, rig } = createBeast()
+  const { impact, rise, unroll, brace, roar, end } = takedown
+  const { skull, torso, jaw, limbs, body } = rig
+  let last = 0
+  const frame = (t) => {
+    update(t - last, {
+      thrown: t,
+      phase: t < impact ? 1 : 2,
+      action: t < impact ? 'stun' : t < rise ? 'fall' : 'roar',
+    })
+    last = t
+    root.updateMatrixWorld(true)
+    const ground = low(root)
+    assert.ok(ground > -0.001, `at ${t}s below ground by ${-ground}m`)
+    if (t >= impact && t <= brace) assert.ok(ground < 0.15)
+    return world(skull).y
+  }
+  const [lower, upper] = limbs
+  const bank = () => new Vector3(1, 0, 0).applyQuaternion(body.quaternion).y
+  frame(impact - 0.26)
+  assert.ok(bank() > 0.55 && bank() < 0.94)
+  for (const t of [impact, rise + 0.15, unroll]) {
+    frame(t)
+    assert.ok(bank() > 0.98)
+    assert.ok(
+      low(skull) < 0.04 && low(lower.arm) < 0.04 && low(lower.ankle) < 0.04,
+    )
+    assert.ok(world(upper.arm).y > world(lower.arm).y + 3)
+    assert.ok(world(upper.ankle).y > world(lower.ankle).y + 3)
+  }
+  for (let t = unroll + 0.05; t < brace; t += 0.05) frame(t)
+  assert.ok(frame(brace) < 1.75 && Math.abs(bank()) < 0.04)
+  const chest = torso.children.find((o) => o.isMesh)
+  assert.ok(low(chest) < 0.05)
+  const contact = limbs.map(({ wrist }) => world(wrist))
+  for (let t = brace; t <= brace + 0.44; t += 0.09) {
+    frame(t)
+    limbs.forEach(({ wrist }, i) => {
+      assert.ok(low(wrist) < 0.01)
+      assert.ok(world(wrist).distanceTo(contact[i]) < 0.001)
+    })
+  }
+  let height = frame(brace + 0.47)
+  assert.ok(height > 2.7 && height < 3.5)
+  for (let t = brace + 0.57; t < roar; t += 0.1) {
+    const y = frame(t)
+    assert.ok(y > height - 0.04 && y < height + 0.7)
+    height = y
+  }
+  assert.ok(frame(roar + 0.27) > 7.4 && jaw.rotation.x > 0.75)
+  frame(end)
+  const joints = [skull, torso, jaw, ...rig.tail, ...limbs.map((l) => l.wrist)]
+  const held = joints.map((node) => node.matrixWorld.clone())
+  update(0, { combat: true, phase: 2 })
+  root.updateMatrixWorld(true)
+  joints.forEach((node, i) => assert.ok(node.matrixWorld.equals(held[i])))
 })
 
 test('振り上げ中の怯みに手首が連続し、戦闘後は映画用の関節に戻る', () => {

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { combatMotion } from './combatBeast.js'
+import { combatMotion, bellow } from './combatBeast.js'
+import { takedown } from './battleRules.js'
 import { group, rig, random, clamp, V, PI, tau } from './modelParts.js'
 
 const night = 0x101424,
@@ -221,12 +222,20 @@ function createDorsalGlass(rand) {
       mesh.castShadow = true
       crowns[j].add(mesh)
     }
-    return function update(phase, count, blast) {
-      charge.value = phase === 2 ? 0.412 + 0.562 * blast : blast * 0.243
+    return function update(phase, count, blast, thrown) {
+      const open =
+        thrown === undefined
+          ? 1
+          : T.MathUtils.smoothstep(thrown, takedown.impact, takedown.brace)
+      charge.value = phase === 2 ? 0.412 * open + 0.562 * blast : blast * 0.243
       ash.value = phase > 2 ? 0.62 : 0
       for (let j = 0; j < crowns.length; j++) {
         const scale =
-          phase === 1 ? 0.914 : phase === 2 && j < count ? 1.138 : 0.61
+          phase === 1
+            ? 0.914
+            : phase === 2 && j < count
+              ? 0.914 + 0.224 * open
+              : 0.61
         // Recede about each cluster's socket, keeping the broken base visible.
         const originY = 4 - j * 1.28,
           originZ = 2.62 - j * 1.74
@@ -1215,14 +1224,24 @@ export function createBeast() {
       boot = value('kick'),
       hurt = value('hit')
     const fall = action === 'fall' ? t : 0
+    const rage = pose.thrown === undefined ? 0 : bellow(pose.thrown)
     const blast =
-      action === 'beam' || action === 'shoot' ? 1 : action === 'charge' ? t : 0
-    const roar = value('roar'),
+      action === 'beam' || action === 'shoot'
+        ? 1
+        : action === 'charge'
+          ? t
+          : 0.69 * rage
+    const roar = pose.thrown === undefined ? value('roar') : rage,
       stun = action === 'stun' ? 1 : 0
     const sway = Math.sin(time * 2.12)
     core(time, blast, roar)
     bright.color.setScalar(0.625 + 0.33 * power + 0.1 * blast)
-    crest(phase === 2 && !weak ? 1 : phase, pose.crystals ?? 3, blast)
+    crest(
+      phase === 2 && !weak ? 1 : phase,
+      pose.crystals ?? 3,
+      blast,
+      pose.thrown,
+    )
     if (pose.combat || pose.thrown !== undefined) {
       fight ??= combatMotion({ body, torso, neck, skull, jaw, tail, limbs })
       fight.frame(pose, time, gait, dt)

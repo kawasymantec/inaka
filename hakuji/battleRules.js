@@ -28,6 +28,16 @@ const dist = (a, b) => hypot(b.x - a.x, b.z - a.z)
 const facing = (a, b) => cos(look(a, b) - a.yaw)
 const move = (a, yaw, length) => shift(a, sin(yaw) * length, cos(yaw) * length)
 export const gateSeconds = 48
+// Seconds from the start of the throw, shared by the rig, camera and audio.
+export const takedown = {
+  release: 0.41,
+  impact: 1.32,
+  rise: 1.57,
+  unroll: 2.23,
+  brace: 3.12,
+  roar: 4.95,
+  end: 6.23,
+}
 export const shockCenter = 4.6
 export const shockRadius = (u) => 1.41 + 52 * (u - 0.5)
 export const cannon = { pilot: 2.42, silence: 3.38, blast: 3.65, end: 6.6 }
@@ -107,7 +117,7 @@ export function createCombat(event = () => {}) {
     cooldown = 1.1,
     iframes = 0,
     chain = 0,
-    throwYaw = 0,
+    flight,
     dashYaw = 0,
     hit = false
   let warningHit = false,
@@ -172,13 +182,29 @@ export function createCombat(event = () => {}) {
       }
       act(player, 'throw', 1.12)
       // Keep the back of the downed beast reachable even after a throw at the boundary.
-      throwYaw = look(player, enemy)
+      let throwYaw = look(player, enemy)
       if (
         Math.abs(enemy.x + sin(throwYaw) * 16) > 31 ||
         enemy.z + cos(throwYaw) * 16 > 25 ||
         enemy.z + cos(throwYaw) * 16 < -24
       ) {
         throwYaw = atan2(-enemy.x, -enemy.z)
+      }
+      const distance = 17 * (takedown.impact - takedown.release)
+      const dx = sin(throwYaw) * distance,
+        dz = cos(throwYaw) * distance
+      const x = enemy.x + dx,
+        z = enemy.z + dz
+      const yaw = atan2(player.x - x, player.z - z)
+      const turn = yaw - enemy.yaw
+      sim.landing = { x, z, yaw }
+      flight = {
+        x: enemy.x,
+        z: enemy.z,
+        yaw: enemy.yaw,
+        dx,
+        dz,
+        turn: atan2(sin(turn), cos(turn)),
       }
       mode('throw')
       event('throw')
@@ -407,25 +433,31 @@ export function createCombat(event = () => {}) {
       return
     }
     if (m === 'throw') {
-      if (t < 0.41) enemy.y = sin((t / 0.41) * PI * 0.5) * 1.25
+      const { release, impact, rise, end } = takedown
+      if (t < release) enemy.y = sin((t / release) * PI * 0.5) * 1.25
       else {
-        const p = Math.min(1, (t - 0.41) / 0.91)
-        enemy.y = 1.25 * (1 - p) + sin(p * PI) * 4.3
-        if (p < 1) move(enemy, throwYaw, dt * 17)
-        if (enemy.y <= 0.38 && sim.phase === 1) {
+        // Land in exactly the same place at any refresh rate. When the throw
+        // turns away from an arena edge, finish the turn before touching down.
+        const u = Math.min(1, (t - release) / (impact - release))
+        enemy.x = flight.x + flight.dx * u
+        enemy.z = flight.z + flight.dz * u
+        enemy.yaw = flight.yaw + flight.turn * smooth(u, 0, 0.91)
+        enemy.y = (1 - u) * (1.25 + 16.5 * u)
+        if (t >= impact && sim.phase === 1) {
           enemy.y = 0
-          act(enemy, 'fall', 0.48)
+          act(enemy, 'fall', rise - impact)
           sim.phase = 2
           sim.boss = 66
           sim.stagger = 0
           sim.ready = false
           event('slam')
         }
-        if (t >= 1.57) {
+        if (t >= rise) {
           player.yaw = look(player, enemy)
-          enemy.yaw = look(enemy, player)
           mode('rise')
-          act(enemy, 'roar', 1.7)
+          sim.elapsed = t - rise
+          act(enemy, 'roar', end - rise)
+          enemy.progress = sim.elapsed / enemy.duration
           act(player, 'idle')
         }
       }
@@ -433,7 +465,7 @@ export function createCombat(event = () => {}) {
     }
     if (m === 'rise' || m === 'gate') {
       if (m === 'gate' && t >= theft.release) sim.phase = 3
-      if (t > (m === 'rise' ? 2.27 : theft.end)) {
+      if (t >= (m === 'rise' ? takedown.end - takedown.rise : theft.end)) {
         act(enemy, 'idle')
         mode('fight')
         cooldown = m === 'rise' ? 0.96 : 1.04

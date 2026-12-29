@@ -1,4 +1,10 @@
-import { attackKeys, gateSeconds, theft, cannon } from './battleRules.js'
+import {
+  attackKeys,
+  gateSeconds,
+  theft,
+  cannon,
+  takedown,
+} from './battleRules.js'
 import { supportLine, support, chargePercent } from './support.js'
 import './battle.css'
 
@@ -6,6 +12,7 @@ function instructions(s, near) {
   const t = s.elapsed
   switch (s.mode) {
     case 'rise':
+      if (t < takedown.brace - takedown.rise) return ''
       return 'フミ「背中ば見て！　まだ来るよ！」'
     case 'gate':
       if (t < theft.below) return 'フミ「ハル、足元！　そこは……」'
@@ -25,7 +32,7 @@ function instructions(s, near) {
     case 'timeout':
       return '転送門　全開'
     case 'throw':
-      return '投げ飛ばす！'
+      return t < takedown.impact ? '投げ飛ばす！' : ''
   }
   if (s.ready)
     return s.phase === 1
@@ -375,6 +382,7 @@ export function battleHud(host, sim, orbit, switchView, recenter) {
     )
     const line = instructions(s, near)
     order.hidden =
+      (!line && (s.mode === 'throw' || s.mode === 'rise')) ||
       (s.mode === 'firing' &&
         (s.elapsed < cannon.pilot + 0.12 || s.elapsed > cannon.blast + 0.83)) ||
       (assisting && !line && ui.energy.hidden)

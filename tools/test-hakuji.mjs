@@ -2,7 +2,7 @@ import { playTest } from './game-test.mjs'
 import assert from 'node:assert/strict'
 import { support } from '../hakuji/support.js'
 import { banks } from '../hakuji/soundBank.js'
-import { theft } from '../hakuji/battleRules.js'
+import { theft, takedown } from '../hakuji/battleRules.js'
 import {
   fieldEnd,
   overhead,
@@ -501,12 +501,22 @@ await playTest(
     await phase('fight')
     await playing(99)
     const special = () => tap('[data-act=special]')
+    const duel = () => page.locator('.hk-duel').getAttribute('data-mode')
     await at(0.7)
     await press('w', 0.82)
     for (let i = 0; i < 4; i++) await press(i % 2 ? 'k' : 'j', 0.66)
     await at(0.05)
     await press('e', 0.85)
-    await at(3.06)
+    assert.equal(await duel(), 'throw')
+    await at(takedown.impact + 0.24 - 0.85)
+    await snap('throw-impact')
+    await at(takedown.unroll - takedown.impact - 0.24)
+    assert.equal(await duel(), 'rise')
+    await snap('throw-flank')
+    await at(takedown.roar + 0.24 - takedown.unroll)
+    await snap('throw-roar')
+    await at(takedown.end - takedown.roar - 0.24 + 0.07)
+    assert.equal(await duel(), 'fight')
     await press('w', 1.89)
     await at(0.05)
     await page.keyboard.down('d')
@@ -522,6 +532,7 @@ await playTest(
     await snap('taken')
     await at(theft.end - 6.11)
     await snap('gate')
+    assert.equal(await duel(), 'fight')
     for (let i = 0; i < 9; i++) {
       if (await page.locator('[data-act=special].hk-lit').count()) break
       await press(i % 2 ? 'k' : 'j', 0.66)
@@ -530,8 +541,8 @@ await playTest(
       await page.locator('[data-act=special] b').textContent(),
       /支援要請/,
     )
+    assert.ok(await page.locator('[data-act=special].hk-lit').isVisible())
     await special()
-    const duel = () => page.locator('.hk-duel').getAttribute('data-mode')
     const charge = () => page.locator('[data-ui=charge]').textContent()
     let passed = 0
     for (const [time, name] of [

@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCombat, gateSeconds, theft, cannon } from './battleRules.js'
+import {
+  createCombat,
+  gateSeconds,
+  theft,
+  cannon,
+  takedown,
+} from './battleRules.js'
 
 import { support, pushback, volleys, chargePercent, sites } from './support.js'
 
@@ -23,7 +29,7 @@ const harness = () => {
     tick(0.8, 0, 1)
     for (let i = 0; i < 4; i++) attack(i % 2 ? 'kick' : 'punch')
     assert.equal(sim.ready, true)
-    attack('special', 3.91)
+    attack('special', takedown.end + 0.07)
     assert.equal(sim.phase, 2)
     assert.ok(events.includes('slam'))
     tick(1.92, 0, 1)

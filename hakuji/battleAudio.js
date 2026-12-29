@@ -1,4 +1,5 @@
 import { Vector3, MathUtils } from 'three'
+import { takedown } from './battleRules.js'
 
 const { clamp } = MathUtils
 
@@ -66,8 +67,11 @@ export function battleAudio(sim, sfx, lens) {
         play('strain', 0.78, player, player.side * 0.19, 0.24)
         break
       case 'slam':
+        play('land', 1.26, enemy)
+        play('rumble', 1.04, enemy)
+        break
       case 'quake':
-        play('land', name === 'slam' ? 1.23 : 1.15, enemy)
+        play('land', 1.15, enemy)
         break
       case 'beam':
         play('laser', 1, enemy)
@@ -134,7 +138,14 @@ export function battleAudio(sim, sfx, lens) {
           )
         return
       }
-      if (sim.mode === 'rise' && crossed(0.18)) play('roar', 0.84, enemy)
+      if (sim.mode === 'rise') {
+        const { rise, unroll, brace, roar, end } = takedown
+        const at = (t) => crossed((t - rise) / (end - rise))
+        if (at(unroll)) play('snarl', 0.89, enemy)
+        if (at(brace + 0.34)) play('stomp', 0.79, enemy, -0.21)
+        if (at(brace + 0.64)) play('stomp', 0.9, enemy, 0.21)
+        if (at(roar)) play('roar', 1.04, enemy)
+      }
       if (sim.mode !== 'fight') return
       if (
         (action === 'punch' && crossed(0.305)) ||

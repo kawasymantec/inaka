@@ -6,7 +6,14 @@ import { disposeLocal } from './releaseSet.js'
 import { createMecha, createBeast } from './models.js'
 import { mesh, novaGate, beam } from './fieldGate.js'
 import { createSalvo } from './salvo.js'
-import { createCombat, shockCenter, shockRadius } from './battleRules.js'
+import {
+  createCombat,
+  shockCenter,
+  shockRadius,
+  takedown,
+} from './battleRules.js'
+import { impactDust } from './impactDust.js'
+import { throwShot } from './throwShot.js'
 import { createArena } from './arena.js'
 import { createTheft } from './theft.js'
 import { battleHud } from './battleHud.js'
@@ -93,18 +100,34 @@ export function createBattle({
   scene.add(haru.root, monster.root)
   openSky(haru.root)
   const fx = sparks(scene),
+    dust = impactDust(scene),
+    crash = throwShot(
+      arena.homes,
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    ),
     gate = novaGate(scene),
     blue = beam(scene, 0x36b8ff)
   const flare = new T.PointLight(0x64dcff, 0, 23)
   scene.add(flare)
   const shot = mesh(scene, new T.SphereGeometry(1, 15, 10), 0x8af4ff, 0.68)
-  const shadow = mesh(scene, new T.CircleGeometry(1, 34), 0x3a2739)
+  // Fade the contact patch out towards the edge. A hard ellipse underneath
+  // a fallen body reads as a hovering marker, especially on shallow water.
+  const patch = new T.CircleGeometry(1, 34)
+  const rgba = new T.Float32BufferAttribute(
+    new Float32Array(patch.attributes.position.count * 4),
+    4,
+  )
+  for (let i = 0; i < rgba.count; i++) rgba.setXYZW(i, 1, 1, 1, i === 0 ? 1 : 0)
+  patch.setAttribute('color', rgba)
+  const shadow = mesh(scene, patch, 0x090913)
+  shadow.material.vertexColors = true
   shadow.rotation.x = -PI / 2
-  shadow.scale.set(2.9, 1.8, 1)
+  shadow.scale.set(4, 2.7, 1)
   shadow.material.transparent = true
-  shadow.material.opacity = 0.4
+  shadow.material.opacity = 0.62
   shadow.material.depthWrite = false
   const beastShadow = shadow.clone()
+  beastShadow.material = shadow.material.clone()
   scene.add(beastShadow)
   const raid = createTheft({ scene, monster, arena, gate, sfx })
   const salvo = createSalvo({ session, scene, haru, monster, arena, gate, sfx })
@@ -160,7 +183,11 @@ export function createBattle({
     return cockpit
   }
   const lastStride = new Map()
-  const sounds = battleAudio(sim, sfx, () => (inCabin() ? visor : camera))
+  const sounds = battleAudio(
+    sim,
+    sfx,
+    () => cutCamera ?? (inCabin() ? visor : camera),
+  )
   const hud = battleHud(
     host,
     sim,
@@ -187,21 +214,17 @@ export function createBattle({
       return
     }
     sounds.event(name)
-    if (['hit', 'combo', 'hurt', 'crack', 'slam', 'blast'].includes(name)) {
-      shake = name === 'blast' ? 0.64 : name === 'slam' ? 0.51 : 0.25
+    if (name === 'slam') {
+      tmp.set(e.x, 0, e.z)
+      sounds.collapse(tmp, arena.smash(tmp, 4.25))
+    }
+    if (['hit', 'combo', 'hurt', 'crack', 'blast'].includes(name)) {
+      shake = name === 'blast' ? 0.64 : 0.25
       const hit = name === 'hurt' ? haru : monster
       if (name === 'blast') haru.anchors.gun.getWorldPosition(tmp)
       else if (name === 'crack') monster.anchors.weak.getWorldPosition(tmp)
-      else
-        tmp
-          .copy(hit.root.position)
-          .addScaledVector(yaxis, name === 'slam' ? 0.2 : 5.9)
-      fx.burst(
-        tmp,
-        name === 'crack' ? 0x98efff : name === 'slam' ? 0xb1e6ed : 0xffcd79,
-        32,
-        name === 'slam' ? 1.9 : 1,
-      )
+      else tmp.copy(hit.root.position).addScaledVector(yaxis, 5.9)
+      fx.burst(tmp, name === 'crack' ? 0x98efff : 0xffcd79, 32)
       if (name === 'hurt') hud.pulse(0.64)
     }
     if (name === 'quake') {
@@ -337,6 +360,8 @@ export function createBattle({
       return
     }
     const { mode: m, elapsed: t, phase } = sim
+    const thrown =
+      m === 'throw' ? t : m === 'rise' ? takedown.rise + t : undefined
     const speed = deck && dt ? Math.hypot(p.x - A.x, p.z - A.z) / dt : 0
     A.set(p.x, p.y, p.z)
     B.set(e.x, e.y, e.z)
@@ -348,6 +373,19 @@ export function createBattle({
     shadow.position.y = 0.034
     beastShadow.position.copy(B)
     beastShadow.position.y = 0.034
+    const prone =
+      thrown === undefined
+        ? 0
+        : smooth(thrown, takedown.impact - 0.33, takedown.impact) *
+          (1 - smooth(thrown, takedown.brace, takedown.roar))
+    const side =
+      prone * (1 - smooth(thrown ?? 0, takedown.unroll, takedown.brace))
+    beastShadow.position.x -= 1.36 * cos(e.yaw) * side
+    beastShadow.position.z += 1.36 * sin(e.yaw) * side
+    beastShadow.material.opacity = (0.62 + 0.27 * prone) / (1 + 0.67 * e.y)
+    beastShadow.scale.set(4 + prone * 1.48, 2.7 + prone * 4.3, 1)
+    beastShadow.rotation.z = e.yaw
+    dust(thrown === undefined ? -1 : thrown - takedown.impact, B, e.yaw)
     if (m === 'aim' || m === 'fire') {
       gate.root.position.set(0, 9.2, -24)
       gate.root.rotation.set(0, 0, 0)
@@ -377,7 +415,7 @@ export function createBattle({
               (1 - smooth(t, 27.7, 28.09)),
           }
         : {}),
-      thrown: m === 'throw' ? t : undefined,
+      thrown,
       phase,
       weak: phase === 2,
       crystals: sim.crystals,
@@ -481,7 +519,10 @@ export function createBattle({
     fx.update(dt)
     follow(dt, initial)
     if (deck) headView(speed)
-    cutCamera = raid.frame(sim, camera) ?? salvo.frame(sim, camera, dt)
+    cutCamera =
+      raid.frame(sim, camera) ??
+      salvo.frame(sim, camera, dt) ??
+      crash(thrown, sim, camera)
     arena.update(dt, cutCamera ?? (inCabin() ? visor : camera))
     hud.draw(dt)
   }
