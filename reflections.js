@@ -115,17 +115,15 @@ vec3 reflected(vec3 at, vec3 ray, float kind, vec2 offset){
   bool stream=kind==STREAM_SURFACE;
   vec3 c=stream ? skyReflection(ray) : landscape(ray,distance(at,cameraPosition));
   if(uKind==(stream ? 2. : kind)){
-    // On a sloping reach the mesh is rarely exactly at the mirror height.
-    // Project its virtual image so that raising the capture plane moves
-    // both ends of the reflected ray together, keeping the sky steady.
-    float height=dot(uPlane,vec4(at,1.));
-    vec3 sampleAt=stream ? at-2.*height*uPlane.xyz : at;
-    vec4 tc=uMirrorMatrix*vec4(sampleAt,1.);
+    // The camera is already mirrored. Project the actual surface point so
+    // the bank and its image meet even where the channel climbs or dips.
+    vec4 tc=uMirrorMatrix*vec4(at,1.);
     vec2 uv=tc.xy/max(.00001,tc.w)+offset;
-    float d=abs(height);
-    float m=kind>1.5 ? 1.-smoothstep(.45,2.75,d) : 1.-smoothstep(.05,.19,d);
-    if(stream)m*=uStreamWeight;
-    if(kind==1.)m*=uWindowWeight;
+    float d=abs(dot(uPlane,vec4(at,1.)));
+    float m;
+    if(stream)m=uStreamWeight*(1.-smoothstep(1.7,3.8,d));
+    else if(kind==1.)m=uWindowWeight*(1.-smoothstep(.05,.19,d));
+    else m=1.-smoothstep(.45,2.75,d);
     vec2 edge=min(uv,1.-uv);
     m*=smoothstep(0.,stream ? .068 : .025,min(edge.x,edge.y));
     c=mix(c,texture2D(uMirror,clamp(uv,0.,1.)).rgb,m);
@@ -311,21 +309,29 @@ function distantPlot(xAxis, zAxis) {
 // The nearest part of the channel can change by over a metre at a
 // bend. Average nearby levels, with a soft boundary for samples entering
 // or leaving the search. The strongest one only sets mirror priority.
-const riverDistances = [0, 3, 6, 10, 15, 21, 28]
+const riverSamples = [0, 3, 6, 10, 15, 21, 28].map((distance) => ({
+  distance,
+  height: 0,
+  fade: 0,
+}))
 function riverPlane(alongX, alongZ) {
   let height = 0,
     total = 0,
     priority = 0
   river.weight = 0
-  for (const s of riverDistances) {
-    const x = camera.position.x + s * alongX,
+  for (const sample of riverSamples) {
+    const s = sample.distance,
+      x = camera.position.x + s * alongX,
       z = camera.position.z + s * alongZ
     const edge = riverMargin(x, z, reach)
+    sample.fade = 0
     if (edge <= -4.7 || camera.position.y <= reach.level + 0.15) continue
     const fade =
       T.MathUtils.smoothstep(edge, -4.7, -2.45) *
       T.MathUtils.smoothstep(camera.position.y - reach.level, 0.15, 0.95)
     const v = fade / (2 + s + Math.max(0, -edge) * 3)
+    sample.height = reach.level
+    sample.fade = fade
     river.weight = Math.max(river.weight, fade)
     height += reach.level * v * v
     total += v * v
@@ -402,6 +408,22 @@ function choose() {
 function centerSky(at) {
   panorama.position.copy(at)
 }
+// The downstream waterline can be well below the mirror reference.
+// Tilt only the near clip plane, using the existing channel samples.
+// Keep the virtual camera fixed so an entering bend cannot rotate the sky.
+function clipRiver() {
+  const eye = camera.position
+  let fall = 0
+  for (const { distance, height, fade } of riverSamples) {
+    if (distance > 0 && fade > 0)
+      fall = Math.max(fall, ((level - height) * fade) / distance)
+  }
+  const slope = Math.min(fall, 0.14) / (Math.hypot(facing.x, facing.z) || 1)
+  // Leave a little stone under the waterline, but never pass the mirror eye.
+  const margin = Math.min(0.09, (eye.y - level) * 0.5)
+  clip.normal.set(facing.x * slope, 1, facing.z * slope).normalize()
+  clip.constant = -clip.normal.dot(tmp.set(eye.x, level - margin, eye.z))
+}
 function capturePlane(a) {
   const { p, n } = a
   mirror.position.subVectors(camera.position, p).reflect(n).add(p)
@@ -425,7 +447,8 @@ function capturePlane(a) {
   uniforms.uPlane.value.set(n.x, n.y, n.z, clip.constant)
   // Oblique near plane, following Lengyel's method used by Three.js Reflector.
   // Skip the pane and the interior behind it, or the submerged stream bed.
-  clip.constant -= 0.025
+  if (a === river) clipRiver()
+  else clip.constant -= 0.025
   clip.applyMatrix4(mirror.matrixWorldInverse)
   clipV.set(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant)
   opposite.set(
@@ -507,6 +530,9 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
     lastFacing.dot(facing) < 0.7 ||
     lastScenic !== scenic
   const a = fadeWindow(selectPlane(chosen, dt, travel, cut), dt, cut)
+  // Start fading in the stream only after the old window has released
+  // the shared target. Otherwise the first river frame appears at full gain.
+  if (a !== river) uniforms.uStreamWeight.value = 0
   lastView = t
   lastScenic = scenic
   lastEye.copy(camera.position)

@@ -74,6 +74,8 @@ for (const name of [
   'compare/garden.jpg',
   'compare/shallows.jpg',
   'compare/shallows-control.jpg',
+  'compare/riverbank.jpg',
+  'compare/riverbank-control.jpg',
   'compare/wading.jpg',
   'compare/creek.jpg',
   'compare/bend.jpg',

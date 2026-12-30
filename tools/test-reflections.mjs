@@ -47,11 +47,36 @@ const shallows = [
     regions: [[188, 60, 24, 98]],
   },
 ]
+// Portrait views upstream from the hydrangeas and downstream from the ford.
+// Each strip sits in the water, immediately below the far course of stones.
+const banks = [
+  {
+    name: 'upstream',
+    eye: [67.26643, 100.81454, 20.35433],
+    yaw: 2.1,
+    pitch: 0.35155,
+    regions: [
+      [148, 113, 30, 5],
+      [202, 122, 20, 6],
+    ],
+  },
+  {
+    name: 'downstream',
+    eye: [139.94155, 100.30365, 32.68733],
+    yaw: 1.05,
+    pitch: 0.34152,
+    regions: [
+      [154, 215, 20, 6],
+      [193, 204, 16, 5],
+    ],
+  },
+]
 function transform(code, id) {
   if (!id.endsWith('/reflections.js')) return
   return (
     code +
     `
+    window.invalidateMirror = () => { lastCapture = -100 }
     window.reflectionInfo = () => ({
       river: previousPlane === river && uniforms.uKind.value === 2,
       level: -uniforms.uPlane.value.w,
@@ -73,6 +98,32 @@ const harness = `
     const tiles=waterLayer.children.filter(o=>o.geometry?.attributes.flow)
     const paired=tiles.filter(o=>scene.children.some(g=>g.userData.tile===o.userData.tile))
     return {width:copy.width,height:copy.height,tiles:tiles.length,paired:paired.length}
+  },
+  bank(path) {
+    save.minute=566
+    renderer.setPixelRatio(.86)
+    renderer.setSize(390,695,false)
+    camera.aspect=390/695
+    camera.updateProjectionMatrix()
+    this.ctx.canvas.width=renderer.domElement.width
+    this.ctx.canvas.height=renderer.domElement.height
+    const base=this.sample(path,0,1)
+    // Mark just the bank stones. If the mirror sees through them into
+    // foundations or sky, the water at the contact line will not turn red.
+    const colors=new Map()
+    scene.traverse(o=>{
+      if(o.geometry?.attributes.mineral && !colors.has(o.material)){
+        colors.set(o.material,o.material.color.clone())
+        o.material.color.setRGB(40,0,0)
+      }
+    })
+    try {
+      invalidateMirror()
+      const marked=this.sample(path,0,0)
+      return {river:base.river && marked.river,red:marked.rgb[0]-base.rgb[0]}
+    } finally {
+      for(const [mat,color] of colors)mat.color.copy(color)
+    }
   },
   view({eye:[x,y,z],yaw:a,pitch:b},d) {
     const X=x-d*Math.sin(a), Z=z-d*Math.cos(a)
@@ -241,5 +292,10 @@ await playTest(
       [],
       'expected neutral shallows with visible gravel',
     )
+    for (const path of banks) {
+      const { river, red } = await page.evaluate((p) => game.bank(p), path)
+      console.log(path.name, 'bank reflection signal', red.toFixed(1), '/ 255')
+      assert.ok(river && red > 60, 'missing stone reflection ' + path.name)
+    }
   },
 )

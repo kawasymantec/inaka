@@ -233,6 +233,12 @@
       figure[data-scene='shallows'] .knob {
         top: 72%;
       }
+      figure[data-scene='riverbank'] img {
+        transform-origin: 50% 29%;
+      }
+      figure[data-scene='riverbank'] .tag {
+        top: 8%;
+      }
       figure[data-scene='creek'] img,
       figure[data-scene='bend'] img {
         transform-origin: 50% 40%;
@@ -606,6 +612,9 @@
             <button data-distance="wrist" aria-pressed="false">手首</button>
             <button data-distance="ankles" aria-pressed="false">足首</button>
             <button data-distance="shallows" aria-pressed="false">浅瀬</button>
+            <button data-distance="riverbank" aria-pressed="false">
+              川の反射
+            </button>
             <button data-distance="cliff" aria-pressed="false">岩肌</button>
             <button data-distance="summer" aria-pressed="false">日差し</button>
             <button data-distance="minato" aria-pressed="false">湊くん</button>
@@ -861,6 +870,18 @@
           guide:
             '花房ごとに茎を分け、葉脈に沿って葉を曲げました。撮影モードで目線を下げ、横へ歩くと見え隠れする花が変わります。',
           link: '#bloom',
+        },
+        riverbank: {
+          title: '川面に映る石垣',
+          time: '窯元通り　午前 9:26',
+          size: [585, 1042],
+          left: '奥の石垣とその反射の間に、四角く区切られた帯が見える川面',
+          right: '奥の石垣の根元から、逆さの石と木々が続く川面',
+          where:
+            '<strong>川の曲がり角</strong>　奥の大きな木の下で、石垣の一番下の段と水面に映った石が接するところを見比べてください。',
+          guide:
+            '上流ほど水面が高くなるため、手前と奥で映り込みの位置がずれていました。川の勾配に合わせて、石垣が水に接する位置から映るようにしました。',
+          link: '#riverbank',
         },
         shallows: {
           title: '浅瀬に透ける小石',

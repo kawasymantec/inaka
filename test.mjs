@@ -570,6 +570,7 @@ try {
       ['stance', '立ち姿', 1620, 1080],
       ['right-hand', '親指', 1044, 696, '29'],
       ['shallows', '浅瀬', 660, 408, '59'],
+      ['riverbank', '川の反射', 585, 1042],
       ['wrist', '手首', 560, 800, '34'],
       ['ankles', '足首', 560, 800],
       ['cliff', '岩肌', 390, 697],
@@ -605,14 +606,19 @@ try {
         ])
         assert.equal(await page.locator('#cut').inputValue(), initialCut)
         if (
-          ['stance', 'right-hand', 'wrist', 'ankles', 'shallows'].includes(
-            scene,
-          )
+          [
+            'stance',
+            'right-hand',
+            'wrist',
+            'ankles',
+            'shallows',
+            'riverbank',
+          ].includes(scene)
         )
           assert.equal(
             await page.locator('header a').last().getAttribute('href'),
-            scene === 'shallows'
-              ? '../#shallows'
+            scene === 'shallows' || scene === 'riverbank'
+              ? '../#' + scene
               : scene === 'right-hand'
                 ? '../?view=hand#haru17'
                 : scene === 'stance'
