@@ -2,6 +2,7 @@ import {
   weather,
   clearSky,
   weatherLabel,
+  weatherName,
   weatherTime,
   rainfall,
   changeWeather,
@@ -21,7 +22,7 @@ import { neighbourhood } from './postAndPears.js'
 import { createVergeWork } from './vergeWork.js'
 import { createAlbum } from './scrapbook.js'
 import './album.css'
-import { pictureLabel, nextPicture, tune } from './quality.js'
+import { pictureLabel, pictureName, nextPicture, tune } from './quality.js'
 import { createFpsMeter } from './fps.js'
 import { fair } from './festival.js'
 import { byCounter, games, snacksById, yen } from './fair/program.js'
@@ -133,6 +134,38 @@ import { storyVoices } from './voices.js'
 import { caught, dialogueShot } from './encounters.js'
 const $ = (id) => document.getElementById(id)
 const fps = createFpsMeter($('fps'))
+let profiler
+function describeFrame(r) {
+  const p = pos()
+  r.x = p.x
+  r.z = p.z
+  r.heading = yaw
+  r.pitch = pitch
+  r.place = $('district').textContent
+  r.mode = driving ? '軽トラ' : bicycle.riding ? '自転車' : '徒歩'
+  r.time = $('time').textContent
+  r.weather = weatherName()
+  r.quality = pictureName()
+}
+
+// Load the report, recorder and optional GPU extension only on request.
+async function openProfiler(event) {
+  const button = event?.currentTarget
+  if (button) button.disabled = true
+  try {
+    if (!profiler) {
+      const { createProfiler } = await import('./profiling/index.js')
+      profiler = createProfiler(renderer, panel, menu, close, describeFrame)
+    }
+    if (!button) profiler.start()
+    else if (button.isConnected && mode === 'menu pause') profiler.open()
+  } catch (err) {
+    console.error(err)
+    notify('処理分析を開けませんでした。メニューからもう一度お試しください。')
+  } finally {
+    if (button) button.disabled = false
+  }
+}
 import { walkingSpeed, runningSpeed, teaSpeed } from './motion.js'
 const hero = person(84.7, 61, undefined, 'haru'),
   car = truck(),
@@ -775,6 +808,7 @@ function close() {
 }
 function panel(name, title, body, actions) {
   fps.reset()
+  profiler?.suspend()
   holster()
   audio.silence()
   delete $('panel').dataset.resident
@@ -1196,6 +1230,7 @@ function menu() {
           e.currentTarget.textContent = fps.toggle()
         },
       ],
+      [profiler?.active ? '処理分析　計測中' : '処理分析', openProfiler],
       ...(story.canSwitchAge && canEquip()
         ? [[hero.young ? '77歳の姿に戻す' : '17歳の姿にする', story.switchAge]]
         : []),
@@ -2660,7 +2695,7 @@ function input(code) {
   }
   if (code === 'Escape') {
     if (mode === 'sights') $('panel').querySelector('.primary').click()
-    else if (mode === 'instructions') menu()
+    else if (mode === 'instructions' || mode === 'profile') menu()
     else if (mode) close()
     else menu()
     return
@@ -3061,7 +3096,7 @@ function soundStep(foot, fast, landing = false) {
 function canStep(p, x, z) {
   return !bicycle.blocks(x, z, 0.252) && riverStep(p, x, z, hero.motion.lift)
 }
-function update(dt) {
+function update(dt, trace) {
   t += dt
   if (fishing) return fishing.step(dt, t)
   if (fields.machining) return fields.machine.step(dt)
@@ -3133,6 +3168,7 @@ function update(dt) {
   }
   if (armed) rifle.step(dt, t)
   if (catching) net.step(dt, t)
+  trace?.part('actors')
   wildlife.update(dt, t, pos())
   fields.update(dt, yaw, onFoot() && !heat && !scenic && !armed && !catching)
   treat.update(
@@ -3151,6 +3187,7 @@ function update(dt) {
   cyclist.update(dt, pos(), driving, weather.rain)
   compose(dt)
   tama.update(t, dt, pos(), save.step > 3)
+  trace?.part('events')
   wheel.rotation.x += dt * wheel.userData.omega
   if (t >= nextBell) {
     const listener = pos()
@@ -3476,7 +3513,8 @@ function frameCamera() {
   }
   return p
 }
-function render(shot = null) {
+function render(shot = null, trace) {
+  trace?.part('camera')
   story.beforeCamera(shot?.time ?? t, shot?.focus ?? pos(), !!shot)
   const p = shot?.focus ?? frameCamera()
   const time = shot?.time ?? t
@@ -3492,6 +3530,7 @@ function render(shot = null) {
   bicycle.onCamera(p)
   camera.updateMatrixWorld()
   panorama.position.copy(camera.position)
+  trace?.part('lighting')
   // High midsummer noon and long afternoon shadows across the valley.
   const { height, azimuth } = sunPosition(shot?.minute)
   solar.sunRay.value.set(
@@ -3513,9 +3552,11 @@ function render(shot = null) {
   solar.drift.value = time * 0.004
   outdoor.update(camera, time)
   breeze(p, time)
+  trace?.part('cull')
   if (!shot) marker()
   crowd.draw(camera, mode)
   cull(p.x, p.z)
+  trace?.part('map')
   if (!shot && !scenic && !fields.machining) drawMap(mapState())
   const end = driving && job < 0 && dismount(destination())
   const park = end && dist(end) < 6.2 && !heat
@@ -3557,9 +3598,11 @@ function render(shot = null) {
                           : p.x > 145
                             ? '陶祖通り坂'
                             : '窯元通り')
+  trace?.part('weather')
   current(time, weather.rain, weather.wet)
   rainfall(time)
   cascade(time, p)
+  trace?.part('plants')
   wind(time, driving || shot ? null : player, crowd.parked())
   meadow(
     time,
@@ -3569,6 +3612,7 @@ function render(shot = null) {
   )
   driftOnStream(time)
   fauna(time, Math.max(night, weather.rain), p)
+  trace?.part('motion')
   if (!shot)
     car.rig.occupant?.(
       hero,
@@ -3579,8 +3623,11 @@ function render(shot = null) {
       t,
       stopScene?.look,
     )
-  reflections(p, time, night, hero.g, car, waterLayer, scenic)
-  develop(shot?.portrait, mode === 'hakuji' && !episode)
+  trace?.draw()
+  const reflected = reflections(p, time, night, hero.g, car, waterLayer, scenic)
+  if (trace) trace.reflection = reflected
+  trace?.part('scene')
+  develop(shot?.portrait, mode === 'hakuji' && !episode, trace)
   if (!shot) expose(album.record)
 }
 // Shared links open at the indicated viewpoint. Story, clock and wallet
@@ -3704,12 +3751,15 @@ const schoolScene = createPortrait({
 })
 if (location.hash === '#haru17') schoolScene.open()
 addEventListener('pagehide', (event) => {
+  profiler?.suspend()
   if (event.persisted) return
+  profiler?.stop()
   releaseOutdoors(true)
   renderer.dispose()
 })
 document.addEventListener('visibilitychange', () => {
   fps.reset()
+  profiler?.suspend()
   opening.visibility()
   if (document.hidden) {
     fishing?.blur()
@@ -3717,11 +3767,36 @@ document.addEventListener('visibilitychange', () => {
     audio.suspend(opening.active)
   }
 })
+function gameplay(dt, trace) {
+  const change = tune(renderer, dt)
+  if (trace) trace.change = change
+  while (dt > 1e-7) {
+    let s = min(0.025, dt)
+    trace?.part('motion')
+    if (mode === 'dialogue') converse(s)
+    else update(s, trace)
+    if (mode && mode !== 'dialogue' && !fishing && !fields.machining) break
+    dt -= s
+  }
+  render(null, trace)
+}
+if (new URLSearchParams(location.search).get('profile') === '1')
+  await openProfiler()
 let then = performance.now()
 renderer.setAnimationLoop((now) => {
   let dt = min(0.14, (now - then) / 1000)
   then = now
   if (!loading.ready || document.hidden) return
+  const profileFrame =
+    profiler?.active &&
+    $('loading').hidden &&
+    !mode &&
+    !story.movie &&
+    !scenic &&
+    !stopScene &&
+    !fields.machining &&
+    !fishing
+  if (!profileFrame) profiler?.suspend()
   if (mode === 'hakuji') {
     if (episode) {
       episode.update(Math.max(0, dt))
@@ -3756,15 +3831,8 @@ renderer.setAnimationLoop((now) => {
     fps.reset()
     return
   }
-  tune(renderer, dt)
-  while (dt > 1e-7) {
-    let s = min(0.025, dt)
-    if (mode === 'dialogue') converse(s)
-    else update(s)
-    if (mode && mode !== 'dialogue' && !fishing && !fields.machining) break
-    dt -= s
-  }
-  render()
+  if (profileFrame) profiler.frame(gameplay, dt)
+  else gameplay(dt)
   fps.frame()
   if (!$('loading').hidden) {
     $('loading').hidden = true

@@ -6,7 +6,10 @@ import { rainStop, riverMargin, crossing } from './collision.js'
 const states = ['晴れ', '夕立', '雨上がり']
 let choice = 0
 export function weatherLabel() {
-  return '空模様　' + states[choice]
+  return '空模様　' + weatherName()
+}
+export function weatherName() {
+  return states[choice]
 }
 export function changeWeather() {
   choice = (choice + 1) % states.length

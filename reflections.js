@@ -639,6 +639,11 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
     renderer.shadowMap.autoUpdate = shadows
     renderer.setRenderTarget(old)
   }
+  // The capture really ran this frame. Distinguish it from the cheaper
+  // choice of a reflection plane and reuse of a previous frame.
+  if (!capture) return '車体'
+  const surface = a === river ? '川' : a === field ? '田んぼ' : '窓'
+  return refresh ? surface + '・車体' : surface
 }
 
 export function releaseReflections() {

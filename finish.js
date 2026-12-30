@@ -199,7 +199,7 @@ export function releasePictureBuffers() {
   frame = quad = null
 }
 
-export function develop(focus = 0, preview = false) {
+export function develop(focus = 0, preview = false, trace) {
   if (!frame) softEdges()
   const lens = quad.material.uniforms
   const previous = renderer.getRenderTarget()
@@ -217,6 +217,7 @@ export function develop(focus = 0, preview = false) {
   try {
     renderer.setRenderTarget(frame)
     renderer.render(scene, camera)
+    trace?.part('finish')
     renderer.setRenderTarget(previous)
     renderer.info.autoReset = false
     outdoorTone(() => renderer.render(quad, flat))

@@ -15,7 +15,10 @@ let slow = 0,
   fast = 0,
   pending = false
 export function pictureLabel() {
-  return '画質　' + labels[choice]
+  return '画質　' + pictureName()
+}
+export function pictureName() {
+  return labels[choice]
 }
 export function nextPicture() {
   choice = (choice + 1) % labels.length
@@ -38,6 +41,7 @@ export function economical(renderer) {
 export function tune(renderer, dt) {
   const ratio = renderer.getPixelRatio()
   const limit = maxRatio()
+  const manual = pending
   let next = ratio
   if (pending) {
     next = limit
@@ -55,5 +59,8 @@ export function tune(renderer, dt) {
       fast = 0
     }
   }
-  if (Math.abs(next - ratio) > 0.012) renderer.setPixelRatio(next)
+  if (Math.abs(next - ratio) > 0.012) {
+    renderer.setPixelRatio(next)
+    return manual ? '画質変更' : next < ratio ? '自動縮小' : '自動拡大'
+  }
 }
