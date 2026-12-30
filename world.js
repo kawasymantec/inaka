@@ -34,6 +34,7 @@ import {
   sign,
   shadow,
   bake,
+  mergedMat,
   photo,
   cladding,
   ground,
@@ -570,8 +571,10 @@ import { riceFields } from './plants.js'
 await checkpoint(0.69, '田んぼと草木を配置中')
 riceFields()
 import { streetDetails, roadsideSafety, powerLine } from './streets.js'
+import { streetInstances } from './streetInstances.js'
+const roadFurniture = streetInstances(scene)
 streetDetails()
-roadsideSafety()
+roadsideSafety(roadFurniture)
 import { shoreline } from './landscape.js'
 import { verges } from './verges.js'
 {
@@ -609,7 +612,7 @@ import { verges } from './verges.js'
   }
   finishBanks(clumps)
 }
-const addPole = powerLine()
+const addPole = powerLine(roadFurniture)
 for (let j = 1; j < mainRoad.length; j++) {
   let [x, z] = mainRoad[j - 1],
     [X, Z] = mainRoad[j],
@@ -689,6 +692,7 @@ for (let j = 1; j < mainRoad.length; j++) {
     }
   }
 }
+const showRoadFurniture = roadFurniture.finish()
 import { landmarks, isParkTree } from './park.js'
 await checkpoint(0.8, '藩窯公園とまつり広場を準備中')
 export const wheel = landmarks(chimes, treeM, shrub)
@@ -822,7 +826,7 @@ block(70, 8, 1.54, 1.1, false, pi * 0.5, 1.25)
 bake(depot)
 buildPropertyEdges(layout, new Set([...farmLots, homeId]))
 // Join static props by geometry and material. Dynamic items keep their own transforms.
-export const glow = new T.SpriteMaterial({
+export const glow = new T.MeshBasicMaterial({
   map: texture(64, 64, (a) => {
     let gradient = a.createRadialGradient(32, 32, 0, 32, 32, 32)
     gradient.addColorStop(0, 'rgba(255,224,163,.97)')
@@ -836,7 +840,18 @@ export const glow = new T.SpriteMaterial({
   opacity: 0,
   depthWrite: false,
 })
+// All lanterns share the same additive halo. Expand a camera-facing quad
+// around each world position, including in the window and river cameras.
+glow.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <project_vertex>',
+    `vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+     mvPosition.xy += transformed.xy;
+     gl_Position = projectionMatrix * mvPosition;`,
+  )
+}
 import { detailBatch, showDetails } from './detailBatches.js'
+import { staticTiles } from './staticTiles.js'
 import { bindFragile, detailRevision } from './shatter.js'
 import { gardenPlots, focusGarden, plantFocus } from './gardenFlowers.js'
 const details = []
@@ -849,7 +864,11 @@ function optimize() {
   function walk(o) {
     if (o.userData.grassRows || o.material?.userData?.garden !== undefined)
       gardens.capture(o)
-    if (dynamic.has(o) || o.isInstancedMesh) return
+    if (dynamic.has(o)) return
+    // bake() preserves UVs until a builder has the chance to apply wood,
+    // pottery or foliage. The plain vertex-colour batches never sample them.
+    if (o.material === mergedMat) o.geometry.deleteAttribute('uv')
+    if (o.isInstancedMesh) return
     if (o.material === lamp || o.material === ivory)
       lamps.push(o.getWorldPosition(new T.Vector3()))
     if (o.isMesh && !o.material.vertexColors) {
@@ -895,24 +914,33 @@ function optimize() {
       bindFragile(list, combined)
     }
     for (const o of list) o.removeFromParent()
-    const center = combined.boundingSphere.center
-    combined.userData.tile = [
-      center.x,
-      center.z,
-      first.material.isMeshPhongMaterial
-        ? combined.boundingSphere.radius + 35
-        : treeM.includes(first.material)
-          ? 320
-          : 165,
-    ]
+    // Close-up props already cull against their own eye and lens. A second
+    // player-centred cutoff would hide the ends of long rows of roof tiles.
+    if (!range) {
+      const center = combined.boundingSphere.center
+      combined.userData.tile = [
+        center.x,
+        center.z,
+        first.material.isMeshPhongMaterial ||
+        first.material.isMeshStandardMaterial
+          ? combined.boundingSphere.radius + 35
+          : treeM.includes(first.material)
+            ? 320
+            : 165,
+      ]
+    }
     scene.add(combined)
   }
-  for (let p of lamps) {
-    let light = new T.Sprite(glow)
-    light.position.copy(p)
-    light.scale.setScalar(1.346)
-    scene.add(light)
-  }
+  const halos = new T.InstancedMesh(
+    new T.PlaneGeometry(1.346, 1.346),
+    glow,
+    lamps.length,
+  )
+  const matrix = new T.Matrix4()
+  lamps.forEach((p, i) => halos.setMatrixAt(i, matrix.setPosition(p)))
+  halos.name = 'Lantern halos'
+  halos.computeBoundingSphere()
+  scene.add(halos)
 }
 await checkpoint(0.91, '描画の準備中')
 optimize()
@@ -944,6 +972,7 @@ await checkpoint(1, '素材を読み込み中')
 export const bellLocations = bells.map((b) =>
   b.getWorldPosition(new T.Vector3()),
 )
+const cells = staticTiles(scene)
 const scenery = [...scene.children, ...waterLayer.children].filter(
   (o) => o.userData.tile,
 )
@@ -985,6 +1014,8 @@ export function cull(x, z) {
   if (Math.hypot(lastX - x, lastZ - z) < 4) return
   lastX = x
   lastZ = z
+  showRoadFurniture(x, z)
+  for (const cell of cells) cell.focus(x, z)
   for (let i = 0; i < bells.length; i++) {
     const at = bellLocations[i]
     bells[i].visible = (x - at.x) ** 2 + (z - at.z) ** 2 < 42 * 42

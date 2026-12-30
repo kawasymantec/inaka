@@ -1,5 +1,6 @@
 // A low mixed sward. Cell boundaries and the camera never set the direction
 // of a blade. Roots stay on the same triangle as the material underfoot.
+import { leafLight } from './leafLight.js'
 import { T, camera, renderer, scene } from './engine.js'
 import { collides, roadMargin, riverMargin } from './collision.js'
 import { plantRoom } from './planting.js'
@@ -249,6 +250,7 @@ function leaves(clover) {
     side: T.DoubleSide,
   })
   mat.onBeforeCompile = (shader) => {
+    leafLight(shader)
     Object.assign(shader.uniforms, {
       meadowTime: timer,
       moisture,

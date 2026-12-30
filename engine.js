@@ -1,4 +1,5 @@
-import { maxRatio } from './quality.js'
+import { maxRatio, mobileGPU } from './quality.js'
+import { createPhotoLibrary } from './photoLibrary.js'
 import { createRidge, summerSky } from './vista.js'
 import { ground } from './terrain.js'
 export { ground }
@@ -7,7 +8,7 @@ export { T }
 export const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(53.5, 1, 0.05, 470),
   renderer = new T.WebGLRenderer({
-    antialias: true,
+    antialias: !mobileGPU,
     powerPreference: 'high-performance',
   })
 // Layer 1 is reserved for close-up details absent from the environment capture.
@@ -23,12 +24,13 @@ resize()
 addEventListener('resize', resize)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
-// Both the MSAA colour target and the direct mobile path end up in an
-// 8-bit buffer. Compress bright diffuse/specular light before either
-// clamps it, retaining the grain of sunlit plaster, porcelain and cloth.
+renderer.outputColorSpace = T.SRGBColorSpace
+renderer.toneMappingExposure = 1.15
+// Retain the original highlight shoulder in standalone scenes and SDR
+// reflection captures. Outdoor colour is mapped once, at canvas output.
 T.ShaderChunk.opaque_fragment =
   `
-#if defined(LAMBERT) || defined(PHONG) || defined(STANDARD)
+#if !defined(TONE_MAPPING) && (defined(LAMBERT) || defined(PHONG) || defined(STANDARD))
   vec3 over = max(outgoingLight - vec3(.59), vec3(0.));
   outgoingLight -= over * over / (.41 + over);
 #endif
@@ -41,22 +43,24 @@ T.ShaderChunk.shadowmap_pars_fragment =
     `vec2 margin=min(shadowCoord.xy,1.0-shadowCoord.xy);
    return mix(1.0,shadow,shadowIntensity*smoothstep(.003,.148,min(margin.x,margin.y)));`,
   )
-export const sun = new T.DirectionalLight(0xffedd1, 2.25),
-  ambient = new T.HemisphereLight(0xe2f3ff, 0xffdbbc, 1.76)
-scene.add(sun, sun.target, ambient)
+export const sun = new T.DirectionalLight(0xfffaf0, 4.4),
+  ambient = new T.HemisphereLight(0x87ceeb, 0x807a70, 1.56),
+  bounce = new T.AmbientLight(0xdce9ff, 0.46)
+scene.add(sun, sun.target, ambient, bounce)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.mapSize.set(1024, 1024)
 Object.assign(sun.shadow.camera, {
-  left: -31,
-  right: 31,
-  top: 31,
-  bottom: -31,
+  left: -18,
+  right: 18,
+  top: 18,
+  bottom: -18,
   near: 1,
   far: 144,
 })
+sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.normalBias = 0.032
 sun.shadow.bias = -0.00032
-scene.fog = new T.FogExp2(0x94b2c8, 0.00213)
+scene.fog = new T.FogExp2(0xdce8f2, 0.0025)
 export const pi = Math.PI
 let seed = 63245
 export const rand = () =>
@@ -114,7 +118,7 @@ export function line(p, c, a, b, r, n = 7) {
   o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.sub(u).normalize())
   return o
 }
-const mergedMat = new T.MeshLambertMaterial({ vertexColors: true })
+export const mergedMat = new T.MeshLambertMaterial({ vertexColors: true })
 // Bake a group in one allocation. Keep the source indices and pack normals,
 // colour and UVs. On a tiled street the same corners used to be copied for
 // every face of every small box and cylinder before the buffers were joined.
@@ -293,35 +297,8 @@ T.DefaultLoadingManager.onLoad = () => {
   loading.ready = true
   meter()
 }
-const loader = new T.TextureLoader(),
-  images = new Map()
-
-export function cachedPhoto(name) {
-  return images.get(name)?.get('1/1')
-}
-
-export function photo(name, u = 1, v = 1, color = 0xffffff) {
-  let imagesForName = images.get(name)
-  if (!imagesForName) {
-    imagesForName = new Map()
-    images.set(name, imagesForName)
-    const src = loader.load('./' + name + '.webp', () => {
-      for (const other of imagesForName.values()) other.needsUpdate = true
-    })
-    src.colorSpace = T.SRGBColorSpace
-    src.wrapS = src.wrapT = T.RepeatWrapping
-    src.anisotropy = 8
-    imagesForName.set('1/1', src)
-  }
-  const k = u + '/' + v
-  if (!imagesForName.has(k)) {
-    const clone = imagesForName.get('1/1').clone()
-    clone.repeat.set(u, v)
-    imagesForName.set(k, clone)
-  }
-  const map = imagesForName.get(k)
-  return new T.MeshLambertMaterial({ map, color })
-}
+export const { photo, cachedPhoto, orm, releasePhotoUploads } =
+  createPhotoLibrary({ mobile: mobileGPU })
 export const peak = photo('peak').map
 const back = photo('yama', 2, 1).map
 back.wrapS = T.MirroredRepeatWrapping

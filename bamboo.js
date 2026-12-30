@@ -1,6 +1,8 @@
 // Small bamboo stands on the outside of the river bends. Coordinates and
 // plant sizes are in metres. The shoots and ferns are scenic planting,
 // located relative to the mapped banks rather than surveyed individual trees.
+import { leafLight } from './leafLight.js'
+import { mobileGPU } from './quality.js'
 import { T, pi, scene, ground, texture } from './engine.js'
 import { osm } from './terrain.js'
 import { block, collides, roadMargin, riverMargin } from './collision.js'
@@ -57,8 +59,9 @@ function sprays() {
   const rand = sequence(57130)
   // Six transparent cells on one small atlas. Each has a real junction
   // at the base so the twigs remain attached as the branch bends in wind.
-  const map = texture(1152, 768, (a) => {
-    a.scale(0.75, 0.75)
+  const scale = mobileGPU ? 0.5625 : 0.75
+  const map = texture(1536 * scale, 1024 * scale, (a) => {
+    a.scale(scale, scale)
     function twig(x, y, X, Y, size, tint) {
       a.beginPath()
       a.moveTo(x, y)
@@ -298,6 +301,7 @@ function leafMaterials() {
   shadow.onBeforeCompile = wind
   leaves.onBeforeCompile = (shader) => {
     wind(shader)
+    leafLight(shader)
     // A flattened canopy normal transmits soft light through the thin blades.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',

@@ -64,10 +64,9 @@ function painted(body, ink, accent, variant) {
     a.fillRect(0, 0, w, h)
   })
   map.wrapS = T.RepeatWrapping
-  return new T.MeshPhongMaterial({
+  return new T.MeshStandardMaterial({
     map,
-    shininess: 71,
-    specular: 0xc0d6dd,
+    roughness: 0.23,
     emissive: 0x271a0d,
     emissiveMap: map,
   })

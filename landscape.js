@@ -485,6 +485,24 @@ const pebbles = texture(768, 768, (a, w, h) => {
 })
 pebbles.wrapS = pebbles.wrapT = T.RepeatWrapping
 export const riffles = rippleMap()
+// Shader-bound terrain masks have no material.map. In particular, the
+// road and field atlas would otherwise stay resident during the episode.
+export function releaseTerrain(resources, final) {
+  for (const item of [
+    canopy,
+    flagstoneMap,
+    pebbles,
+    riffles,
+    surface.surf.value,
+    surface.stonePatch.value,
+    surface.distantStone.value,
+  ])
+    if (item?.isTexture) resources.add(item)
+  if (final) {
+    for (const material of [land, water, wetGround, wetStream])
+      if (material) resources.add(material)
+  }
+}
 const water = new T.MeshLambertMaterial({
   side: T.DoubleSide,
   transparent: true,

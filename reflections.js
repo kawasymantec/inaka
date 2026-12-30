@@ -4,6 +4,7 @@ import { T, scene, camera, renderer, panorama, peak } from './engine.js'
 import { riverMargin, collides } from './collision.js'
 import { ground } from './terrain.js'
 import { paddyLevel } from './irrigation.js'
+import { mobileGPU } from './quality.js'
 
 import { reflectCrest, solar, reflectedValley } from './vista.js'
 const glassPlanes = []
@@ -21,7 +22,7 @@ const colorTarget = new T.WebGLRenderTarget(512, 288, {
   minFilter: T.LinearMipmapLinearFilter,
 })
 const mirror = new T.PerspectiveCamera()
-let probeTarget = new T.WebGLCubeRenderTarget(128, {
+let probeTarget = new T.WebGLCubeRenderTarget(mobileGPU ? 64 : 128, {
   generateMipmaps: true,
   minFilter: T.LinearMipmapLinearFilter,
 })
@@ -519,13 +520,26 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
   // keeps the village frame budget independent of the number of plots.
   const far =
     a === field && field.p.distanceToSquared(camera.position) > 32 * 32
-  const recapture = still ? 0.225 : far ? 0.114 : 0.038
+  const recapture = mobileGPU
+    ? still
+      ? 0.42
+      : far
+        ? 0.17
+        : 0.079
+    : still
+      ? 0.225
+      : far
+        ? 0.114
+        : 0.038
   const capture =
     a &&
     (cut ||
       a !== previousPlane ||
       camera.aspect !== mirror.aspect ||
       camera.fov !== mirror.fov ||
+      // Water level can move vertically at a bend even at walking speed.
+      // Keep that error below a few centimetres regardless of refresh rate.
+      (a === river && Math.abs(level + uniforms.uPlane.value.w) > 0.026) ||
       t - lastCapture > recapture ||
       (a === field && Math.abs(field.p.y + uniforms.uPlane.value.w) > 0.28) ||
       prevDir.dot(facing) < 0.993)
@@ -536,7 +550,12 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
     Math.abs(lastNight - night) > 0.23 ||
     Math.abs(lastRain - solar.showers.value) > 0.32 ||
     lastSun.dot(solar.sunRay.value) < 0.956
-  const refresh = nearTruck && (face > 0 || (changed && t - lastProbe > 0.55))
+  // A mirror and a cube face would otherwise draw the whole street twice
+  // in the same frame. The last complete cube stays bound while moving.
+  const refresh =
+    nearTruck &&
+    !(mobileGPU && capture) &&
+    (face > 0 || (changed && t - lastProbe > 0.55))
   if (!nearTruck) face = 0
   uniforms.uKind.value = a === null ? 0 : a === river || a === field ? 2 : 1
   uniforms.uReady.value = cached
@@ -594,10 +613,14 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
       }
     }
     if (capture) {
-      const w = renderer.getPixelRatio() < 0.85 ? 320 : 512
+      const low = renderer.getPixelRatio() < 0.85
+      const w = mobileGPU ? (low ? 224 : 320) : low ? 320 : 512
       colorTarget.setSize(
         w,
-        Math.max(175, Math.min(640, Math.round(w / camera.aspect))),
+        Math.max(
+          120,
+          Math.min(mobileGPU ? 416 : 640, Math.round(w / camera.aspect)),
+        ),
       )
       if (scenic) hero.visible = true
       capturePlane(a)
@@ -616,4 +639,21 @@ export function reflections(p, t, night, hero, car, water, scenic = false) {
     renderer.shadowMap.autoUpdate = shadows
     renderer.setRenderTarget(old)
   }
+}
+
+export function releaseReflections() {
+  colorTarget.dispose()
+  probeTarget.dispose()
+  spare.dispose()
+  uniforms.uMirror.value =
+    uniforms.uOldLocal.value =
+    uniforms.uLocal.value =
+      null
+  uniforms.uKind.value = uniforms.uReady.value = 0
+  uniforms.uStreamWeight.value = uniforms.uWindowWeight.value = 0
+  uniforms.uProbeMix.value = 1
+  cached = false
+  previousPlane = null
+  face = 0
+  lastView = lastCapture = lastProbe = -100
 }

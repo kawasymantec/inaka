@@ -75,6 +75,7 @@ export function detailBatch(list, range, searchRange = range) {
   const limit = capacity(centers, searchRange, bounds)
   const object = new T.InstancedMesh(geometry, material, limit)
   object.count = 0
+  object.visible = false
   object.boundingSphere = bounds
   object.instanceMatrix.setUsage(T.DynamicDrawUsage)
   object.receiveShadow = list[0].receiveShadow
@@ -119,16 +120,22 @@ function candidates(batch, eye) {
 export function showDetails(batch, eye, frustum) {
   const { object, range, centers, source, stride, nearby, active } = batch
   const sphere = object.boundingSphere
+  object.count = 0
+  object.visible = false
   if (
     (eye.x - sphere.center.x) ** 2 + (eye.z - sphere.center.z) ** 2 >
     (sphere.radius + range) ** 2
-  ) {
-    object.count = 0
+  )
     return
-  }
+  // Skip the whole cluster behind the camera before refreshing its spatial
+  // index. Include the eye-motion margin of every possible source sphere.
+  const reach = sphere.radius + 0.26 + 0.045 * (range + sphere.radius)
+  for (const plane of frustum.planes)
+    if (plane.distanceToPoint(sphere.center) < -reach) return
   if (nearby) candidates(batch, eye)
   const attr = object.instanceMatrix
   let n = 0,
+    first = Infinity,
     changed = 0
   loop: for (let i = 0; i < batch.count; i++) {
     const id = nearby ? nearby[i] : i
@@ -152,6 +159,7 @@ export function showDetails(batch, eye, frustum) {
     // InstancedMesh initializes each slot to identity, so the affine row
     // already has the right values. Zero in active denotes an unused slot.
     if (active[n] !== id + 1) {
+      if (!changed) first = n * 16
       active[n] = id + 1
       let p = id * stride
       for (let j = 0; j < 12; j += 4) {
@@ -169,11 +177,16 @@ export function showDetails(batch, eye, frustum) {
     n++
   }
   object.count = n
+  object.visible = n > 0
   if (changed) {
     // A previous change may not have reached the GPU if the tile was hidden.
-    const pending = attr.updateRanges[0]?.count ?? 0
+    const pending = attr.updateRanges[0]
+    if (pending) {
+      first = Math.min(first, pending.start)
+      changed = Math.max(changed, pending.start + pending.count)
+    }
     attr.clearUpdateRanges()
-    attr.addUpdateRange(0, Math.max(pending, changed))
+    attr.addUpdateRange(first, changed - first)
     attr.needsUpdate = true
   }
 }

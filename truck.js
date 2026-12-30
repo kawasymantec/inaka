@@ -1028,11 +1028,11 @@ export function truck() {
     frame = group(shell)
   g.rotation.order = 'YXZ'
   shell.scale.set(X, 1, Z)
-  const paint = new T.MeshPhongMaterial({
+  const paint = new T.MeshStandardMaterial({
     map: photo('kei').map,
     side: T.DoubleSide,
-    specular: 0x212322,
-    shininess: 42,
+    metalness: 0.17,
+    roughness: 0.37,
   })
   const pane = glazing(),
     sheet = panels(frame, paint)

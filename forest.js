@@ -1,6 +1,7 @@
 // The original OSM-derived layout stores tree centres and heights in metres.
 // Plant related species in irregular stands. The crossed, bent sections of a
 // crown share a root, wind phase and colour instead of turning with the viewer.
+import { leafLight } from './leafLight.js'
 import { T, ground, photo, scene, rand, pi, camera } from './engine.js'
 import { solar } from './vista.js'
 import { blendHorizon } from './reflections.js'
@@ -41,11 +42,12 @@ function branch(shader) {
     `
     #include <uv_vertex>
     vec2 leaf=uv;silhouette=uv;
-    if(crown.z<0.)leaf.x=1.-leaf.x;
+    float flank=(gl_InstanceID & 1)==0 ? sign(crown.z) : -sign(crown.z);
+    if(flank<0.)leaf.x=1.-leaf.x;
     // Trunk centre, lower radius and first branch in the four atlas cells.
     float oak=step(crown.x,300.)*step(300.,crown.y);
     float pine=step(300.,crown.x)*step(300.,crown.y);
-    stem=vec3((-.014*oak-.017*pine)*sign(crown.z),.017+.029*oak,.131+.116*pine);
+    stem=vec3((-.014*oak-.017*pine)*flank,.017+.029*oak,.131+.116*pine);
     vMapUv=(crown.xy+leaf*vec2(613.,610.))/1254.;
     vec2 stand=instanceMatrix[3].xz;
     float closeTree=1.-smoothstep(17.,31.,distance(observer.xz,stand));
@@ -151,6 +153,7 @@ leaves.onBeforeCompile = (shader) => {
     #include <normal_fragment_begin>
     normal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.)+.287*normal);`,
   )
+  leafLight(shader, '1.-lower')
   blendHorizon(shader)
 }
 depth.onBeforeCompile = (shader) => {
@@ -202,8 +205,20 @@ function groveAt(x, z) {
   const key = tile(x, z)
   if (groves.has(key)) return groves.get(key)
   const count = capacity.get(key)
-  const crown = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
-  const wallGap = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
+  // Two crossed sections share one tree's tint, atlas cell and wall
+  // clearance. Advance those attributes once for each pair of transforms.
+  const crown = new T.InstancedBufferAttribute(
+    new Float32Array(count * 2),
+    4,
+    false,
+    2,
+  )
+  const wallGap = new T.InstancedBufferAttribute(
+    new Float32Array(count * 2),
+    4,
+    false,
+    2,
+  )
   const near = new T.InstancedMesh(sections.clone(), leaves, count)
   const far = new T.InstancedMesh(distantSections.clone(), leaves, 0)
   const grove = new T.LOD()
@@ -263,10 +278,11 @@ export function woodland(trees, roll = rand) {
     o.position.set(x, ground(x, z) + height * 0.453, z)
     const base = o.position.y - height * 0.453
     underTree(x, base, z, height, a * pi, oaks ? -1 : k)
-    const room = branchLimits(wallGap, near.count, x, z, height)
+    const tree = near.count / 2
+    const room = branchLimits(wallGap, tree, x, z, height)
     if (oaks) {
       const width = Math.min(height * aspect, room * 1.82)
-      oaks.geometry.attributes.wallGap.copyAt(oaks.count, wallGap, near.count)
+      oaks.geometry.attributes.wallGap.copyAt(oaks.count, wallGap, tree)
       o.position.y = base
       o.rotation.y = a * pi
       o.scale.set(width, height, width)
@@ -274,12 +290,10 @@ export function woodland(trees, roll = rand) {
       oaks.setMatrixAt(oaks.count++, o.matrix)
       o.position.y = base + height * 0.453
     }
-    wallGap.copyAt(near.count + 1, wallGap, near.count)
     if (
       near.geometry !== far.geometry &&
       height > 12 &&
-      Math.hypot(wallGap.getX(near.count), wallGap.getY(near.count)) * height >
-        4
+      Math.hypot(wallGap.getX(tree), wallGap.getY(tree)) * height > 4
     ) {
       const g = byRoof.clone()
       g.setAttribute('crown', crown)
@@ -287,6 +301,7 @@ export function woodland(trees, roll = rand) {
       near.geometry = far.geometry = g
     }
     const lum = light * (0.826 + 0.322 * (0.5 + 0.5 * Math.cos(17 * b + 6 * a)))
+    crown.setXYZW(tree, u, v, a < 0.5 ? lum : -lum, b)
     for (let j = 0; j < 2; j++) {
       const n = near.count++
       o.rotation.y = a * pi + j * (1.39 + 0.38 * b)
@@ -297,7 +312,6 @@ export function woodland(trees, roll = rand) {
       )
       o.updateMatrix()
       near.setMatrixAt(n, o.matrix)
-      crown.setXYZW(n, u, v, (a < 0.5 !== !!j ? 1 : -1) * lum, b)
     }
     far.count = near.count
   }

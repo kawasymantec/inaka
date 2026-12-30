@@ -122,13 +122,12 @@ export const plaster = plasterMaterial()
 // Give the shaded pediment a uniform cast below its real barge boards.
 const gableLime = cladding('m2', 1, 1, 0xd1cfc9)
 gableLime.map = plaster.map
-const tiles = new T.MeshPhongMaterial({
+const tiles = new T.MeshStandardMaterial({
   map: photo('m1').map,
   color: 0xa2aaad,
   // A roof slope shares one normal across many weathered tiles. Keep its
   // broad reflection below the contrast of the individual courses.
-  specular: 0x262729,
-  shininess: 13,
+  roughness: 0.64,
   side: T.DoubleSide,
 })
 // Profiled ceramic tile at the nose of each eave. This avoids a flat black
@@ -137,10 +136,9 @@ const cap = new T.CylinderGeometry(0.055, 0.057, 0.243, 8)
 cap.rotateX(pi / 2)
 const round = new T.CylinderGeometry(0.059, 0.06, 0.019, 10)
 round.rotateX(pi / 2)
-const capTone = new T.MeshPhongMaterial({
+const capTone = new T.MeshStandardMaterial({
   color: 0x44484a,
-  specular: 0x99999a,
-  shininess: 28,
+  roughness: 0.42,
 })
 capTone.userData.fine = 21
 function tileEdge(g, u, y, z) {
@@ -281,7 +279,14 @@ const darkTiles = tiles.clone()
 darkTiles.color.setHex(0x848e94)
 const warmTiles = tiles.clone()
 warmTiles.color.setHex(0xad9383)
-for (const m of [tiles, darkTiles, warmTiles]) m.onBeforeCompile = roofCourses
+const glazes = [tiles, darkTiles, warmTiles]
+for (const m of glazes) m.onBeforeCompile = roofCourses
+
+// After a shower the eaves keep catching the sky as the road dries.
+export function wetTiles(wet) {
+  for (const m of glazes) m.roughness = 0.64 - wet * 0.26
+  capTone.roughness = 0.42 - wet * 0.14
+}
 
 export function tiledBox(width, height, color) {
   const m = cladding('m1', width, height, color)
@@ -521,10 +526,10 @@ function rubbleMaterial() {
 const rubble = rubbleMaterial()
 const plinth = cladding('land0', 1.79, 1.89, 0xe2dfd8)
 function hardware(color) {
-  const m = new T.MeshPhongMaterial({
+  const m = new T.MeshStandardMaterial({
     color,
-    shininess: 12,
-    specular: 0x282523,
+    metalness: 0.46,
+    roughness: 0.57,
   })
   m.userData.fine = 39
   return m

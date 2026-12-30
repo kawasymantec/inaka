@@ -1,5 +1,6 @@
 // The forest atlas carries the long view. Within a few strides add tapered
 // stems, low limbs and sprays reaching out of the planes of the crown.
+import { leafLight } from './leafLight.js'
 import { T, camera, scene, ground, texture } from './engine.js'
 import { roadMargin, riverMargin, collides } from './collision.js'
 import { paddyLevel } from './irrigation.js'
@@ -456,15 +457,22 @@ function form(kind, mature = false) {
     }
   }
   const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   for (const [key, data, n] of [
-    ['position', pos, 3],
     ['uv', uv, 2],
     ['color', color, 3],
     ['tipOffset', offsets, 3],
   ])
-    geo.setAttribute(key, new T.Float32BufferAttribute(data, n))
+    geo.setAttribute(
+      key,
+      new T.Float16BufferAttribute(data.map(T.DataUtils.toHalfFloat), n),
+    )
   geo.setIndex(index)
   geo.computeVertexNormals()
+  const normal = Int8Array.from(geo.attributes.normal.array, (v) =>
+    Math.round(v * 127),
+  )
+  geo.setAttribute('normal', new T.Int8BufferAttribute(normal, 3, true))
   return geo
 }
 
@@ -515,6 +523,7 @@ const brush = new T.MeshLambertMaterial({
 })
 brush.onBeforeCompile = (shader) => {
   wind(shader)
+  leafLight(shader, 'step(.4,vMapUv.x)')
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <normal_fragment_begin>',
     `

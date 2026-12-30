@@ -31,15 +31,19 @@ import { launch, followFireworks } from './hanabi.js'
 import { fauna } from './fauna.js'
 import { develop, releasePictureBuffers } from './finish.js'
 import { solar } from './vista.js'
+import { summerLight } from './summerLight.js'
+import { wetTiles } from './architecture.js'
 import { osm, nearest, footing, shopAt } from './terrain.js'
 import { path, guide, dismount } from './routing.js'
 import {
   T,
   renderer,
   loading,
+  releasePhotoUploads,
   scene,
   camera,
   ambient,
+  bounce,
   sun,
   panorama,
   pi,
@@ -79,12 +83,12 @@ import {
   liftCamera,
 } from './viewfinder.js'
 import { surfaceAt } from './planting.js'
-import { current } from './landscape.js'
+import { current, releaseTerrain } from './landscape.js'
 import { driftOnStream } from './drifters.js'
 import { waterAt, wetStep } from './ripples.js'
 import { footLevel, riverStep, riverPace, fordDepth } from './wading.js'
 import { scatterCargo, updateCargo } from './cargoImpact.js'
-import { reflections } from './reflections.js'
+import { reflections, releaseReflections } from './reflections.js'
 import { createCrowd } from './crowd.js'
 import { countryRide } from './countryRide.js'
 import { createTrail } from './hunt/trail.js'
@@ -1739,12 +1743,7 @@ async function beginEpisode() {
         matchMedia('(pointer: coarse)').matches ||
         navigator.maxTouchPoints > 0 ||
         navigator.deviceMemory <= 4,
-      releaseVillage() {
-        releasePictureBuffers()
-        sun.shadow.dispose()
-        sun.shadow.map = null
-        releaseVillageBuffers(scene)
-      },
+      releaseVillage: releaseOutdoors,
     }
     const session = await prepareEpisode(args)
     if (token.signal.aborted) return
@@ -2007,21 +2006,14 @@ async function startHunt(practice) {
       draw(elapsed) {
         panorama.position.copy(camera.position)
         const { height, azimuth } = sunPosition()
-        sun.target.position.copy(player)
-        sun.position
-          .copy(player)
-          .add(
-            vec.set(
-              66 * cos(height) * sin(azimuth),
-              66 * sin(height),
-              66 * cos(height) * cos(azimuth),
-            ),
-          )
-        solar.sunRay.value
-          .subVectors(sun.position, sun.target.position)
-          .normalize()
+        solar.sunRay.value.set(
+          cos(height) * sin(azimuth),
+          sin(height),
+          cos(height) * cos(azimuth),
+        )
         solar.twilight.value = 0
         solar.drift.value = (t + elapsed) * 0.004
+        outdoor.update(camera, t + elapsed)
         cull(player.x, player.z)
         wind(t + elapsed, null, crowd.parked())
         meadow(t + elapsed, null, crowd.parked(), bicycle.body)
@@ -3225,21 +3217,32 @@ function update(dt) {
         ? boostName + ' ' + Math.ceil(boost) + ' 秒'
         : ''
 }
+const outdoor = summerLight(renderer, scene, sun, panorama, solar)
+function releaseOutdoors(final = false) {
+  releasePictureBuffers()
+  releaseReflections()
+  outdoor.release()
+  const resources = new Set()
+  releaseTerrain(resources, final)
+  releaseVillageBuffers(scene, { final, resources })
+  releasePhotoUploads(resources)
+}
 const day = new T.Color(0xfff3de),
-  highSun = new T.Color(0xfff4df),
-  highSky = new T.Color(0xc4e0ff),
-  reflectedStone = new T.Color(0xe6d6c3),
+  highSun = new T.Color(0xfffaf0),
+  highSky = new T.Color(0x87ceeb),
+  reflectedStone = new T.Color(0x807a70),
   dusk = new T.Color(0xff9160),
   morning = new T.Color(0xffba76),
   skyLight = new T.Color(0xdeeefe),
   skyShade = new T.Color(0xaabeda),
   warmGround = new T.Color(0xf4d8ba),
   coolGround = new T.Color(0xd2c8bc),
-  dayFog = new T.Color(0x90adc0),
+  dayFog = new T.Color(0xdce8f2),
   dawnFog = new T.Color(0xe2c299),
   eveFog = new T.Color(0xb5848a)
 let previous = -1,
   night = -1,
+  previousWet = -1,
   previousRain = -1
 const cloud = new T.Color(0x869fac)
 let waterDistance = 99
@@ -3284,7 +3287,10 @@ function breeze(focus = pos(), time = t) {
 function lighting(minute = save.minute) {
   const m = mode === 'hunt' ? 846 : Math.floor(minute)
   const rain = mode === 'hunt' ? 0 : weather.rain
-  if (previous === m && previousRain === rain) return
+  const wet = mode === 'hunt' ? 0 : weather.wet
+  if (previous === m && previousRain === rain && previousWet === wet) return
+  previousWet = wet
+  wetTiles(wet)
   previousRain = rain
   previous = m
   $('time').textContent =
@@ -3301,14 +3307,15 @@ function lighting(minute = save.minute) {
     clear *
     T.MathUtils.smoothstep(Math.sin(sunPosition(minute).height), 0.32, 0.88)
   sun.intensity =
-    (3.81 - night * 3.17 - dawn * 0.62) * (1 - 0.966 * rain) + 3.24 * high
+    (3.55 - night * 2.89 - dawn * 0.62) * (1 - 0.94 * rain) + 0.85 * high
   sun.color
     .copy(day)
     .lerp(highSun, high)
     .lerp(morning, dawn * 0.83)
     .lerp(dusk, warm)
   ambient.intensity =
-    (1.866 - night * 1.041 - dawn * 0.345) * (1 + 0.076 * rain) - 0.53 * high
+    (1.81 - night * 0.99 - dawn * 0.32) * (1 - 0.19 * rain) - 0.25 * high
+  bounce.intensity = (0.66 - 0.19 * rain) * (1 - 0.64 * night - 0.4 * dawn)
   ambient.color
     .copy(skyLight)
     .lerp(highSky, high)
@@ -3322,7 +3329,8 @@ function lighting(minute = save.minute) {
     .lerp(eveFog, night)
     .lerp(dawnFog, dawn * 0.45)
     .lerp(cloud, rain * 0.74)
-  scene.fog.density = 0.00213 + 0.00331 * rain + 0.00061 * dawn * (1 - rain)
+  scene.fog.density =
+    0.0025 + 0.003 * rain + (0.00061 * dawn + 0.00048 * wet) * (1 - rain)
   panorama.material.color.setRGB(
     1 - night * 0.37 - dawn * 0.124,
     1 - night * 0.67 - dawn * 0.25,
@@ -3484,18 +3492,13 @@ function render(shot = null) {
   bicycle.onCamera(p)
   camera.updateMatrixWorld()
   panorama.position.copy(camera.position)
-  sun.target.position.copy(p)
   // High midsummer noon and long afternoon shadows across the valley.
   const { height, azimuth } = sunPosition(shot?.minute)
-  sun.position
-    .copy(p)
-    .add(
-      vec.set(
-        66 * cos(height) * sin(azimuth),
-        66 * sin(height),
-        66 * cos(height) * cos(azimuth),
-      ),
-    )
+  solar.sunRay.value.set(
+    cos(height) * sin(azimuth),
+    sin(height),
+    cos(height) * cos(azimuth),
+  )
   lighting(shot?.minute)
   // The comet trips the festival lighting. The next normal draw restores
   // the exact brightness for its time of day, even after a skip or a quit.
@@ -3506,9 +3509,9 @@ function render(shot = null) {
   }
   counterGlow(inside)
   haruHome.update(time, p, night, counterLight, shot?.minute ?? save.minute)
-  solar.sunRay.value.subVectors(sun.position, sun.target.position).normalize()
   solar.twilight.value = night
   solar.drift.value = time * 0.004
+  outdoor.update(camera, time)
   breeze(p, time)
   if (!shot) marker()
   crowd.draw(camera, mode)
@@ -3700,6 +3703,11 @@ const schoolScene = createPortrait({
   },
 })
 if (location.hash === '#haru17') schoolScene.open()
+addEventListener('pagehide', (event) => {
+  if (event.persisted) return
+  releaseOutdoors(true)
+  renderer.dispose()
+})
 document.addEventListener('visibilitychange', () => {
   fps.reset()
   opening.visibility()

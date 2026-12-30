@@ -1,6 +1,5 @@
 import { T, renderer } from '../engine.js'
 import { prepareCostume } from '../finish.js'
-import { economical } from '../quality.js'
 import { collides, overlaps, vehicleBody } from '../collision.js'
 import { express, openMouth, studentPortrait } from '../heads.js'
 import { schoolUniform, summerTone } from '../schoolUniform.js'
@@ -434,7 +433,7 @@ export function createTimeSlip({ hero, car, sound, finish }) {
     cam,
     point
   const g = hero.g
-  let ready, preparedDirect
+  let ready
   function setup() {
     if (glaze) return
     quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -444,9 +443,7 @@ export function createTimeSlip({ hero, car, sound, finish }) {
   // Start at route selection (or resume), while reading the introductory
   // dialogue. Never delay the movie, even on a slow or offline connection.
   function prepare() {
-    const direct = economical(renderer)
-    if (ready && preparedDirect === direct) return ready
-    preparedDirect = direct
+    if (ready) return ready
     const portrait = studentPortrait().then(async (map) => {
       if (!map) return
       await map.image.decode?.()
@@ -462,7 +459,7 @@ export function createTimeSlip({ hero, car, sound, finish }) {
         const effects = glow.root.clone()
         effects.visible = true
         preview.add(effects)
-        return prepareCostume(preview, portrait, direct, () => active)
+        return prepareCostume(preview)
       },
     )
     ready = Promise.all([portrait, programs]).catch((error) => {

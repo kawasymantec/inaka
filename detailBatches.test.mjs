@@ -60,6 +60,7 @@ for (const [side, offset] of [
         showDetails(batch, camera.position, frustum)
         assert.ok(batch.count <= attr.count, 'candidate list exceeds capacity')
         assert.equal(batch.object.count, expected.length / 16)
+        assert.equal(batch.object.visible, expected.length > 0)
         assert.deepEqual([...attr.array.subarray(0, expected.length)], expected)
         // Hidden tiles can miss an upload. Later updates must retain the
         // pending range until the renderer consumes it.
@@ -132,7 +133,11 @@ console.log('Detail views checked', views)
   }
   assert.deepEqual(visible(0), [1, 2, 3, 4, 5])
   batch.hidden[1] = 1
+  batch.object.instanceMatrix.clearUpdateRanges()
   assert.deepEqual(visible(0), [1, 3, 4, 5])
+  assert.deepEqual(batch.object.instanceMatrix.updateRanges, [
+    { start: 16, count: 48 },
+  ])
   visible(36)
   assert.deepEqual(visible(0), [1, 3, 4, 5])
   batch.hidden[1] = 0

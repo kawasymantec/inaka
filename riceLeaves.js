@@ -1,6 +1,10 @@
 // Within a few strides the eye can see individual rice hills from above.
 // Reuse one fan of tapered, twisted leaves and vary its heading, height,
 // colour and wind phase per hill. Roots remain fixed to the real bed.
+import { leafLight } from './leafLight.js'
+import { mobileGPU } from './quality.js'
+import { solar } from './vista.js'
+import { riceVisibility } from './riceVisibility.js'
 import { T, camera, ground, scene } from './engine.js'
 import { hillSpacing, rowSpacing } from './irrigation.js'
 import { plantRoom } from './planting.js'
@@ -32,7 +36,9 @@ function sheaf() {
     const girth = 0.0088 + 0.0069 * random()
     const hue = (82 + 24 * random()) / 360
     const light = 0.282 + 0.154 * random() - 0.061 * outer
-    const grade = j < 9 ? 4 : 5
+    // Retain all 23 blades, their roots, tips, curl and the shared fade.
+    // Only simplify the intermediate bends on small GPUs.
+    const grade = mobileGPU ? 3 : j < 9 ? 4 : 5
     for (let k = 0; k <= grade; k++) {
       const t = k / grade,
         travel = stalk + span * (0.114 * t + 0.886 * t * t)
@@ -180,14 +186,7 @@ function foliage(time, dewShader) {
       outgoingLight+=smoothstep(.31,.84,curl.y)*glint(grid,curl.z*.08,length(vViewPosition),vViewPosition,reflectedLight.directDiffuse.g);
     `,
     )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-      vec3 toEye=normalize((vec4(vViewPosition,0.)*viewMatrix).xyz);
-      float through=pow(max(0.,-dot(toEye,sunRay)),3.)*curl.y;
-      outgoingLight+=diffuseColor.rgb*through*vec3(1.46,1.18,.46)*min(1.,reflectedLight.directDiffuse.g*4.);
-      #include <opaque_fragment>`,
-    )
+    leafLight(shader, 'tip')
   }
   return mat
 }
@@ -255,6 +254,10 @@ export function nearRice(rows, time, dewShader) {
   })
   mesh.customDepthMaterial.onBeforeCompile = (shader) =>
     leafProgram(shader, time)
+  // Mirrors and probe faces use the full atlas instead of a second
+  // pass through the moving, main-camera-only buffer on small GPUs.
+  const view = mobileGPU ? riceVisibility() : null
+  if (view) mesh.layers.set(1)
   mesh.frustumCulled = false
   mesh.visible = false
   scene.add(mesh)
@@ -266,7 +269,9 @@ export function nearRice(rows, time, dewShader) {
     prevZ = Infinity
   function refresh() {
     const { x, z } = camera.position
-    if ((prevX - x) ** 2 + (prevZ - z) ** 2 < 0.37 * 0.37) return
+    if (view) {
+      if (!view.update(camera, solar.sunRay.value)) return
+    } else if ((prevX - x) ** 2 + (prevZ - z) ** 2 < 0.37 * 0.37) return
     prevX = x
     prevZ = z
     bends.clear()
@@ -315,6 +320,7 @@ export function nearRice(rows, time, dewShader) {
               if ((x - a) ** 2 + (z - b) ** 2 > reach ** 2 || n >= size)
                 continue
               const y = ground(a, b)
+              if (view && !view.visible(a, y, b)) continue
               const vigour =
                 sin(a * 0.23 + b * 0.16) + 0.53 * sin(b * 0.69 - a * 0.38)
               const gain =

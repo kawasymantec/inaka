@@ -1,5 +1,6 @@
 // Close vegetation on the low paddy rims, including the little wet ribs
 // between adjacent water levels. Keep the distant earthen banks intact.
+import { leafLight } from './leafLight.js'
 import { T, ground, scene } from './engine.js'
 import { gardenAtlas, gardenModel } from './gardenModels.js'
 import {
@@ -48,6 +49,7 @@ export function bankFans(time, dewShader) {
         #include <normal_fragment_begin>
         normal=normalize(normal+mat3(viewMatrix)*vec3(0.,.73,0.));`,
       )
+    leafLight(shader, 'smoothstep(.12,.41,vMapUv.y)')
     dewShader(
       shader,
       `

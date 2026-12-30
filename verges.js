@@ -1,5 +1,6 @@
 // Mixed understory, roadside vines and bamboo between the surveyed features.
 // Keep the farmland itself clear. Placement and planting are illustrative.
+import { leafLight } from './leafLight.js'
 import { T, pi, scene, ground, texture } from './engine.js'
 import { osm, shopAt, mainRoad, streetSections } from './terrain.js'
 import { riverMargin, roadMargin, collides, block } from './collision.js'
@@ -75,6 +76,7 @@ function bambooLeaves() {
     side: T.DoubleSide,
   })
   m.onBeforeCompile = (shader) => {
+    leafLight(shader)
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       `

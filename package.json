@@ -27,6 +27,7 @@
     "test:river": "node tools/test-river.mjs",
     "test:windows": "node tools/test-windows.mjs",
     "test:reflections": "node tools/test-reflections.mjs",
+    "test:summer": "node --test summerLight.test.mjs leafLight.test.mjs photoLibrary.test.mjs streetInstances.test.mjs detailBatches.test.mjs && node tools/test-summer.mjs",
     "test:bike": "node tools/test-bike.mjs",
     "test:turf": "node tools/test-turf.mjs",
     "test:garden": "node tools/test-garden.mjs",

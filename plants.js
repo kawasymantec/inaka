@@ -1,3 +1,5 @@
+import { leafLight } from './leafLight.js'
+import { mobileGPU } from './quality.js'
 import { variedSurfaceShader } from './groundPattern.js'
 import {
   paddyRows,
@@ -88,7 +90,9 @@ function leaves() {
   const w = 768,
     h = 512,
     rand = randomSequence(52395)
-  const map = texture(w * 2, h * 2, (a) => {
+  const scale = mobileGPU ? 0.75 : 1
+  const map = texture(w * 2 * scale, h * 2 * scale, (a) => {
+    a.scale(scale, scale)
     function blade(x, y, dx, rise, droop, width, hue, light) {
       const tip = y - rise + droop
       const grad = a.createLinearGradient(0, y, 0, y - rise)
@@ -267,14 +271,17 @@ riceTufts.onBeforeCompile = (shader) => {
   float extra=row<3. ? 1.-smoothstep(45.,${outerEnd}.,range)
                       : 1.-smoothstep(15.,${crossEnd}.,range);
   float weight=(row==1.||row==5.) ? 1. : extra;
-  density=vec2(${riceBlend},weight);
+  // On phones only the main camera draws the individual blades. Keep
+  // the atlas at full coverage in the near part of a reflected field.
+  bool detailed=${mobileGPU ? 'distance(cameraPosition,observer)<.01' : 'true'};
+  density=vec2(detailed ? ${riceBlend} : 1.,weight);
   float height=(.854+.045*vigour+.103*(rnd.z-.5)-.04*sway*sway)*(1.-distant);
   vec2 lean=vec2(.137*sway-.036,.059*sway+.032*ripple)+(rnd.xy-.5)*.036;
   transformed=hill.xyz+vec3(root.x+leaf*lean.x,height*leaf+dot(slope,root)-.018,root.y+leaf*lean.y);
   // Never shorten one end of a partly visible row.
   float centre=distance(observer.xz,hill.xz);
   float limit=row==1.||row==5.?126.:(row<3.?${outerEnd}.:${crossEnd}.);
-  if(centre<2.85 || centre>limit+.78)transformed=hill.xyz;
+  if((detailed && centre<2.85) || centre>limit+.78)transformed=hill.xyz;
   float sun=.85+.151*gust+.077*ripple+.07*vigour+.149*(rnd.y-.5);
   crop=vec4((.577+.436*leaf)*sun*(1.-.245*distant),.12*vigour+.22*(rnd.z-.5),dot(lean,row<3.?heading[0]:heading[1]),step(.5,rnd.z));
   cell=vec4(step(vec2(.5),rnd.xy),rnd.xy);
@@ -339,6 +346,7 @@ riceTufts.onBeforeCompile = (shader) => {
     normal=normalize(mat3(viewMatrix)*vec3(-crop.z*.89,1.,-.034)+.12*normal);
 `,
       )
+  leafLight(shader, 'reach')
   dewShader(
     shader,
     `
@@ -501,6 +509,7 @@ function bankMaterial() {
     if(vMapUv.y>.51)normal=normalize(.28*normal+mat3(viewMatrix)*vec3(0.,1.,0.));
     `,
         )
+    leafLight(shader, 'smoothstep(.58,.73,vMapUv.y)')
     dewShader(
       shader,
       `
@@ -520,18 +529,19 @@ function bankMaterial() {
 function wetMargins(mat, fans) {
   const limit = 3200
   const shape = new T.BufferGeometry()
-  const attribute = (name, width) => {
+  const attribute = (name, width, Type) => {
     const data = new T.BufferAttribute(
-      new Float32Array(limit * 4 * width),
+      new Type(limit * 4 * width),
       width,
+      Type !== Float32Array,
     )
     data.setUsage(T.DynamicDrawUsage)
     shape.setAttribute(name, data)
     return data
   }
-  const pos = attribute('position', 3)
-  const normal = attribute('normal', 3)
-  const uv = attribute('uv', 2)
+  const pos = attribute('position', 3, Float32Array)
+  const normal = attribute('normal', 3, Int8Array)
+  const uv = attribute('uv', 2, Uint16Array)
   const faces = []
   for (let i = 0; i < limit * 4; i += 4)
     faces.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
@@ -896,7 +906,7 @@ export function riceFields() {
   }
   refreshHills = nearRice(rows, time, dewShader)
   planted = rows
-  for (const { roots, slope, masks } of rows.values()) {
+  for (const [key, { roots, slope, masks }] of rows) {
     const geo = new T.InstancedBufferGeometry()
     geo.setIndex(template.index)
     for (const [key, value] of Object.entries(template.attributes))
@@ -904,14 +914,18 @@ export function riceFields() {
     geo.instanceCount = roots.length / 4
     const hill = new T.InstancedBufferAttribute(new Float32Array(roots), 4)
     geo.setAttribute('hill', hill)
-    geo.setAttribute(
-      'planted',
-      new T.InstancedBufferAttribute(new Uint16Array(masks), 1),
-    )
-    geo.setAttribute(
-      'slope',
-      new T.InstancedBufferAttribute(new Float32Array(slope), 2),
-    )
+    const planted = new T.InstancedBufferAttribute(new Uint16Array(masks), 1)
+    geo.setAttribute('planted', planted)
+    // The close blades read these exact same roots and planting masks.
+    // Release the three temporary JS arrays as each tile is uploaded.
+    rows.set(key, { roots: hill.array, masks: planted.array })
+    // Signed normalised slopes resolve a sub-millimetre rise over a strip.
+    // Preserve the full range on unusually steep terraces.
+    const gentle = slope.every((s) => Math.abs(s) <= 1)
+    const tilt = gentle
+      ? Int16Array.from(slope, (s) => Math.round(s * 32767))
+      : new Float32Array(slope)
+    geo.setAttribute('slope', new T.InstancedBufferAttribute(tilt, 2, gentle))
     const sphere = new T.Sphere()
     new T.Box3().setFromBufferAttribute(hill).getBoundingSphere(sphere)
     sphere.radius += 1.34

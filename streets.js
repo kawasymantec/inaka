@@ -300,13 +300,37 @@ function mirror(x, z, r) {
   g.userData.tile = [x, z, 116]
   block(x, z, 0.114, 0.114, false, 0, 2.89)
 }
-function rail(a, b) {
+const railSteel = new T.MeshLambertMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+})
+function postModel(kind) {
+  const g = new T.Group()
+  cyl(g, 0x999a91, -0.068, 0.331, 0, 0.059, 0.849)
+  for (const y of [0.546, 0.725])
+    cyl(g, 0x717367, 0.072, y, 0, 0.024, 0.02, 0.025, 6).rotation.z = pi * 0.5
+  if (kind) {
+    cyl(g, 0xa4a49c, -0.077, 0.847, 0, 0.022, 0.265)
+    cyl(g, 0xece8d4, -0.077, 0.977, 0, 0.083, 0.065)
+    cyl(g, 0xd89026, -0.077, 0.977, 0, 0.085, 0.036)
+  }
+  if (kind === 2) {
+    cyl(g, 0xd1cec3, 0.009, 0.636, 0, 0.084, 0.302, 0.082, 10)
+    box(g, 0xc78c34, 0.094, 0.638, 0, 0.009, 0.129, 0.067)
+  }
+  const model = bake(g)
+  model.name = 'Guardrail posts'
+  return model
+}
+function rail(a, b, hardware, posts) {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
   if (length < 3.4) return
   const r = Math.atan2(b.x - a.x, b.z - a.z),
     s = Math.sin(r),
     c = Math.cos(r)
   const g = place((a.x + b.x) * 0.5, (a.z + b.z) * 0.5, r)
+  const tile = [g.position.x, g.position.z, 124]
+  const transform = new T.Matrix4().makeRotationY(r)
   const n = Math.ceil(length / 2.17)
   const profile = [
     [0.014, 0.79],
@@ -328,16 +352,10 @@ function rail(a, b) {
     const v = (i / n - 0.5) * length
     const x = g.position.x + s * v,
       z = g.position.z + c * v
-    const h = ground(x, z) - g.position.y
-    cyl(g, 0x999a91, -0.068, h + 0.331, v, 0.059, 0.849)
-    for (let y of [0.546, 0.725])
-      cyl(g, 0x717367, 0.072, h + y, v, 0.024, 0.02, 0.025, 6).rotation.z =
-        pi * 0.5
-    if (i % 5 === 0 || i === n) {
-      cyl(g, 0xa4a49c, -0.077, h + 0.847, v, 0.022, 0.265)
-      cyl(g, 0xece8d4, -0.077, h + 0.977, v, 0.083, 0.065)
-      cyl(g, 0xd89026, -0.077, h + 0.977, v, 0.085, 0.036)
-    }
+    const y = ground(x, z)
+    const h = y - g.position.y
+    const kind = i === 0 || i === n ? 2 : i % 5 === 0 ? 1 : 0
+    hardware.add(posts[kind], transform.setPosition(x, y, z), tile)
     for (let j = 0; j < profile.length; j++) {
       const [u, height] = profile[j],
         k = pos.length / 3
@@ -346,27 +364,15 @@ function rail(a, b) {
       tint.push(tone.r, tone.g, tone.b)
       if (i && j) tri.push(k - 8, k - 1, k - 7, k - 7, k - 1, k)
     }
-    if (i === 0 || i === n) {
-      cyl(g, 0xd1cec3, 0.009, h + 0.636, v, 0.084, 0.302, 0.082, 10)
-      box(g, 0xc78c34, 0.094, h + 0.638, v, 0.009, 0.129, 0.067)
-    }
   }
   const shape = new T.BufferGeometry()
   shape.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   shape.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
   shape.setIndex(tri)
   shape.computeVertexNormals()
-  mesh(
-    g,
-    shape,
-    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
-    0,
-    0,
-    0,
-  )
-  bake(g)
+  mesh(g, shape, railSteel, 0, 0, 0)
   block(g.position.x, g.position.z, 0.181, length + 0.1, false, r, 0.804)
-  g.userData.tile = [g.position.x, g.position.z, 124]
+  g.userData.tile = tile
 }
 // The service road shown on the map runs underneath the temporary stalls.
 // Keep the aisle open to people approaching the square from either end.
@@ -438,8 +444,9 @@ function festivalAccess() {
     g.userData.tile = [x, z, 87]
   }
 }
-export function roadsideSafety() {
+export function roadsideSafety(hardware) {
   festivalAccess()
+  const posts = [0, 1, 2].map(postModel)
   for (const point of [
     [-396.9, -1110.8, -1.54],
     [-351.2, -949.7, 1.82],
@@ -466,7 +473,12 @@ export function roadsideSafety() {
       const dry = d < -0.7 && d > -6.9 && roadMargin(u, v) < -0.226
       if (dry && !previous) previous = { x: u, z: v }
       if (previous && (!dry || i >= len)) {
-        rail(previous, { x: u - (dry ? 0 : s), z: v - (dry ? 0 : c) })
+        rail(
+          previous,
+          { x: u - (dry ? 0 : s), z: v - (dry ? 0 : c) },
+          hardware,
+          posts,
+        )
         previous = null
       }
     }
@@ -517,10 +529,90 @@ function poleModel(transformer) {
     for (let y of [0.589, 0.848, 1.107])
       cyl(p, 0xdeaf4b, 0, y, 0, 0.151, 0.123, 0.151)
   }
-  return bake(p)
+  const model = bake(p)
+  model.name = 'Concrete poles'
+  return model
 }
-export function powerLine() {
+// Beyond the near shadow map the bands, serial plates and porcelain skirts
+// cover less than a pixel. Keep the cross-arm and all four attachment points.
+function distantPole(transformer) {
+  const p = new T.Group()
+  cyl(p, 0x918c81, 0, 4.3, 0, 0.084, 9, 0.142, 6)
+  box(p, 0x4b4a46, 0, 8.17, 0.02, 2.36, 0.088, 0.205)
+  for (const k of [-1, 0, 1])
+    box(p, 0xe1ddd0, k, 8.345, 0.137, 0.115, 0.27, 0.115)
+  if (transformer) {
+    box(p, 0x60635d, -0.256, 6.48, 0, 0.987, 0.098, 0.27)
+    cyl(p, 0x737772, -0.411, 6.943, 0, 0.27, 0.83, 0.25, 6)
+  } else {
+    cyl(p, 0x584a2d, 0, 0.834, 0, 0.15, 0.986, 0.15, 6)
+  }
+  const model = bake(p)
+  model.name = 'Distant poles'
+  return model
+}
+// Subpixel conductors would blink on and off as triangles move between
+// samples. Expand each segment perpendicular to the eye and account for
+// the fraction of a pixel it actually covers. No screen-sized AA buffer.
+function cableModel() {
+  const mat = new T.MeshLambertMaterial({
+    color: 0x202126,
+    transparent: true,
+    depthWrite: false,
+  })
+  const viewport = new T.Vector4()
+  const height = { value: 1 }
+  mat.onBeforeRender = (renderer) => {
+    height.value = renderer.getCurrentViewport(viewport).w
+  }
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.screenHeight = height
+    shader.vertexShader =
+      'uniform float screenHeight; varying vec3 wireCoverage;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        transformed.x = 0.;
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.);
+        vec3 axis = (modelViewMatrix * instanceMatrix[1]).xyz;
+        vec3 side = normalize(cross(axis, -mvPosition.xyz));
+        float units = max(.001, -2.*mvPosition.z)/(projectionMatrix[1][1]*screenHeight);
+        float radius = length(instanceMatrix[0].xyz)/units;
+        float across = (radius+.5)*position.x;
+        wireCoverage = vec3(across, radius, 1.-smoothstep(85.,112.,length(mvPosition.xyz)));
+        transformedNormal = normalize(-mvPosition.xyz);
+        vNormal = transformedNormal;
+        mvPosition.xyz += side * across * units;
+        gl_Position = projectionMatrix * mvPosition;
+      `,
+      )
+    shader.fragmentShader =
+      'varying vec3 wireCoverage;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        float edge = .5-abs(wireCoverage.x);
+        float cover = clamp(edge+wireCoverage.y,0.,1.) - clamp(edge-wireCoverage.y,0.,1.);
+        diffuseColor.a *= cover * wireCoverage.z;
+        #include <opaque_fragment>
+      `,
+      )
+  }
+  const cable = new T.Mesh(new T.PlaneGeometry(2, 1), mat)
+  cable.name = 'Service wires'
+  cable.receiveShadow = true
+  return cable
+}
+export function powerLine(hardware) {
   const models = [poleModel(false), poleModel(true)]
+  const far = [distantPole(false), distantPole(true)]
+  const wire = cableModel()
+  const transform = new T.Matrix4(),
+    up = new T.Vector3(0, 1, 0)
+  const mid = new T.Vector3(),
+    delta = new T.Vector3(),
+    scale = new T.Vector3()
+  const orientation = new T.Quaternion()
   // On narrow bends a truck's nose swings past the edge of the road.
   // Leave its half-diagonal and the pole base clear of each tight apex.
   const bends = []
@@ -549,19 +641,21 @@ export function powerLine() {
       collides(x, z, 0.37)
     )
       return
-    const pole = place(x, z, angle)
-    pole.add(models[Number(++count % 3 === 1)].clone())
-    pole.userData.tile = [x, z, 155]
+    const type = Number(++count % 3 === 1)
+    const base = ground(x, z)
+    transform.makeRotationY(angle).setPosition(x, base, z)
+    hardware.add(models[type], transform, [x, z, 47])
+    hardware.add(far[type], transform, [x, z, 155, 47])
     block(x, z, 0.269, 0.269, false, 0, 9)
     const at = {
       x,
       z,
-      y: pole.position.y,
+      y: base,
       c: Math.cos(angle),
       s: Math.sin(angle),
     }
     if (span < 57) {
-      const run = group(scene)
+      const tile = [(x + last.x) / 2, (z + last.z) / 2, 145]
       // A lower, heavier service line and the three supply wires.
       for (const [side, y, d, r] of [
         [-1, 8.458, 0.137, 0.016],
@@ -583,12 +677,14 @@ export function powerLine() {
           const t = i / n,
             next = a.clone().lerp(b, t)
           next.y -= span * (y > 6 ? 0.088 : 0.116) * t * (1 - t)
-          line(run, 0x202126, prev.toArray(), next.toArray(), r, 4)
+          mid.lerpVectors(prev, next, 0.5)
+          delta.subVectors(next, prev)
+          scale.set(r, delta.length(), r)
+          orientation.setFromUnitVectors(up, delta.normalize())
+          hardware.add(wire, transform.compose(mid, orientation, scale), tile)
           prev = next
         }
       }
-      bake(run, false)
-      run.userData.tile = [(x + last.x) / 2, (z + last.z) / 2, 145]
     }
     last = at
   }
