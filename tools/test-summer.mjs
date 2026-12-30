@@ -56,6 +56,56 @@ const harness = `
     copy.height=renderer.domElement.height
     this.ctx=copy.getContext('2d',{willReadFrequently:true})
   },
+  async truckShadows() {
+    const {contactShade}=await import('./engine.js')
+    this.driveLane()
+    save.minute=575
+    car.position.set(-81.97,ground(-81.97,-244.24),-244.24)
+    yaw=car.rotation.y=-2.485
+    car.rig.ground()
+    speed=10
+    render()
+    // At 60 Hz a cached map would put the cab shadow ~18 cm behind
+    // the moving bed every other frame. Count actual sun passes.
+    const shadow=sun.shadow, update=shadow.updateMatrices
+    const frames=[]
+    let draws=0
+    shadow.updateMatrices=function(...args){
+      draws++
+      return update.apply(this,args)
+    }
+    try {
+      for(let i=0;i<8;i++) {
+        if(i<6)keys.add('KeyW')
+        else speed=0
+        if(i>=3&&i<6)keys.add('KeyD')
+        const from=car.position.clone()
+        testTick(1/60)
+        draws=0
+        render()
+        frames.push({travel:car.position.distanceTo(from),draws})
+        release()
+      }
+    } finally {
+      shadow.updateMatrices=update
+      release()
+    }
+    // The bridge deck is 33 mm above the terrain. Check that the
+    // contact shading stays visible across the tilted truck footprint.
+    car.position.set(77.95,ground(77.95,22.65),22.65)
+    car.rotation.y=-1.51
+    car.rig.ground()
+    const patch=car.children.find(c=>c.material===contactShade)
+    patch.updateWorldMatrix(true,false)
+    const v=patch.geometry.attributes.position, p=new T.Vector3()
+    const gaps=[]
+    for(let i=0;i<v.count;i++) {
+      p.fromBufferAttribute(v,i).applyMatrix4(patch.matrixWorld)
+      if(roadMargin(p.x,p.z,true)>0)
+        gaps.push(p.y-ground(p.x,p.z)-.033)
+    }
+    return {frames,gaps}
+  },
   kerb(minute,dt) {
     keys.add('KeyW')
     testTick(dt)
@@ -203,5 +253,19 @@ await playTest(
       Math.max(...shadow) - Math.min(...shadow) < 23,
       'The evening roof shadow must stay on the paving through the transition',
     )
+    const { frames, gaps } = await page.evaluate(() => game.truckShadows())
+    console.log(
+      '軽トラの影',
+      frames,
+      '橋上の間隔',
+      Math.min(...gaps),
+      Math.max(...gaps),
+    )
+    assert.ok(frames.slice(0, 6).every((f) => f.travel > 0.15 && f.draws === 1))
+    assert.deepEqual(frames.slice(6), [
+      { travel: 0, draws: 0 },
+      { travel: 0, draws: 1 },
+    ])
+    assert.ok(gaps.length && gaps.every((h) => h > 0.01 && h < 0.03))
   },
 )

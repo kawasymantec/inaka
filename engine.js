@@ -247,13 +247,13 @@ const shadowTex = texture(64, 64, (a) => {
   a.fillRect(0, 0, 64, 64)
 })
 const shadowPlane = new T.PlaneGeometry()
-const shade = new T.MeshBasicMaterial({
+export const contactShade = new T.MeshBasicMaterial({
   map: shadowTex,
   transparent: true,
   depthWrite: false,
 })
 export function shadow(p, w, d, x = 0, z = 0) {
-  let o = mesh(p, shadowPlane, shade, x, 0.034, z, w, d, 1)
+  let o = mesh(p, shadowPlane, contactShade, x, 0.034, z, w, d, 1)
   o.castShadow = false
   o.rotation.x = -pi / 2
   return o

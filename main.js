@@ -3550,7 +3550,7 @@ function render(shot = null, trace) {
   haruHome.update(time, p, night, counterLight, shot?.minute ?? save.minute)
   solar.twilight.value = night
   solar.drift.value = time * 0.004
-  outdoor.update(camera, time)
+  outdoor.update(camera, time, driving ? car : null)
   breeze(p, time)
   trace?.part('cull')
   if (!shot) marker()
@@ -3665,18 +3665,18 @@ if (landing) {
   pitch = landing.pitch
   hero.motion.reset()
 }
-// Start on the same bend as the truck approach used for the glazing check.
-// Honour saved time and errands. Only new visitors start at dusk.
-if (location.hash === '#windows') {
+// The two driving views share the same approach. Keep saved time and errands.
+if (location.hash === '#windows' || location.hash === '#truck') {
+  const windows = location.hash === '#windows'
   driving = true
   hero.g.visible = false
   car.position.set(-81.97, ground(-81.97, -244.24), -244.24)
   car.rotation.y = yaw = -2.485
   car.rig.ground()
-  pitch = -0.075
+  pitch = windows ? -0.075 : 0.34
   armLength = 6.42
   try {
-    if (!localStorage.getItem(saveKey)) save.minute = 1147
+    if (!localStorage.getItem(saveKey)) save.minute = windows ? 1147 : 575
   } catch {}
 }
 if (location.hash === '#risa') {

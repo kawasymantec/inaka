@@ -1,6 +1,6 @@
 // Haru can climb down to a gravel bed. Cars, bicycles, walking routes
 // and villagers keep the dry crossing rules in collision.js.
-import { footing } from './terrain.js'
+import { footing, ground } from './terrain.js'
 import { roadMargin, riverMargin } from './collision.js'
 import { readStream } from './riverSurface.js'
 import { stoneTop } from './bankFooting.js'
@@ -9,6 +9,11 @@ const stream = {}
 const { min, max, abs, hypot } = Math
 function deckOffset(margin) {
   return 0.033 * min(1, max(0, 1 + margin * 0.81))
+}
+// Tyres follow the road and its raised deck, even where the stream bed
+// runs below it. Pedestrians can also step onto rocks and raised floors.
+export function roadLevel(x, z) {
+  return ground(x, z) + deckOffset(roadMargin(x, z, true))
 }
 export function footLevel(x, z) {
   const span = roadMargin(x, z, true)

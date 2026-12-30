@@ -1,7 +1,7 @@
 import { hairMotion } from './ponytail.js'
 import {
   T,
-  ground,
+  contactShade,
   pi,
   box,
   group,
@@ -11,13 +11,14 @@ import {
   cyl,
   line,
   bake,
-  shadow,
   photo,
   texture,
 } from './engine.js'
 import { skirtMotion } from './schoolSkirt.js'
+import { roadLevel } from './wading.js'
 import { bindReflection, darkGlass } from './reflections.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const { sin, cos, abs, min, max, sqrt } = Math
 const sides = [-1, 1]
@@ -810,6 +811,47 @@ function lamps(parent, paint) {
   }
 }
 
+// The wheels, contact shadows and headlamps all follow the same deck.
+// In the truck's local frame solve for the height above each road sample.
+function fitToRoad(parent, positions, clearance) {
+  parent.updateMatrix()
+  const m = parent.matrix.elements
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i),
+      z = positions.getZ(i)
+    const h = roadLevel(
+      m[12] + x * m[0] + z * m[8],
+      m[14] + x * m[2] + z * m[10],
+    )
+    positions.setY(i, (h + clearance - m[13] - x * m[1] - z * m[9]) / m[5])
+  }
+  positions.needsUpdate = true
+}
+
+// One soft footprint follows the camber instead of cutting through the
+// pavement as the suspension pitches. Share the existing radial texture.
+function contactShadow(parent, wheels) {
+  const patches = [
+    new T.PlaneGeometry(3.48, 5.16, 6, 8),
+    new T.PlaneGeometry(2.57, 3.91, 4, 6),
+    ...wheels.map(({ x, z }) =>
+      new T.PlaneGeometry(0.54, 0.724, 2, 2).translate(x, -z, 0),
+    ),
+  ]
+  const geometry = mergeGeometries(patches).rotateX(-pi / 2)
+  const footprint = mesh(parent, geometry, contactShade, 0, 0, 0)
+  footprint.castShadow = footprint.receiveShadow = false
+  const positions = geometry.attributes.position.setUsage(T.DynamicDrawUsage)
+  const last = new T.Vector3(Infinity, Infinity, Infinity)
+  let angle
+  return () => {
+    if (last.equals(parent.position) && angle === parent.rotation.y) return
+    last.copy(parent.position)
+    angle = parent.rotation.y
+    fitToRoad(parent, positions, 0.021)
+  }
+}
+
 // Subtle dipped beams on the first few metres of road. The shared grade
 // lookup keeps this patch on the asphalt when the truck crests a hill.
 // No additional light or shadow pass is needed.
@@ -849,18 +891,7 @@ function lowBeams(parent) {
     strip.visible = dusk > 0.008
     if (!strip.visible) return
     strip.material.opacity = 0.123 * dusk
-    parent.updateMatrix()
-    const m = parent.matrix.elements
-    for (let i = 0; i < v.count; i++) {
-      const x = v.getX(i),
-        z = v.getZ(i)
-      const h = ground(
-        m[12] + x * m[0] + z * m[8],
-        m[14] + x * m[2] + z * m[10],
-      )
-      v.setY(i, (h + 0.034 - m[13] - x * m[1] - z * m[9]) / m[5])
-    }
-    v.needsUpdate = true
+    fitToRoad(parent, v, 0.034)
   }
 }
 
@@ -1057,13 +1088,15 @@ export function truck() {
       const tire = wheelRig.clone()
       tire.rotation.y = s < 0 ? pi : 0
       wheel.add(tire)
-      const patch = shadow(g, 0.54, 0.724, axle.position.x * X, z * Z)
-      patch.position.y = 0.012
-      patch.layers.set(1)
-      wheels.push({ axle, wheel, patch, front: z < 0 })
+      wheels.push({
+        axle,
+        wheel,
+        x: axle.position.x * X,
+        z: z * Z,
+        front: z < 0,
+      })
     }
-  shadow(g, 3.48, 5.16)
-  shadow(g, 2.57, 3.91)
+  const fitShadow = contactShadow(g, wheels)
   const drivers = []
   let driver,
     steer = 0,
@@ -1109,9 +1142,8 @@ export function truck() {
         front = 0,
         across = 0
       for (const tire of wheels) {
-        const x = tire.patch.position.x,
-          z = tire.patch.position.z
-        const y = ground(p.x + x * c + z * s, p.z + z * c - x * s)
+        const { x, z } = tire
+        const y = roadLevel(p.x + x * c + z * s, p.z + z * c - x * s)
         tire.y = y
         across += Math.sign(x) * y
         front += (tire.front ? 1 : -1) * y
@@ -1122,15 +1154,13 @@ export function truck() {
       g.rotation.x = pitch
       g.rotation.z = roll
       p.y = height * 0.25 + 0.059 * 0.95 * Math.sin(pitch) + 0.001
-      for (const { patch, axle, y } of wheels) {
+      for (const { x, z, axle, y } of wheels) {
         const current =
-          p.y -
-          patch.position.z * Math.sin(pitch) +
-          patch.position.x * Math.sin(roll) * Math.cos(pitch)
+          p.y - z * Math.sin(pitch) + x * Math.sin(roll) * Math.cos(pitch)
         const drop = Math.min(0.112, Math.max(-0.112, y - current))
         axle.position.y = 0.305 + drop
-        patch.position.y = 0.021 + drop
       }
+      fitShadow()
     },
     open(side, angle) {
       for (const [i, d] of doors.entries())

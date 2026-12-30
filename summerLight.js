@@ -35,6 +35,9 @@ export function summerLight(renderer, scene, sun, panorama, solar) {
     lastShadow = -Infinity
   const lastRay = new T.Vector3()
   const shadowRay = new T.Vector3()
+  const casterPosition = new T.Vector3()
+  const casterRotation = new T.Quaternion()
+  let tracked = null
   const center = new T.Vector3()
   const right = new T.Vector3(),
     up = new T.Vector3()
@@ -46,16 +49,25 @@ export function summerLight(renderer, scene, sun, panorama, solar) {
     evening = -1,
     dawn = -1
 
-  function update(camera, time) {
+  function update(camera, time, vehicle = null) {
     const ray = solar.sunRay.value
     // Centre just ahead of the eye. Snap in the light's own XY plane to
     // prevent sub-texel crawling on roof edges as the camera tracks Haru.
     camera.getWorldDirection(eye).multiplyScalar(5).add(camera.position)
     const width = shadow.camera.right - shadow.camera.left
+    // A cached depth map leaves the cab's shadow behind on both the moving
+    // cargo bed and the road. Compare the pose with the last shadow draw,
+    // including the final braking frame, even if the speed has reached zero.
+    const moved =
+      vehicle &&
+      (vehicle !== tracked ||
+        !casterPosition.equals(vehicle.position) ||
+        !casterRotation.equals(vehicle.quaternion))
     if (
       !shadow.map ||
       width !== lastWidth ||
       !mobileGPU ||
+      moved ||
       time < lastShadow ||
       time - lastShadow >= 1 / 32 ||
       center.distanceToSquared(eye) > 0.64 ||
@@ -64,6 +76,11 @@ export function summerLight(renderer, scene, sun, panorama, solar) {
       const pitch = width / shadow.mapSize.x
       lastWidth = width
       shadowRay.copy(ray)
+      tracked = vehicle
+      if (vehicle) {
+        casterPosition.copy(vehicle.position)
+        casterRotation.copy(vehicle.quaternion)
+      }
       center.copy(eye)
       right.set(ray.z, 0, -ray.x).normalize()
       up.crossVectors(ray, right)
@@ -120,6 +137,7 @@ export function summerLight(renderer, scene, sun, panorama, solar) {
     probe = generator = null
     shadow.dispose()
     shadow.map = null
+    tracked = null
     lastShadow = -Infinity
     // The dome borrows the visible panorama's material and geometry.
   }
