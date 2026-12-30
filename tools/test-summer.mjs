@@ -5,6 +5,45 @@ import { playTest } from './game-test.mjs'
 // the same buffer release used when entering the special episode on mobile.
 const harness = `
   get ready(){return loading.ready},
+  driveLane() {
+    release()
+    clearSky()
+    driving=true
+    hero.g.visible=false
+    speed=0
+    car.position.set(61.78,ground(61.78,271.2),271.2)
+    yaw=car.rotation.y=-.645
+    car.rig.ground()
+    pitch=.3
+    armLength=6.42
+    this.origin=car.position.clone()
+    const copy=document.createElement('canvas')
+    copy.width=renderer.domElement.width
+    copy.height=renderer.domElement.height
+    this.ctx=copy.getContext('2d',{willReadFrequently:true})
+  },
+  kerb(minute,dt) {
+    keys.add('KeyW')
+    testTick(dt)
+    keys.delete('KeyW')
+    save.minute=minute
+    render()
+    const ctx=this.ctx, {width:w,height:h}=ctx.canvas
+    ctx.drawImage(renderer.domElement,0,0)
+    // Track a fixed 35 cm drain cover and the flags beside it. The
+    // truck passes from the roof-height fallback into the local shadow.
+    const sample=(x,z)=>{
+      const p=new T.Vector3(x,ground(x,z)+.014,z).project(camera)
+      const px=Math.floor((1+p.x)*w/2), py=Math.floor((1-p.y)*h/2)
+      if(px<2 || py<2 || px>=w-2 || py>=h-2) throw Error('Lost sight of the drain')
+      const a=ctx.getImageData(px-2,py-2,5,5).data
+      let sum=0
+      for(let i=0;i<a.length;i+=4)sum+=a[i]*.213+a[i+1]*.715+a[i+2]*.072
+      return Math.round(sum/25)
+    }
+    return {travel:car.position.distanceTo(this.origin),
+      drain:sample(74.54,256.61),stone:sample(74.13,256.33)}
+  },
   startLane() {
     release()
     clearSky()
@@ -97,5 +136,25 @@ await playTest(
       second.textures <= first.textures + 1 &&
         second.geometries <= first.geometries + 1,
     )
+    await page.evaluate(() => game.driveLane())
+    const kerb = (m, dt) =>
+      page.evaluate(([m, dt]) => game.kerb(m, dt), [m, dt])
+    const afternoon = await kerb(974, 0)
+    const drive = []
+    for (const dt of [0, 0.83, 0.36, 0.26, 0.22]) {
+      const frame = await kerb(544, dt)
+      console.log('09:04', frame)
+      drive.push(frame)
+    }
+    assert.ok(drive.at(-1).travel > 10)
+    assert.ok(
+      afternoon.drain > drive[0].drain + 32,
+      'Sunlit drain must brighten',
+    )
+    for (const frame of drive)
+      assert.ok(
+        frame.drain < frame.stone + 18,
+        'Unshaded strip beside shaded paving',
+      )
   },
 )

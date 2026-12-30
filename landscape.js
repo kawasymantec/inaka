@@ -43,6 +43,7 @@ import { lotAt, treeSite } from './residentialLots.js'
 import { flagstoneMap, flagstoneShader } from './flagstones.js'
 import { loadSurface, surfaceShader } from './surfaceMasks.js'
 import { blendHorizon } from './reflections.js'
+import { solar } from './vista.js'
 import { fillPaddies } from './riceWater.js'
 import layout from './data/layout.json'
 
@@ -89,6 +90,48 @@ function forestShade() {
   return t
 }
 let canopy
+// The ground and the separate strips laid over it both have world-space
+// vertices. Use the same sunlight, roof heights and shadow-map edge fade.
+// Only the terrain needs the full set of surface and reflection samplers.
+function shadeRoad(shader) {
+  shader.uniforms.canopy = { value: canopy }
+  shader.vertexShader =
+    'varying vec2 xz; varying float altitude;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nxz=position.xz;altitude=position.y;',
+    )
+  shader.fragmentShader =
+    'varying vec2 xz; varying float altitude; uniform sampler2D canopy;\n' +
+    shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      '#include <lights_fragment_end>\n' + roofLighting,
+    )
+}
+const treeShade = `
+    float shade=texture2D(canopy,(xz+vec2(800.,1400.))/vec2(1400.,2000.)).r;
+    vec3 under=mix(vec3(.31,.37,.38),vec3(.52,.49,.36),fine);
+    diffuseColor.rgb*=mix(vec3(1.),under,shade);
+`
+
+export function shadeStreetDetails(shader) {
+  shader.uniforms.sunRay = solar.sunRay
+  shader.uniforms.groundMoisture = moisture
+  shader.fragmentShader =
+    'uniform vec3 sunRay; uniform float groundMoisture;\n' +
+    shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      float rangeM=length(vViewPosition);
+      // Keep the cover atlas grain. Approximate the terrain's fine noise
+      // by its mean without fetching any additional ground textures.
+      float fine=.5;
+      ${treeShade}
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.57,.61,.66),groundMoisture);`,
+    )
+  shadeRoad(shader)
+}
+
 const lanes = tracks(streetSections)
 const land = new T.MeshLambertMaterial()
 land.defaultAttributeValues = { laneProfile: [0, 0], riceBed: [0, 0] }
@@ -97,20 +140,19 @@ const outcrop = photo('escarpment').map
 const maps = ['m0', 'land0', 'land1', 'land2', 'land3'].map((n) => photo(n).map)
 land.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, surface)
-  shader.uniforms.canopy = { value: canopy }
   shader.uniforms.scarp = { value: outcrop }
   shader.uniforms.flagGrid = { value: flagstoneMap }
   maps.forEach((m, i) => (shader.uniforms['layer' + i] = { value: m }))
   shader.vertexShader =
-    'varying vec2 xz; varying float altitude; attribute vec3 road; varying vec3 pavingUV; attribute vec2 laneProfile; varying vec2 laneTrace; attribute vec2 riceBed; varying vec2 cropCover;\n' +
+    'attribute vec3 road; varying vec3 pavingUV; attribute vec2 laneProfile; varying vec2 laneTrace; attribute vec2 riceBed; varying vec2 cropCover;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nxz=position.xz;altitude=position.y; pavingUV=road;laneTrace=laneProfile/32.;cropCover=riceBed;',
+      '#include <begin_vertex>\npavingUV=road;laneTrace=laneProfile/32.;cropCover=riceBed;',
     )
   shader.fragmentShader =
     `
-  varying vec2 xz; varying float altitude; varying vec3 pavingUV; varying vec2 laneTrace; varying vec2 cropCover;
-  uniform sampler2D surf,stonePatch,distantStone,layer0,layer1,layer2,layer3,layer4,canopy,flagGrid;
+  varying vec3 pavingUV; varying vec2 laneTrace; varying vec2 cropCover;
+  uniform sampler2D surf,stonePatch,distantStone,layer0,layer1,layer2,layer3,layer4,flagGrid;
   uniform bool splitSurface;
   ${variedSurfaceShader}
   ${scarpProgram}
@@ -218,10 +260,8 @@ land.onBeforeCompile = (shader) => {
       base=mix(base,mix(bed,lichen,slope),mask);
     }
     ${scarpColor}
-    float shade=texture2D(canopy,(xz+vec2(800.,1400.))/vec2(1400.,2000.)).r;
     // Cool, patchy shade and traces of leaf litter under the oldest trees.
-    vec3 under=mix(vec3(.31,.37,.38),vec3(.52,.49,.36),fine);
-    base*=mix(vec3(1.),under,shade);
+    ${treeShade}
     diffuseColor.rgb*=base*wear;
   `,
     )
@@ -229,10 +269,7 @@ land.onBeforeCompile = (shader) => {
     '#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\n' + scarpNormals,
   )
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <lights_fragment_end>',
-    '#include <lights_fragment_end>\n' + roofLighting,
-  )
+  shadeRoad(shader)
   blendHorizon(shader)
 }
 // Tie the stone courses to both OSM streets, including the bend from the
