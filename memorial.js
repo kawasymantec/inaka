@@ -30,6 +30,7 @@ import {
   tosoBridge,
 } from './terrain.js'
 import { block } from './collision.js'
+import { shadeGround } from './groundShade.js'
 import { reserveGround } from './planting.js'
 
 export const memorial = { x: 133.1, z: -7.5, yaw: 0.257 }
@@ -317,7 +318,7 @@ function paving() {
   geo.setAttribute('color', new T.Float32BufferAttribute(tint, 4))
   geo.setIndex(tris)
   geo.computeVertexNormals()
-  const m = photo('land1')
+  const m = shadeGround(photo('land1'))
   m.vertexColors = true
   m.alphaTest = 0.45
   m.alphaToCoverage = true

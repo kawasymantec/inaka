@@ -9,6 +9,7 @@ import { readStream } from './riverSurface.js'
 import { creekBanks, creekMouths } from './creekBanks.js'
 import { westBrook } from './westBrook.js'
 import { sedges } from './sedges.js'
+import { shadeGround } from './groundShade.js'
 import { registerBankStone, stoneTop } from './bankFooting.js'
 import { fallsDistance, fallsAcross } from './fallsProfile.js'
 
@@ -89,24 +90,35 @@ function boulder() {
   return g
 }
 
-function riverStone(grit, moss) {
-  const m = new T.MeshLambertMaterial({ map: grit })
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.lichen = { value: moss }
-    shader.vertexShader =
-      'attribute vec2 chip; attribute vec3 mineral; varying vec3 stone,weathering;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
+// Match the bevels in the sun map, especially where a rounded toe
+// meets the water. The depth pass needs no texture or colour samples.
+function chipStone(shader) {
+  shader.vertexShader =
+    'attribute vec2 chip; attribute vec3 mineral;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `
       #include <begin_vertex>
-      // Squarer hand-cut courses, softer cobbles at the foot of the wall.
       float roll=mineral.z;
       float seed=mineral.y;
       transformed.xz*=1.+.097*chip*seed-abs(position.y)*roll*.246;
       transformed.y+=.071*chip.x*seed+.092*position.x*chip.y;
-      transformed.xz+=.063*position.y*vec2(seed,chip.y);
+      transformed.xz+=.063*position.y*vec2(seed,chip.y);`,
+    )
+}
+function riverStone(grit, moss) {
+  const m = new T.MeshLambertMaterial({ map: grit })
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.lichen = { value: moss }
+    chipStone(shader)
+    shader.vertexShader =
+      'varying vec3 stone,weathering;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
       stone=(instanceMatrix*vec4(transformed,1.)).xyz;
       weathering=vec3(stone.y-mineral.x,seed,transformed.y);
+      #include <project_vertex>
     `,
       )
     shader.fragmentShader =
@@ -143,7 +155,7 @@ function riverStone(grit, moss) {
       `,
         )
   }
-  return m
+  return shadeGround(m)
 }
 
 // A path sometimes runs inside the nominal OSM width. Scan from the water
@@ -164,8 +176,11 @@ function abutment(x, z, nx, nz, width) {
 }
 
 export function riverbanks(grit, moss, time) {
+  const bankCasters = []
   const rock = boulder(),
     mat = riverStone(grit, moss)
+  const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
+  depth.onBeforeCompile = chipStone
   const gritColors = [
     0xc5c0b5, 0xd1d3cd, 0xe2deca, 0xb4b6b0, 0xd6c3af, 0xc8c2bc, 0xdedbd1,
   ]
@@ -613,6 +628,15 @@ export function riverbanks(grit, moss, time) {
       if (data) batch.boundingSphere.radius += 0.33
       const c = batch.boundingSphere.center
       batch.userData.tile = [c.x, c.z, radius + batch.boundingSphere.radius]
+      // Only the main 24 m rock sections cast. Small creek gravel,
+      // individual sedges and bankside grass remain receivers only.
+      if (data && wide) {
+        batch.castShadow = true
+        batch.customDepthMaterial = depth
+        batch.computeBoundingBox()
+        batch.boundingBox.expandByScalar(0.4)
+        bankCasters.push(batch)
+      }
       batch.receiveShadow = true
       scene.add(batch)
     }
@@ -671,5 +695,6 @@ export function riverbanks(grit, moss, time) {
       )
     }
     upload(greenery, rush.shape, rush.material, 49)
+    return bankCasters
   }
 }

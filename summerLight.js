@@ -3,6 +3,23 @@
 import * as T from 'three'
 import { mobileGPU } from './quality.js'
 
+// Cull only the shadow draw. A wall outside the shot can shade the water
+// in view. Sweep its box away from the sun down to the bed. Include another
+// 1.5 m below the lowest stone for sloping reaches and a soft shadow edge.
+const sweep = new T.Box3()
+export function castsOnBank(bounds, ray, frustum) {
+  sweep.copy(bounds)
+  const { min, max } = sweep
+  min.y -= 1.5
+  const depth = (max.y - min.y) / Math.max(0.07, ray.y)
+  min.x -= depth * Math.max(0, ray.x)
+  max.x -= depth * Math.min(0, ray.x)
+  min.z -= depth * Math.max(0, ray.z)
+  max.z -= depth * Math.min(0, ray.z)
+  // Guard camera motion between updates of the detail frustum.
+  return frustum.intersectsBox(sweep.expandByScalar(1.35))
+}
+
 export function summerLight(renderer, scene, sun, panorama, solar) {
   const sky = new T.Scene()
   const shell = panorama.clone()

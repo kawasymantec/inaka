@@ -20,6 +20,7 @@ import {
   T,
   scene,
   camera,
+  sun,
   panorama,
   pi,
   rand,
@@ -65,7 +66,7 @@ import { gallery } from './gallery.js'
 import { glaze } from './reflections.js'
 import { block, collides, roadMargin, overhang } from './collision.js'
 export { collides, blocks, houses } from './collision.js'
-import { landscape, waterLayer } from './landscape.js'
+import { landscape, waterLayer, finishLandscapeShade } from './landscape.js'
 export { waterLayer }
 import { bellRow } from './furin.js'
 import { stall, vending } from './market.js'
@@ -576,7 +577,11 @@ const roadFurniture = streetInstances(scene)
 streetDetails()
 roadsideSafety(roadFurniture)
 import { shoreline } from './landscape.js'
+import { castsOnBank } from './summerLight.js'
+import { solar } from './vista.js'
 import { verges } from './verges.js'
+let bankCasters
+const nearbyBanks = []
 {
   const finishBanks = shoreline()
   const clumps = []
@@ -610,7 +615,7 @@ import { verges } from './verges.js'
       }
     }
   }
-  finishBanks(clumps)
+  bankCasters = finishBanks(clumps)
 }
 const addPole = powerLine(roadFurniture)
 for (let j = 1; j < mainRoad.length; j++) {
@@ -968,6 +973,9 @@ function trim(parent) {
 }
 trim(scene)
 export const haruHome = buildHome()
+// Compile the shared ground mask only once, after the park, shrine,
+// hall and festival booths have registered their roofs.
+finishLandscapeShade()
 await checkpoint(1, '素材を読み込み中')
 export const bellLocations = bells.map((b) =>
   b.getWorldPosition(new T.Vector3()),
@@ -1011,11 +1019,23 @@ export function cull(x, z) {
     )
     for (const detail of details) showDetails(detail, eye, detailFrustum)
   }
-  if (Math.hypot(lastX - x, lastZ - z) < 4) return
+  if (Math.hypot(lastX - x, lastZ - z) >= 4) focusTiles(x, z)
+  if (sun.shadow.needsUpdate) {
+    for (const batch of nearbyBanks)
+      batch.castShadow = castsOnBank(
+        batch.boundingBox,
+        solar.sunRay.value,
+        detailFrustum,
+      )
+  }
+}
+function focusTiles(x, z) {
   lastX = x
   lastZ = z
   showRoadFurniture(x, z)
   for (const cell of cells) cell.focus(x, z)
+  nearbyBanks.length = 0
+  for (const batch of bankCasters) if (batch.visible) nearbyBanks.push(batch)
   for (let i = 0; i < bells.length; i++) {
     const at = bellLocations[i]
     bells[i].visible = (x - at.x) ** 2 + (z - at.z) ** 2 < 42 * 42

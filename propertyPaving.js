@@ -2,6 +2,7 @@
 // both halves of each land cell so the surface follows changes of grade
 // exactly and never needs a floating slab, step or new collision plane.
 import { T, scene, cladding } from './engine.js'
+import { shadeGround } from './groundShade.js'
 import { ground } from './terrain.js'
 import { measureWalk } from './propertyPlots.js'
 import { reserveGround } from './planting.js'
@@ -81,6 +82,7 @@ export function paveEntrances(runs) {
     map: cladding('land1', 1, 1).map,
     vertexColors: true,
   })
+  shadeGround(mat)
   for (const { pos, uv, color, idx } of tiles.values()) {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))

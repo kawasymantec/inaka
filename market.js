@@ -9,6 +9,7 @@ import {
   cladding,
   ground,
 } from './engine.js'
+import { registerRoofShade } from './groundShade.js'
 import { stock } from './stallGoods.js'
 import { gameFabric } from './fair/stallsFabric.js'
 import { windSign } from './fair/stallsLabels.js'
@@ -115,7 +116,7 @@ export function stall(g, kind, lamp) {
   box(g, 0x3d2a19, 0, 0.848, 1.34, 4.172, 0.024, 0.041)
   if (kind >= 3) gameFabric(g, kind, valance, hem)
   else mesh(g, hem, skirt[kind], 0, 0.433, 1.268, 3.98, 0.809)
-  box(
+  const awning = box(
     g,
     [blue, blue, vermillion, 0x195675, 0x422142, 0x7e2018][kind],
     0,
@@ -124,7 +125,18 @@ export function stall(g, kind, lamp) {
     4.23,
     0.093,
     3.04,
-  ).rotation.x = 0.08
+  )
+  awning.rotation.x = 0.08
+  const top = g.position.y + awning.position.y + awning.scale.y / 2
+  registerRoofShade(
+    g.position.x,
+    g.position.z,
+    awning.scale.x,
+    awning.scale.z,
+    g.rotation.y,
+    top - 0.26,
+    top,
+  )
   if (kind < 3) mesh(g, valance, cloths[kind], 0, 2.449, 1.38, 4.15, 0.557)
   if (kind === 1) windSign(g)
   box(g, backBoard, 0, 2.749, 1.39, 4.17, 0.047, 0.051)

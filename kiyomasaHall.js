@@ -4,6 +4,7 @@
 // rear elevation, framing behind the eaves and colours are inferred.
 import { T, group, mesh, box, line, bake, photo, texture } from './engine.js'
 import { darkGlass } from './reflections.js'
+import { shadeGround } from './groundShade.js'
 
 const { sin, PI, abs } = Math
 const signs = [-1, 1]
@@ -59,6 +60,7 @@ export function finishSurface(parts, wood = false) {
     `,
     )
   }
+  if (!wood) shadeGround(m)
   const { position: p, normal: n } = surface.geometry.attributes
   const uv = new T.BufferAttribute(new Float32Array(p.count * 2), 2)
   let part = 0

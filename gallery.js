@@ -13,6 +13,7 @@ import {
   sign,
 } from './engine.js'
 import { registerFloor, footing } from './terrain.js'
+import { shadeGround } from './groundShade.js'
 import { reserveGround } from './planting.js'
 import { block } from './collision.js'
 import { windowFrame } from './windowFrame.js'
@@ -355,7 +356,7 @@ function lamp(g, x, z) {
   cyl(g, light, x, 2.26, z, 0.224, 0.024, 0.223, 18)
   ball(g, light, x, 2.235, z, 0.066)
 }
-const granite = cladding('m0', 1.21, 1.71, 0xb0aca7)
+const granite = shadeGround(cladding('m0', 1.21, 1.71, 0xb0aca7))
 // Match footing() at the wood-to-stone transition and at the street. At the
 // steepest lots the two outer corners land at quite different elevations.
 function landing(g, f, opening) {

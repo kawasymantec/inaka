@@ -1,5 +1,6 @@
 import { T, mesh, line, group, box, cyl, ball, ground } from '../engine.js'
 import { gardenModel, gardenAtlas } from '../gardenModels.js'
+import { shadeGround } from '../groundShade.js'
 import { floor, spot, solid } from './plot.js'
 import { beams, stone, series } from './finish.js'
 
@@ -34,7 +35,10 @@ function approach(g) {
   path.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   path.setIndex(faces)
   path.computeVertexNormals()
-  mesh(g, path, stone, 0, 0, 0).castShadow = false
+  // Keep the shared stone on the gate and walls independent of ground shade.
+  const paving = stone.clone()
+  paving.onBeforeCompile = stone.onBeforeCompile
+  mesh(g, path, shadeGround(paving), 0, 0, 0).castShadow = false
 }
 
 function wall(g, side) {

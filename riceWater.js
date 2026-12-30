@@ -1,6 +1,7 @@
 // A shallow bed, a horizontal free surface and the reflected scene are
 // distinct. The same sun and weather drive the water, plants and village.
 import { T } from './engine.js'
+import { groundLighting } from './groundShade.js'
 import { bindReflection } from './reflections.js'
 import {
   irrigate,
@@ -97,6 +98,7 @@ export function fillPaddies(
   const water = new T.MeshLambertMaterial({ transparent: true })
   water.onBeforeCompile = (shader) => {
     bindReflection(shader)
+    groundLighting(shader)
     weatherInputs(shader)
     shader.uniforms.mudGrain = { value: grain }
     shader.uniforms.farRice = { value: farRice }

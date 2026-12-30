@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { summerLight } from './summerLight.js'
+import { castsOnBank, summerLight } from './summerLight.js'
 import { releaseVillageBuffers } from './hakuji/villageBuffers.js'
 
 test('高DPRのスマホは軽量・画質優先でも1.5倍以下。負荷が続くと縮小し、余裕が続けば戻す', async () => {
@@ -118,4 +118,16 @@ test('本編を離れたら共有テクスチャを一度だけ解放し、終�
     released.map((c) => c.n),
     [2, 0, 1, 2],
   )
+})
+
+test('川岸の画面外の岩は影が画面に届く場合だけ投影する', () => {
+  const camera = new T.PerspectiveCamera(55, 0.48, 0.05, 150)
+  const view = new T.Frustum().setFromProjectionMatrix(camera.projectionMatrix)
+  const bank = new T.Box3(new T.Vector3(6, 0, -9), new T.Vector3(7, 2, -8))
+  const original = bank.clone()
+  assert.ok(!view.intersectsBox(bank))
+  assert.ok(castsOnBank(bank, new T.Vector3(1, 0.4, 0).normalize(), view))
+  assert.ok(!castsOnBank(bank, new T.Vector3(-1, 0.4, 0).normalize(), view))
+  assert.ok(!castsOnBank(bank, new T.Vector3(0, 1, 0), view))
+  assert.ok(bank.equals(original))
 })

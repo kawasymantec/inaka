@@ -14,6 +14,7 @@ import {
   texture,
 } from './engine.js'
 import { adjustGround } from './terrain.js'
+import { shadeGround } from './groundShade.js'
 import { block, overhang, riverMargin, roadMargin } from './collision.js'
 import { implementsInBay, bayPositions } from './farmMachines.js'
 import { stockBarn } from './farmSupplies.js'
@@ -460,7 +461,7 @@ function garageFloor(w, d, { tractor, other, planter }, variant) {
       diffuseColor.rgb=(diffuseColor.rgb*.97+vec3(.042,.042,.038))*texture2D(bayWear,bayUv).rgb;`,
       )
   }
-  return mat
+  return shadeGround(mat)
 }
 function slab(frame, w, d, poses, variant) {
   const geo = new T.PlaneGeometry(w + 0.16, d + 0.62, 18, 15)

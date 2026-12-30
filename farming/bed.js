@@ -12,6 +12,7 @@ import {
   bake,
   photo,
 } from '../engine.js'
+import { shadeGround } from '../groundShade.js'
 import { bindReflection } from '../reflections.js'
 import { width, depth, columns, rows, pitch } from './rules.js'
 const { sin, cos, PI, floor } = Math
@@ -89,7 +90,7 @@ function soilMap(work, clock, wet) {
     `,
         )
   }
-  return material
+  return shadeGround(material)
 }
 // A small cluster of bent blades with a darker collar at water level.
 function seedlings(root) {
@@ -211,7 +212,7 @@ function embankment(root) {
     vertexColors: true,
     side: T.DoubleSide,
   })
-  mesh(root, g, mat, 0, 0, 0)
+  mesh(root, g, shadeGround(mat), 0, 0, 0)
 }
 function margins(root) {
   embankment(root)

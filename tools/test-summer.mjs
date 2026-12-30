@@ -5,6 +5,40 @@ import { playTest } from './game-test.mjs'
 // the same buffer release used when entering the special episode on mobile.
 const harness = `
   get ready(){return loading.ready},
+  async roofs() {
+    const { canopy } = await import('./groundShade.js')
+    const { storeRoofs } = await import('./roofShade.js')
+    const { blocks } = await import('./collision.js')
+    const { counters } = await import('./fair/program.js')
+    const { data, width, height } = canopy.value.image
+    const all = new Uint8Array(data.length)
+    storeRoofs(all, width, height, blocks)
+    const at = (x,z) => data[2*(Math.floor((x+800)/2)+width*Math.floor((z+1400)/2))+1]
+    return {
+      complete: all.every((v,i)=>data[i]>=v),
+      awnings: counters.every(({origin:x})=>at(x,-14)>ground(x,-14)+1),
+      kiln: at(4.3,232.35)>ground(4.3,232.35)+1,
+    }
+  },
+  // Face the domestic stone walk across the near-map boundary. Keep
+  // approximately the same screen footprint while moving closer.
+  doorstep(d, minute) {
+    const x=-110.45, z=-179.57, y=ground(x,z)
+    driving=false
+    player.set(x,y,z)
+    save.minute=minute
+    camera.position.set(x+.83646*d,y+1.17*d,z-.54803*d)
+    camera.lookAt(x,y+.22,z)
+    camera.fov=2*Math.atan(6.6/(d*Math.hypot(1,1.17)))*180/Math.PI
+    camera.updateProjectionMatrix()
+    render({focus:player,minute,time:t})
+    const ctx=this.ctx, {width:w,height:h}=ctx.canvas
+    ctx.drawImage(renderer.domElement,0,0)
+    const a=ctx.getImageData(Math.floor(w/2)-9,Math.floor(h/2)-13,18,26).data
+    let sum=0
+    for(let i=0;i<a.length;i+=4)sum+=a[i]*.213+a[i+1]*.715+a[i+2]*.072
+    return Math.round(sum/(a.length/4))
+  },
   driveLane() {
     release()
     clearSky()
@@ -94,6 +128,8 @@ await playTest(
   },
   async ({ page, shot }) => {
     await page.waitForFunction(() => game.ready)
+    const roofs = await page.evaluate(() => game.roofs())
+    assert.deepEqual(roofs, { complete: true, awnings: true, kiln: true })
     await page.evaluate(() => game.startLane())
     async function sample(action) {
       const frame = await page.evaluate((action) => game.sample(action), action)
@@ -156,5 +192,16 @@ await playTest(
         frame.drain < frame.stone + 18,
         'Unshaded strip beside shaded paving',
       )
+    const step = (d, m) =>
+      page.evaluate(([d, m]) => game.doorstep(d, m), [d, m])
+    const bright = await step(25, 544)
+    const shadow = []
+    for (const d of [25, 16, 12, 8]) shadow.push(await step(d, 1005))
+    console.log('玄関の敷石', { bright, shadow })
+    assert.ok(bright > shadow[0] + 40, 'The entrance should see morning sun')
+    assert.ok(
+      Math.max(...shadow) - Math.min(...shadow) < 23,
+      'The evening roof shadow must stay on the paving through the transition',
+    )
   },
 )

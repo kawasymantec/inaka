@@ -37,13 +37,18 @@ import {
   tosoBridge,
 } from './terrain.js'
 import { blocks, riverMargin } from './collision.js'
-import { storeRoofs, roofLighting } from './roofShade.js'
+import {
+  canopy,
+  finishGroundShade,
+  shadeGround,
+  groundLighting,
+  treeShade,
+} from './groundShade.js'
 import { riverbanks } from './riverbanks.js'
 import { lotAt, treeSite } from './residentialLots.js'
 import { flagstoneMap, flagstoneShader } from './flagstones.js'
 import { loadSurface, surfaceShader } from './surfaceMasks.js'
 import { blendHorizon } from './reflections.js'
-import { solar } from './vista.js'
 import { fillPaddies } from './riceWater.js'
 import layout from './data/layout.json'
 
@@ -59,7 +64,7 @@ export const repeats = {
 // Broad, soft occlusion beneath the forest canopy. Far trees can be seen
 // hundreds of metres beyond the small real-time shadow cascade. Two bytes
 // per 2 m cell keep the shade continuous across terrain and LOD boundaries.
-function forestShade() {
+export function finishLandscapeShade() {
   const w = 700,
     h = 1000,
     data = new Uint8Array(w * h * 2)
@@ -81,59 +86,30 @@ function forestShade() {
   }
   for (const tree of layout.trees) shade(...treeSite(tree))
   for (const [x, z, r] of cragCrowns) shade(x, z, r * 2.05)
-  storeRoofs(data, w, h, blocks)
   const t = new T.DataTexture(data, w, h, T.RGFormat)
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
   t.generateMipmaps = true
-  t.needsUpdate = true
-  return t
+  finishGroundShade(t, blocks)
 }
-let canopy
-// The ground and the separate strips laid over it both have world-space
-// vertices. Use the same sunlight, roof heights and shadow-map edge fade.
-// Only the terrain needs the full set of surface and reflection samplers.
-function shadeRoad(shader) {
-  shader.uniforms.canopy = { value: canopy }
-  shader.vertexShader =
-    'varying vec2 xz; varying float altitude;\n' +
-    shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nxz=position.xz;altitude=position.y;',
-    )
-  shader.fragmentShader =
-    'varying vec2 xz; varying float altitude; uniform sampler2D canopy;\n' +
-    shader.fragmentShader.replace(
-      '#include <lights_fragment_end>',
-      '#include <lights_fragment_end>\n' + roofLighting,
-    )
-}
-const treeShade = `
-    float shade=texture2D(canopy,(xz+vec2(800.,1400.))/vec2(1400.,2000.)).r;
-    vec3 under=mix(vec3(.31,.37,.38),vec3(.52,.49,.36),fine);
-    diffuseColor.rgb*=mix(vec3(1.),under,shade);
-`
 
-export function shadeStreetDetails(shader) {
-  shader.uniforms.sunRay = solar.sunRay
+// Porous stone edging follows the moisture of the adjacent street.
+export function wetStone(shader) {
   shader.uniforms.groundMoisture = moisture
   shader.fragmentShader =
-    'uniform vec3 sunRay; uniform float groundMoisture;\n' +
+    'uniform float groundMoisture;\n' +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-      float rangeM=length(vViewPosition);
-      // Keep the cover atlas grain. Approximate the terrain's fine noise
-      // by its mean without fetching any additional ground textures.
-      float fine=.5;
-      ${treeShade}
       diffuseColor.rgb*=mix(vec3(1.),vec3(.57,.61,.66),groundMoisture);`,
     )
-  shadeRoad(shader)
 }
 
 const lanes = tracks(streetSections)
 const land = new T.MeshLambertMaterial()
+// Only bridge decks cast with this material. Their upward-facing single
+// sheet has no back face for Three's default shadow pass to see.
+land.shadowSide = T.FrontSide
 land.defaultAttributeValues = { laneProfile: [0, 0], riceBed: [0, 0] }
 const surface = loadSurface(renderer.capabilities?.maxTextureSize)
 const outcrop = photo('escarpment').map
@@ -269,8 +245,8 @@ land.onBeforeCompile = (shader) => {
     '#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\n' + scarpNormals,
   )
-  shadeRoad(shader)
   blendHorizon(shader)
+  groundLighting(shader, true)
 }
 // Tie the stone courses to both OSM streets, including the bend from the
 // bridge approach to the hillside. Fall back to world coordinates off-road.
@@ -526,7 +502,7 @@ export const riffles = rippleMap()
 // road and field atlas would otherwise stay resident during the episode.
 export function releaseTerrain(resources, final) {
   for (const item of [
-    canopy,
+    canopy.value,
     flagstoneMap,
     pebbles,
     riffles,
@@ -551,6 +527,7 @@ const water = new T.MeshLambertMaterial({
 water.onBeforeCompile = (shader) => streamProgram(shader, false)
 function streamProgram(shader, wet) {
   blendHorizon(shader)
+  groundLighting(shader)
   bindWakes(shader)
   if (wet) weatherInputs(shader)
   Object.assign(shader.uniforms, {
@@ -843,8 +820,11 @@ const abutment = new T.MeshLambertMaterial({
   color: 0x8c887c,
   side: T.DoubleSide,
 })
+shadeGround(abutment)
 const boards = photo('m2')
+boards.shadowSide = T.FrontSide
 boards.onBeforeCompile = cedarPanels
+shadeGround(boards)
 function span(path, width, id) {
   const wood = id === eastFootpath
   const pos = [],
@@ -975,14 +955,12 @@ function span(path, width, id) {
   wall.setIndex(strips)
   wall.computeVertexNormals()
   const foundation = mesh(scene, wall, abutment, 0, 0, 0)
-  foundation.castShadow = false
   foundation.userData.tile = [...path[0], 115]
   const surface = wood
     ? geometry(pos, tri, tex, 'uv', 2)
     : geometry(pos, tri, tex, 'road')
   const o = mesh(scene, surface, wood ? boards : land, 0, 0, 0)
   if (!wood) groundMeshes.push(o)
-  o.castShadow = false
   o.userData.tile = [...path[0], 170]
 }
 export function shoreline() {
@@ -990,7 +968,6 @@ export function shoreline() {
 }
 export function landscape(lots) {
   buildCragPlants()
-  canopy = forestShade()
   fillPaddies(
     waterLayer,
     lots,

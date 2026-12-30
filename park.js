@@ -18,6 +18,7 @@ import {
 } from './engine.js'
 import { block, overhang, roadMargin, riverMargin } from './collision.js'
 import { nearest } from './terrain.js'
+import { registerRoofShade, shadeGround } from './groundShade.js'
 import { plantRoom } from './planting.js'
 import { readStream } from './riverSurface.js'
 import { darkGlass, glassFront } from './reflections.js'
@@ -212,8 +213,10 @@ function firebox(g, width, high) {
 }
 // The footpaths and the floor beneath the shelter follow the same elevation
 // sampler as the character's feet. A narrow dark edge marks the paving joints.
-const paving = photo('land1', 1, 1, 0xc3c2b2)
-const sand = new T.MeshLambertMaterial({ map: slab.map, color: 0xf7e8ca })
+const paving = shadeGround(photo('land1', 1, 1, 0xc3c2b2))
+const sand = shadeGround(
+  new T.MeshLambertMaterial({ map: slab.map, color: 0xf7e8ca }),
+)
 paving.vertexColors = sand.vertexColors = true
 function path(g, localHeight, pathPoints, width, mat = paving) {
   const curve = new T.CatmullRomCurve3(
@@ -620,6 +623,22 @@ function climbingKiln() {
   plank(g, iron, [0, ridge(z0), z0], [0, ridge(z1), z1], 0.194, 0.183)
   for (let z = z0 + 0.35; z < z1 + 0.35; z += 0.7)
     canopy(0, z, eaves * 2, 0.701, ridge(z) - 1.363, ridge(z) + 0.312)
+
+  // The camera volumes above are narrower than a shadow texel. Follow the
+  // uphill run in five spans, each with its ridge along the local Z axis.
+  const span = (z1 - z0) / 5
+  for (let i = 0; i < 5; i++) {
+    const z = z0 + (i + 0.5) * span
+    const y = g.position.y + ridge(z)
+    registerRoofShade(
+      ...slope.at(0, z),
+      span,
+      eaves * 2,
+      g.rotation.y + pi / 2,
+      y - 1.363,
+      y + 0.312,
+    )
+  }
 
   // Woven straw rope along the entrance, with individual folded paper strips.
   function point(i) {

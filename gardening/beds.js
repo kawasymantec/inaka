@@ -12,6 +12,7 @@ import {
   sign,
   bake,
 } from '../engine.js'
+import { shadeGround } from '../groundShade.js'
 import { gardens } from './plots.js'
 import { tools, crops, growthTime } from './rules.js'
 import { nursery } from './plants.js'
@@ -32,7 +33,7 @@ function soilMaterial() {
     `,
     )
   }
-  return mat
+  return shadeGround(mat)
 }
 
 function ridge(root, material, plot) {

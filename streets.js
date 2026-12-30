@@ -17,7 +17,8 @@ import {
 import { streetSections, mainRoad, shopAt } from './terrain.js'
 import { roadMargin, riverMargin, collides, block } from './collision.js'
 import { darkGlass } from './reflections.js'
-import { shadeStreetDetails } from './landscape.js'
+import { wetStone } from './landscape.js'
+import { shadeGround } from './groundShade.js'
 
 const metal = texture(1024, 1024, (a, w, h) => {
   let seed = 382816
@@ -120,7 +121,8 @@ const decals = new T.MeshLambertMaterial({
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -2,
 })
-decals.onBeforeCompile = shadeStreetDetails
+decals.onBeforeCompile = wetStone
+shadeGround(decals)
 const lid = [1, 1, 510, 510],
   grate = [513, 1, 510, 510],
   channel = [0, 515, 1024, 250],

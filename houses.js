@@ -11,6 +11,7 @@ import {
   texture,
   ground,
 } from './engine.js'
+import { shadeGround } from './groundShade.js'
 import { windowFrame } from './windowFrame.js'
 import { glaze, glassFront, darkGlass } from './reflections.js'
 import {
@@ -32,6 +33,10 @@ lightCedar.color.setRGB(1.54, 1.62, 1.61)
 const shutter = woodwork(1.31, 2.51, 0xd3c3ad)
 const slate = tiledBox(1.64, 1.11, 0x959699)
 const sandstone = cladding('m0', 1.71, 1.72, 0xaba69d)
+// Draw the thin stone cap with the visible entrance details. The plinth
+// below still casts with the house even when the cap is outside the frame.
+const doorstep = shadeGround(cladding('m0', 1.21, 1.71, 0xb0aca7))
+doorstep.userData.fine = 90
 function trim(color, range) {
   const m = new T.MeshPhongMaterial({ color, specular: 0x28231e, shininess: 9 })
   m.userData.fine = range
@@ -370,7 +375,7 @@ function door(g, x, w, style, id) {
     0.149 - foot,
     0.492,
   )
-  box(g, 0xaaa79b, x, 0.153, 0.211, w + 0.42, 0.054, 0.543)
+  box(g, doorstep, x, 0.153, 0.211, w + 0.42, 0.054, 0.543)
   if (id % 3 !== 0) {
     const s = id % 2 === 1 ? 1 : -1
     box(

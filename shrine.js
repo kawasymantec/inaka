@@ -20,6 +20,7 @@ import {
   ground,
 } from './engine.js'
 import { osm, nearest, adjustGround, registerFloor } from './terrain.js'
+import { shadeGround } from './groundShade.js'
 import { block, overhang, collides, roadMargin } from './collision.js'
 import { flights, layStairs, stairLevel } from './shrineSteps.js'
 import { underTree } from './nearTrees.js'
@@ -166,6 +167,7 @@ function surface(kind) {
       `,
     )
   }
+  if (kind === 'paving') shadeGround(m)
   finishes.set(kind, m)
   return m
 }
@@ -398,7 +400,7 @@ function approach() {
       box(g, 0x8f8b7e, 0, f.top - f.y - 0.178, f.length + 2.08, 2.29, 0.36, 0.4)
     }
     finish(iron)
-    finish(g, 'stone')
+    finish(g, 'paving')
   }
 }
 export function createShrine() {
@@ -1090,7 +1092,7 @@ function court() {
   honden(wood, stone, metal)
   precinct(root, stone)
   offerings(root, wood, metal)
-  finish(stone, 'stone')
+  finish(stone, 'paving')
   finish(wood, 'wood')
   finishSheets(metal)
 }

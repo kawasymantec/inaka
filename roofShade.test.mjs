@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as T from 'three'
+import {
+  shadeGround,
+  canopy,
+  finishGroundShade,
+  registerRoofShade,
+} from './groundShade.js'
+import { solar } from './vista.js'
 import { storeRoofs } from './roofShade.js'
 
 test('遠景の屋根は向きと標高を保ち、樹木の遮蔽を上書きしない', () => {
@@ -39,4 +47,56 @@ test('遠景の屋根は向きと標高を保ち、樹木の遮蔽を上書き�
     data.filter((_, i) => i % 2 === 0),
     before,
   )
+})
+
+test('入口の敷石と独自シェーダーの土を同じ影で照らし、元の仕上げを保つ', () => {
+  const floor = shadeGround(new T.MeshLambertMaterial())
+  const soil = new T.MeshLambertMaterial()
+  soil.customProgramCacheKey = () => 'soil'
+  soil.onBeforeCompile = (shader) => {
+    shader.uniforms.sunRay = solar.sunRay
+    shader.fragmentShader =
+      'uniform vec3 sunRay;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        'diffuseColor.rgb*=.52;',
+      )
+  }
+  assert.equal(shadeGround(soil), soil)
+  assert.notEqual(floor.customProgramCacheKey(), soil.customProgramCacheKey())
+  for (const m of [soil, floor]) {
+    const shader = { ...T.ShaderLib.lambert, uniforms: {} }
+    m.onBeforeCompile(shader)
+    assert.equal(shader.uniforms.canopy, canopy)
+    assert.equal(shader.uniforms.sunRay, solar.sunRay)
+    assert.equal(shader.fragmentShader.match(/uniform vec3 sunRay;/g).length, 1)
+    assert.match(
+      shader.vertexShader,
+      /worldpos_vertex>[\s\S]*xz=worldPosition.xz;/,
+    )
+    assert.match(
+      shader.fragmentShader,
+      /texture2D\(canopy,[\s\S]*textureLod\(canopy,/,
+    )
+    if (m === soil)
+      assert.match(shader.fragmentShader, /diffuseColor.rgb\*=.52;/)
+  }
+})
+
+test('当たり判定を追加せずに祭りの庇と通常の屋根を同じ画像に記録する', () => {
+  const atlas = new T.DataTexture(
+    new Uint8Array(21 * 21 * 2),
+    21,
+    21,
+    T.RGFormat,
+  )
+  const roofs = [
+    { x: -789, z: -1379, c: 1, s: 0, w: 4, d: 3, underside: 104, top: 107 },
+  ]
+  registerRoofShade(-769, -1379, 4.23, 3.04, 0.18, 101, 101.26)
+  finishGroundShade(atlas, roofs)
+  assert.equal(roofs.length, 1)
+  assert.equal(canopy.value, atlas)
+  assert.equal(atlas.image.data[2 * (15 + 10 * 21) + 1], 101)
+  assert.ok(atlas.image.data[2 * (5 + 10 * 21) + 1] >= 104)
 })
