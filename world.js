@@ -10,6 +10,11 @@ import { buildPropertyEdges } from './propertyEdges.js'
 import { gradeFarmyards, buildFarmyards, farmLots } from './farmyards.js'
 import { gradeShrine, createShrine, isShrineTree } from './shrine.js'
 import {
+  registerGardenTree,
+  shadeGardenTree,
+  bindTreeDepth,
+} from './nearTrees.js'
+import {
   frontage,
   slopeDetails,
   slopeEnd,
@@ -105,6 +110,7 @@ const treeM = ['maple', 'sugi'].map((k, i) => {
   let mat = photo(k, 1, 1, i ? 0xcddaca : 0xd4d5bb)
   mat.side = T.DoubleSide
   mat.alphaTest = 0.47
+  shadeGardenTree(mat)
   return mat
 })
 let plane = new T.PlaneGeometry()
@@ -500,11 +506,14 @@ for (let k = 0; k < 240; k++) {
   let g = place(x, z),
     h = 10 + Math.cos(k * 3.63) * 3.7,
     width = Math.min(h * 1.2, (plantRoom(x, z) - 0.34) * 2)
+  const cedar = k % 3 === 0
+  // The ridge cards sit deeper in the slope than the roadside trees.
+  registerGardenTree(x, z, h * 0.88, 0.53 + 0.19 * Math.sin(k), cedar ? 7 : 6)
   for (let r of [0, pi / 2])
     mesh(
       g,
       plane,
-      treeM[k % 3 === 0 ? 1 : 0],
+      treeM[cedar ? 1 : 0],
       0,
       h * 0.35,
       0,
@@ -951,6 +960,7 @@ await checkpoint(0.91, '描画の準備中')
 optimize()
 scene.updateMatrixWorld(true)
 function freeze(o) {
+  if (o.isMesh) bindTreeDepth(o)
   if (o === panorama || o === wheel || o.isLight || o.isCamera) return
   if (o.isMesh || o.isGroup || o.isSprite || o.isLOD) {
     // World matrices are already complete. Keep visibility, shader wind and

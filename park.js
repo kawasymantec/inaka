@@ -20,6 +20,7 @@ import { block, overhang, roadMargin, riverMargin } from './collision.js'
 import { nearest } from './terrain.js'
 import { registerRoofShade, shadeGround } from './groundShade.js'
 import { plantRoom } from './planting.js'
+import { registerGardenTree } from './nearTrees.js'
 import { readStream } from './riverSurface.js'
 import { darkGlass, glassFront } from './reflections.js'
 import { pottery } from './ceramics.js'
@@ -1050,11 +1051,13 @@ function parkPlants(treeM, shrub) {
       continue
     const h = 7 + rand() * 8
     const g = place(x, z, rand() * pi)
+    const cedar = j % 3 !== 0
+    registerGardenTree(x, z, h * 0.892, g.rotation.y, cedar ? 7 : 6)
     for (let k = 0; k < 2; k++)
       mesh(
         g,
         plane,
-        treeM[j % 3 ? 1 : 0],
+        treeM[cedar ? 1 : 0],
         0,
         h * 0.374,
         0,

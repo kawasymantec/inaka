@@ -7,6 +7,7 @@ import { solar } from './vista.js'
 import { blendHorizon } from './reflections.js'
 import { terrainExtent } from './landscape.js'
 import { bankOaks, leafGaps, underTree, prune } from './nearTrees.js'
+import { fadeTreeCard } from './treeDetail.js'
 import { branchLimits } from './planting.js'
 import layout from './data/layout.json'
 import { fallsTrees } from './fallsProfile.js'
@@ -26,7 +27,13 @@ const depth = new T.MeshDepthMaterial({
   alphaTest: 0.461,
   depthPacking: T.RGBADepthPacking,
 })
-function branch(shader) {
+function branch(shader, shadow = false) {
+  fadeTreeCard(
+    shader,
+    camera.position,
+    shadow,
+    'vec2 treeRoot=instanceMatrix[3].xz;',
+  )
   shader.uniforms.drift = solar.drift
   shader.uniforms.showers = solar.showers
   shader.uniforms.observer = { value: camera.position }
@@ -65,7 +72,6 @@ function branch(shader) {
     '#include <begin_vertex>',
     `
     #include <begin_vertex>
-    transformed.x*=1.-.092*closeTree;
     transformed.x+=sway*uv.y*uv.y;
     transformed.z+=.38*abs(position.x)*smoothstep(.18,.75,uv.y)+.36*sway*uv.y;
     vec2 freeTip=transformed.xz;
@@ -157,7 +163,7 @@ leaves.onBeforeCompile = (shader) => {
   blendHorizon(shader)
 }
 depth.onBeforeCompile = (shader) => {
-  branch(shader)
+  branch(shader, true)
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <map_fragment>',
     gapsInCrown +

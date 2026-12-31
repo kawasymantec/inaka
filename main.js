@@ -3651,6 +3651,7 @@ const landing = {
   '#rice': { x: 60, z: -49, yaw: 0, pitch: 0.61 },
   '#paddies': { x: -325, z: -986.5, yaw: pi / 2, pitch: 0.45 },
   '#river': { x: 39.01, z: 261.23, yaw: 3.05, pitch: 0.347 },
+  '#trees': { x: 72.6, z: 40.68, yaw: 0.6, pitch: -0.11 },
   '#riverbank': { x: 64.94, z: 21.05, yaw: 2.086, pitch: 0.253 },
   '#garden': { x: 83.3657, z: 65.9796, yaw: 1.82527, pitch: 0.609825 },
   '#bloom':

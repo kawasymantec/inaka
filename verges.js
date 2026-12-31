@@ -5,6 +5,7 @@ import { T, pi, scene, ground, texture } from './engine.js'
 import { osm, shopAt, mainRoad, streetSections } from './terrain.js'
 import { riverMargin, roadMargin, collides, block } from './collision.js'
 import { plantRoom } from './planting.js'
+import { registerGardenTree } from './nearTrees.js'
 import { brush, vines, vineDepth } from './vergeShrubs.js'
 
 // Preserve the original seed at the start of the bamboo texture. Variation
@@ -178,7 +179,7 @@ export function verges(treeM, shrubs) {
   function add(mat, x, y, z, w, h, r, tilt = 0, side = 0, tint = 0xffffff) {
     const room = plantRoom(x, z),
       radius = Math.hypot(w, h) * 0.5
-    if (room < Math.min(4.9, radius + 0.03)) return
+    if (room < Math.min(4.9, radius + 0.03)) return false
     if (mat === vines || shrubs.includes(mat)) {
       // Foundations project past the wall line. Keep only a few leaf tips
       // over the road edge and keep the root planted when trimming a crown.
@@ -194,6 +195,7 @@ export function verges(treeM, shrubs) {
     const k = mat.id + '/' + Math.floor(x / 52) + '/' + Math.floor(z / 52)
     if (!groups.has(k)) groups.set(k, { mat, items: [] })
     groups.get(k).items.push({ x, y, z, w, h, r, tilt, side, tint })
+    return true
   }
   function shrub(x, z, d, m = vines) {
     const h = d * (0.376 + rand() * 0.214),
@@ -310,16 +312,12 @@ export function verges(treeM, shrubs) {
     [129, 177, 7.3],
   ]) {
     if (!clear(x, z, 0.81)) continue
-    for (let k of [0, 1])
-      add(
-        treeM[0],
-        x,
-        ground(x, z) + h * 0.399,
-        z,
-        h * 1.12,
-        h,
-        0.5 + (k * pi) / 2,
-      )
+    // A clear trunk can still have too little room for the canopy.
+    const y = ground(x, z) + h * 0.399
+    if (add(treeM[0], x, y, z, h * 1.12, h, 0.5)) {
+      add(treeM[0], x, y, z, h * 1.12, h, 0.5 + pi / 2)
+      registerGardenTree(x, z, h * 0.917, 0.5, 6)
+    }
     block(x, z, h * 0.037, h * 0.037, false, 0, h)
   }
   // Mixed hedges and foxtail grass. Use patches, not a row of identical tufts.

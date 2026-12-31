@@ -16,6 +16,7 @@
     "test:water": "node channel.test.mjs",
     "test:properties": "node propertyEdges.test.mjs",
     "test:planting": "node --test planting.test.mjs",
+    "test:trees": "node --test treeDetail.test.mjs && node tools/test-trees.mjs",
     "test:details": "node detailBatches.test.mjs",
     "test:surface": "node surfaceMasks.test.mjs && node farmLanes.test.mjs && node --test roofShade.test.mjs",
     "test:rice": "node irrigation.test.mjs && node wheelTracks.test.mjs",

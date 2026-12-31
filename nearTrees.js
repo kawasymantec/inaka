@@ -6,6 +6,14 @@ import { roadMargin, riverMargin, collides } from './collision.js'
 import { paddyLevel } from './irrigation.js'
 import { plantRoom, branchLimits } from './planting.js'
 import { solar } from './vista.js'
+import {
+  crownLimit,
+  crownReach,
+  treeRadii,
+  treeFade,
+  fadeTreeCard,
+  selectTrees,
+} from './treeDetail.js'
 
 const { PI, sin, cos, floor, max, min } = Math,
   tau = PI * 2
@@ -180,6 +188,10 @@ function treesheet(a) {
 
 // One reusable mesh per silhouette. Coordinates are fractions of tree height.
 // The two faces of each spray are folded, with their tips below the branch.
+// Reuse the actual lower joints when generating the detachable crown.
+// Each entry is shared by every tree of the same species.
+const upperKind = [8, 10, 11, 9]
+const forksByKind = new Map()
 function form(kind, mature = false) {
   const pos = [],
     uv = [],
@@ -242,22 +254,51 @@ function form(kind, mature = false) {
       }
     }
   }
+  const cedar = kind === 7 || kind === 9,
+    fullCrown = kind >= 6
+  let sprayIndex = 0
   function spray(x, y, z, angle, w, h, cell, tint) {
     const c = cos(angle),
       s = sin(angle),
       grass = cell === fern
+    // Vary the pitch around each branch tip. A fan of leaves must also
+    // have depth seen from the bank below, or from above on the path.
+    let pitch = 0
+    if (fullCrown) {
+      const n = sprayIndex++,
+        turn = n * 2.399,
+        layer = n % (cedar ? 2 : 3)
+      pitch =
+        layer === 0
+          ? 0.33 + 0.43 * sin(turn * 5.9)
+          : layer === 1
+            ? -0.91 + 0.32 * cos(turn * 2.42)
+            : 1.12 + 0.34 * sin(turn * 3.24)
+      // Bake diffuse occlusion under the crown and near the trunk into
+      // the shared mesh. Direct sunlight still follows the summer clock.
+      const rim = Math.hypot(x, z) / (cedar ? 0.23 : 0.34)
+      const exposure = min(1, 0.72 * rim + 0.88 * y)
+      tint *= (0.89 + 0.075 * sin(n * 2.49)) * (0.71 + 0.29 * exposure)
+      w *= 1.08
+      h *= 1.08
+    }
     for (let j = 0; j <= 1; j++)
       for (let i = 0; i <= 2; i++) {
         const u = i * 0.5,
           wing = u - 0.5
-        const across = wing * w,
-          depth =
-            w *
-            ((grass ? 0.16 : 0.29) * Math.abs(wing) -
-              0.14 * (j - (grass ? 0.09 : 0.64)))
-        const rise =
+        const across = wing * w
+        let depth =
+          w *
+          ((grass ? 0.16 : 0.29) * Math.abs(wing) -
+            0.14 * (j - (grass ? 0.09 : 0.64)))
+        let rise =
           h *
           (j - (grass ? 0.12 : 0.61) - Math.abs(wing) * (grass ? 0.14 : 0.38))
+        if (fullCrown) {
+          const lift = rise + 0.13 * Math.hypot(across, rise, depth)
+          rise = lift * cos(pitch) - depth * sin(pitch)
+          depth = lift * sin(pitch) + depth * cos(pitch)
+        }
         const dx = c * across + s * depth,
           dz = c * depth - s * across
         const k = point(
@@ -272,10 +313,241 @@ function form(kind, mature = false) {
           rise,
           dz,
         )
+        if (fullCrown) {
+          color[3 * k] *= 1.065
+          color[3 * k + 2] *= 0.87
+        }
         if (j && i) index.push(k - 4, k - 3, k - 1, k - 1, k - 3, k)
       }
   }
-  if (kind === 4) {
+  if (kind >= 8) {
+    // The existing woodland models end in a 42% or 50% high trunk.
+    // Continue from that exact joint, keeping every lower fork in place.
+    const pine = kind === 10
+    const root = pine ? 0.495 : 0.418
+    const top = [
+      [0.004, root, 0, 0.009, 0.42],
+      [-0.012, 0.633, 0.009, 0.006, 0.66],
+      [0.019, 0.837, -0.011, 0.004, 0.83],
+      [0.01, 0.943, 0.004, 0.001, 1],
+    ]
+    taper(top, 6)
+    // Split the first limbs again before they meet the sunlit canopy.
+    // Without these side shoots the close view exposes bare spokes.
+    for (const [a, joint, x, tip, z, light] of forksByKind.get(kind)) {
+      for (const side of [-1, 1]) {
+        const b = a + side * (0.63 + 0.86 * rnd())
+        const span = 0.085 + 0.103 * rnd()
+        const X = joint[0] + span * sin(b)
+        const Y = joint[1] + 0.119 * rnd() - 0.025
+        const Z = joint[2] + span * cos(b)
+        taper(
+          [joint.slice(0, 3).concat(0.0038, 0.48), [X, Y, Z, 0.0009, 0.92]],
+          3,
+          true,
+        )
+        for (let j = 0; j < 3; j++) {
+          const t = j === 2 ? 0.64 : 0.94
+          const w = (cedar ? 0.18 : 0.254) * (0.89 + 0.3 * rnd())
+          spray(
+            X * t + (j === 2 ? x : joint[0]) * (1 - t),
+            Y * t +
+              (j === 2 ? tip : joint[1]) * (1 - t) +
+              0.065 * rnd() -
+              0.024,
+            Z * t + (j === 2 ? z : joint[2]) * (1 - t),
+            b + 2.42 * j,
+            w,
+            w * (cedar ? 0.61 : 0.86),
+            bough,
+            light * (0.78 + 0.41 * rnd()),
+          )
+        }
+      }
+    }
+    const n = cedar ? 21 : pine ? 13 : 19
+    for (let j = 0; j < n; j++) {
+      const f = (j + 0.55 * rnd()) / n
+      const a = j * 2.4 + 0.47 * rnd()
+      const y = root + 0.407 * f - (pine ? 0.044 * f : 0)
+      const i = top.findIndex((p) => p[1] > y)
+      const A = top[i - 1],
+        B = top[i],
+        r = (y - A[1]) / (B[1] - A[1])
+      const x = A[0] + r * (B[0] - A[0]),
+        z = A[2] + r * (B[2] - A[2])
+      const length =
+        (cedar
+          ? 0.245 * (1 - 0.74 * f)
+          : pine
+            ? 0.292 * (1 - 0.5 * f)
+            : 0.337 * (1 - 0.55 * f * f)) *
+        (0.77 + 0.35 * rnd())
+      const X = x + sin(a) * length,
+        Z = z + cos(a) * length
+      const Y = y + (cedar ? 0.015 : pine ? 0.071 : 0.096) + rnd() * 0.056
+      const mid = [
+        x + sin(a + 0.15) * length * 0.48,
+        y + (Y - y) * 0.62,
+        z + cos(a + 0.15) * length * 0.48,
+        0.003,
+        0.65,
+      ]
+      taper(
+        [[x, y, z, 0.006 - 0.003 * f, 0.45], mid, [X, Y, Z, 0.001, 0.96]],
+        3,
+        true,
+      )
+      for (let m = 0; m < (cedar ? 4 : 6); m++) {
+        const b = a + m * 2.4
+        const spread = m % 3 === 0 ? 0 : 0.062
+        const size =
+          (cedar ? 0.214 : pine ? 0.217 : 0.276) *
+          (0.85 + 0.29 * rnd()) *
+          (1 - 0.19 * f)
+        spray(
+          (m < 2 ? mid[0] : X) + spread * sin(b),
+          (m < 2 ? mid[1] : Y) + rnd() * 0.078 - 0.027,
+          (m < 2 ? mid[2] : Z) + spread * cos(b),
+          b,
+          size,
+          size * (pine ? 0.64 : 0.85),
+          bough,
+          (0.68 + 0.4 * rnd()) * (0.84 + 0.4 * f),
+        )
+      }
+    }
+    for (let i = 0; i < 8; i++)
+      spray(
+        0.054 * sin(i * 2.4),
+        0.914 + 0.04 * rnd(),
+        0.054 * cos(i * 2.4),
+        i * 2.4,
+        0.2,
+        0.16,
+        bough,
+        1.18,
+      )
+  } else if (fullCrown) {
+    // These trees replace the whole crossed silhouette. Continue the
+    // trunk through the leader, with an upright, narrower habit for sugi.
+    const radius = cedar ? 0.017 : 0.024
+    const trunk = [
+      [0, -0.075, 0, radius * 2.3, 0],
+      [0, 0.004, 0, radius * 1.49, 0.09],
+      [0.003, 0.075, -0.005, radius * 1.15, 0.22],
+      [0.006, 0.158, -0.012, radius, 0.4],
+      [
+        cedar ? 0.002 : -0.029,
+        0.288,
+        cedar ? -0.01 : 0.004,
+        radius * 0.78,
+        0.56,
+      ],
+      [
+        cedar ? 0.004 : 0.035,
+        0.477,
+        cedar ? -0.015 : 0.017,
+        radius * 0.55,
+        0.74,
+      ],
+      [-0.01, 0.682, -0.009, radius * 0.28, 0.88],
+      [0.012, 0.904, -0.008, 0.003, 1],
+    ]
+    taper(trunk, 8)
+    for (let j = 0; j < 5; j++) {
+      const a = ((j + 0.4 * rnd()) * tau) / 5,
+        x = radius * sin(a),
+        z = radius * cos(a)
+      taper(
+        [
+          [x * 3.6, -0.025, z * 3.6, radius * 0.69, 0],
+          [x * 1.6, 0.013, z * 1.6, radius * 0.55, 0.11],
+          [0.002, 0.102, -0.006, radius * 0.71, 0.29],
+        ],
+        4,
+      )
+    }
+    const count = cedar ? 23 : 14,
+      forks = cedar ? 2 : 3
+    for (let j = 0; j < count; j++) {
+      const f = (j + 0.62 * rnd()) / count,
+        a = j * 2.4 + 0.33 * rnd()
+      const h = cedar ? 0.24 + f * 0.622 : 0.13 + 0.632 * f
+      const t = trunk.findIndex((row) => row[1] > h)
+      const from = trunk[t - 1],
+        to = trunk[t],
+        u = (h - from[1]) / (to[1] - from[1])
+      const root = from.map((v, i) => v + (to[i] - v) * u)
+      const span = cedar
+        ? 0.243 - 0.165 * f
+        : 0.3 + 0.092 * sin(f * 4.05) - 0.124 * f
+      const reach = span * (0.84 + 0.28 * rnd()),
+        lift = cedar ? 0.047 + 0.038 * rnd() : 0.143 + 0.123 * rnd() - 0.085 * f
+      const r = root[3] * (cedar ? 0.4 : 0.68)
+      const X = root[0] + reach * 0.46 * sin(a - 0.129),
+        Y = h + lift * 0.72,
+        Z = root[2] + reach * 0.46 * cos(a - 0.129)
+      const endX = root[0] + reach * sin(a),
+        endY = h + lift,
+        endZ = root[2] + reach * cos(a)
+      taper(
+        [
+          [root[0], h, root[2], r, 0.28],
+          [X, Y, Z, r * 0.68, 0.54],
+          [endX, endY, endZ, r * 0.18, 0.97],
+        ],
+        cedar ? 3 : 4,
+        true,
+      )
+      for (let k = 0; k < forks; k++) {
+        const b = a + [0, 1, -1][k] * (0.48 + 0.73 * rnd())
+        const side = k ? (0.63 + 0.32 * rnd()) * reach * 0.5 : 0
+        const x = k ? X + side * sin(b) : endX,
+          y = k ? Y + 0.089 * rnd() - 0.023 : endY,
+          z = k ? Z + side * cos(b) : endZ
+        if (k)
+          taper(
+            [
+              [X, Y, Z, r * 0.39, 0.42],
+              [x, y, z, r * 0.11, 0.88],
+            ],
+            3,
+            true,
+          )
+        for (let m = 0; m < forks; m++) {
+          const turn = b + m * 2.27 + 0.42 * rnd()
+          const size =
+            (cedar ? 0.22 - 0.106 * f : 0.23 - 0.029 * f) *
+            (0.85 + 0.42 * rnd())
+          const spread = m ? 0.28 * size : 0
+          spray(
+            x + sin(turn) * spread,
+            y + 0.07 * rnd() - 0.019,
+            z + cos(turn) * spread,
+            turn,
+            size,
+            size * (cedar ? 0.795 : 0.68),
+            bough,
+            (0.84 + 0.47 * rnd()) * (0.72 + 0.37 * f),
+          )
+        }
+      }
+    }
+    for (let j = 0; j < 10; j++) {
+      const a = j * 2.4
+      spray(
+        0.06 * cos(a),
+        0.89 + 0.053 * rnd(),
+        0.06 * sin(a),
+        a,
+        0.21,
+        0.161,
+        bough,
+        1.2,
+      )
+    }
+  } else if (kind === 4) {
     for (let j = 0; j < 3; j++)
       spray(0, 0, 0, j * 1.09, 1, 0.39 + 0.11 * rnd(), fern, 0.91 + j * 0.07)
   } else {
@@ -309,6 +581,8 @@ function form(kind, mature = false) {
         4,
       )
     }
+    const forks = []
+    if (kind < 4) forksByKind.set(upperKind[kind], forks)
     const count = fir ? 12 : 10
     for (let i = 0; i < count; i++) {
       const t = (i + (mature ? 0.78 * rnd() : 0.21)) / count,
@@ -347,6 +621,7 @@ function form(kind, mature = false) {
         4,
         true,
       )
+      if (kind < 4) forks.push([a, joint, x, tip, z, 0.85 + 0.35 * t])
       // The largest limbs reach eight metres on the steep lower bank.
       // Fork them in both directions so the underside carries leaves too.
       if (mature)
@@ -486,7 +761,49 @@ export const prune = `
       if(reach>.8) transformed.xz*=(1.-.04/(reach-.6))/reach;
     }
 `
-function wind(shader) {
+// Old crossed cards can be individual meshes or packed instances. Match
+// the same roots used for the new crowns, even in the sun's depth pass.
+const cardDepths = new WeakMap()
+const cardRoot = `
+  #ifdef USE_INSTANCING
+    vec2 treeRoot=(modelMatrix*instanceMatrix)[3].xz;
+  #else
+    vec2 treeRoot=modelMatrix[3].xz;
+  #endif
+`
+export function shadeGardenTree(mat) {
+  mat.onBeforeCompile = (shader) =>
+    fadeTreeCard(shader, camera.position, false, cardRoot)
+  const depth = new T.MeshDepthMaterial({
+    map: mat.map,
+    alphaTest: mat.alphaTest,
+    side: mat.side,
+    depthPacking: T.RGBADepthPacking,
+  })
+  depth.onBeforeCompile = (shader) =>
+    fadeTreeCard(shader, camera.position, true, cardRoot)
+  cardDepths.set(mat, depth)
+}
+export function bindTreeDepth(mesh) {
+  const depth = cardDepths.get(mesh.material)
+  if (depth) mesh.customDepthMaterial = depth
+}
+
+function wind(shader, shadow = false) {
+  // Every branch keeps its full size. Only coverage changes. Full-time
+  // bank trees and the small plants have no distance fade here.
+  shader.vertexShader = 'attribute float treeBand;\n' + shader.vertexShader
+  treeFade(
+    shader,
+    `
+    float dTree=distance(treeRadii.xy,instanceMatrix[3].xz);
+    float limit=treeRadii.${shadow ? 'w' : 'z'};
+    treeOpacity=treeBand<.5?1.:
+      treeBand<1.5?1.-smoothstep(17.,30.4,dTree):
+      treeBand<2.5?1.-smoothstep(15.,23.6,dTree):
+      1.-smoothstep(limit-2.8,limit,dTree);
+  `,
+  )
   shader.uniforms.drift = solar.drift
   shader.uniforms.showers = solar.showers
   shader.vertexShader =
@@ -503,6 +820,7 @@ function wind(shader) {
         // The tallest cedars are 29 m high. Limit the size of the sprays
         // around their actual branch tips, keeping leaf blades under 18 cm.
         float size=11.6/max(instanceMatrix[1].y,11.6);
+        if(treeBand>2.5)size=max(.73,size);
         transformed+=tipOffset*(size-1.);
         flex=3.7*length(tipOffset)*size;
       }
@@ -537,14 +855,35 @@ const depth = new T.MeshDepthMaterial({
   depthPacking: T.RGBADepthPacking,
   side: T.DoubleSide,
 })
-depth.onBeforeCompile = wind
+depth.onBeforeCompile = (shader) => wind(shader, true)
 
 // Keep only a moving neighbourhood of detailed instances. The renderer
 // visits LOD.update before uploading the buffers, including on the first
 // frame after a teleport. Reflections do not repopulate them for each face.
 const patch = new T.LOD()
-const parts = [0, 1, 2, 3, 4, 5].map((kind) => {
-  const o = new T.InstancedMesh(form(kind), brush, kind === 4 ? 288 : 76)
+const parts = Array.from({ length: 12 }, (_, kind) => {
+  const detailed = kind >= 6
+  const o = new T.InstancedMesh(
+    form(kind),
+    brush,
+    detailed ? crownLimit : kind === 4 ? 288 : 76,
+  )
+  const band = detailed ? 3 : kind === 5 ? 2 : kind === 4 ? 0 : 1
+  o.geometry.setAttribute(
+    'treeBand',
+    new T.InstancedBufferAttribute(new Uint8Array(o.count).fill(band), 1),
+  )
+  if (detailed) {
+    o.layers.set(1)
+    // The closest instances are always first. Submit just that prefix
+    // to the sun, reusing the colour mesh, texture and instance buffer.
+    o.onBeforeShadow = function () {
+      this.count = this.shadowCount
+    }
+    o.onAfterShadow = function () {
+      this.count = this.viewCount
+    }
+  }
   o.geometry.setAttribute(
     'wallGap',
     new T.InstancedBufferAttribute(new Float32Array(o.count * 4), 4).setUsage(
@@ -557,6 +896,7 @@ const parts = [0, 1, 2, 3, 4, 5].map((kind) => {
   o.instanceMatrix.setUsage(T.DynamicDrawUsage)
   o.frustumCulled = false
   o.count = 0
+  o.name = 'Tree detail ' + kind
   patch.add(o)
   return o
 })
@@ -564,6 +904,10 @@ const parts = [0, 1, 2, 3, 4, 5].map((kind) => {
 // Keep this stand in one fixed LOD with its own low, spreading branches.
 export function bankOaks(count) {
   const geometry = form(5, true)
+  geometry.setAttribute(
+    'treeBand',
+    new T.InstancedBufferAttribute(new Uint8Array(count), 1),
+  )
   geometry.setAttribute(
     'wallGap',
     new T.InstancedBufferAttribute(new Float32Array(count * 4), 4),
@@ -574,9 +918,13 @@ export function bankOaks(count) {
   o.count = 0
   return o
 }
+forksByKind.clear()
 const model = new T.Object3D(),
   cells = new Map()
 const key = (x, z) => floor(x / 32) * 1000 + floor(z / 32)
+export function registerGardenTree(x, z, h, angle, kind) {
+  underTree(x, ground(x, z), z, h, angle, kind)
+}
 export function underTree(x, y, z, h, angle, kind) {
   const k = key(x, z)
   if (!cells.has(k)) cells.set(k, [])
@@ -635,16 +983,17 @@ function grasses(x, z, phase, show) {
     )
   }
 }
+// Refresh the small detail selection independently of the bigger grass
+// and trunk buffers. A guard band covers motion between spatial queries.
+const nearby = []
 let lastX = 1e5,
   lastZ = 1e5
-patch.update = (view) => {
-  if (view !== camera) return
-  const x = camera.position.x,
-    z = camera.position.z
-  if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 0.18) return
+function around(x, z) {
+  if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 0.18) return false
+  nearby.length = 0
   lastX = x
   lastZ = z
-  for (const part of parts) part.count = 0
+  for (let i = 0; i < 6; i++) parts[i].count = 0
   const center = key(x, z)
   for (let a = -1; a <= 1; a++)
     for (let b = -1; b <= 1; b++) {
@@ -662,16 +1011,49 @@ patch.update = (view) => {
         // The short trail trees have their own understory and their whole
         // crown switches back to the grove mesh by 23 metres.
         if (kind === 5 && d >= 25) continue
-        const width =
-          h * (1 - T.MathUtils.smoothstep(d, 17, kind === 5 ? 25 : 31))
+        if (kind >= 0 && kind !== 5 && d < crownReach + 0.5) {
+          const model = kind >= 6 ? kind : upperKind[kind]
+          nearby.push({ kind: model, x: X, y: group[i + 1], z: Z, h, angle, d })
+        }
+        if (kind >= 6) continue
         // A fixed, fully modelled bank tree already has a trunk. Keep its
         // ground cover at the same distance as the rest of the forest.
-        if (kind >= 0) grow(kind, X, group[i + 1], Z, angle, width, h)
+        if (kind >= 0) grow(kind, X, group[i + 1], Z, angle, h, h)
         if (d < 23 && kind !== 5)
           grasses(X, Z, angle, 1 - T.MathUtils.smoothstep(d, 14, 23))
       }
     }
-  for (const part of parts) {
+  return true
+}
+
+patch.update = (view) => {
+  if (view !== camera) return
+  const { x, z } = camera.position
+  const radii = treeRadii.value
+  if (x === radii.x && z === radii.y && radii.z > 0) return
+  const changed = around(x, z)
+  if (!changed && !nearby.length) {
+    radii.x = x
+    radii.y = z
+    return
+  }
+  selectTrees(nearby, x, z)
+  for (let i = 6; i < parts.length; i++) {
+    const part = parts[i]
+    part.count = part.shadowCount = 0
+  }
+  for (const entry of nearby) {
+    const { x, y, z, h, d, angle, kind } = entry
+    if (d >= radii.z) break
+    grow(kind, x, y, z, angle, h, h)
+    if (d < radii.w) parts[kind].shadowCount++
+  }
+  for (let i = changed ? 0 : 6; i < parts.length; i++) {
+    const part = parts[i]
+    if (i >= 6) {
+      part.viewCount = part.count
+      part.castShadow = part.shadowCount > 0
+    }
     part.visible = part.count > 0
     if (!part.count) continue
     const m = part.instanceMatrix

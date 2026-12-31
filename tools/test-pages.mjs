@@ -89,6 +89,7 @@ for (const name of [
   'compare/river-motion.mp4',
   'compare/windows.mp4',
   'compare/truck-shadow.mp4',
+  'compare/tree-light.mp4',
   'compare/paddy-windows.mp4',
   'compare/hakuji-hatch.mp4',
   'compare/yoibami.mp4',
