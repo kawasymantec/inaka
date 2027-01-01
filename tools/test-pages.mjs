@@ -69,6 +69,9 @@ for (const name of [
   'foresters.webp',
   'andesite.webp',
   'escarpment.webp',
+  'infected.webp',
+  'infected-small.webp',
+  'compare/night.mp4',
   'compare/cliff.jpg',
   'compare/cliff-control.jpg',
   'compare/garden.jpg',
@@ -134,6 +137,9 @@ for (const name of [
   'audio/falls',
   'audio/market',
   'audio/stalls',
+  'night/valley',
+  'night/moans',
+  'night/foley',
   ...recorded.map((name) => 'voices/' + name),
 ]) {
   const sound = files.get(prefix + name + '.mp3')

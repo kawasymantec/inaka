@@ -1,7 +1,7 @@
 // Haru's skeleton is measured in the original character sheet units.
 // Foot contacts and root motion live in metres, in the same space as the road.
 import { T, ball, group, cyl, bake, shadow } from './engine.js'
-import { footLevel as footing, fordDepth } from './wading.js'
+import { footLevel, fordDepth as waterDepth } from './wading.js'
 import { runningHands } from './runningHands.js'
 const { min, max, hypot, sin, cos, abs, PI, atan2, acos, exp, sqrt } = Math
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x))
@@ -37,6 +37,9 @@ const atWaist = [
   new T.Euler(0.2289, -0.0444, 0.4315, 'YXZ'),
 ].map((e) => new T.Quaternion().setFromEuler(e))
 export function createMotion(actor) {
+  // A separate underground stage shares the rig, but not the outdoor DEM.
+  const footing = (x, z) => (actor.flatGround ? 0 : footLevel(x, z))
+  const fordDepth = (x, z) => (actor.flatGround ? 0 : waterDepth(x, z))
   const {
     g,
     pivot,

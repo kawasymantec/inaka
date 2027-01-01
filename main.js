@@ -1267,6 +1267,7 @@ function menu() {
                 : '特別編　決戦！大川内山',
               visitTelevision,
             ],
+            ['特別篇　死者の風鈴', beginNight],
           ]
         : []),
       ...(job < 0 ? [['家に帰る', () => setPin(homeSite)]] : []),
@@ -1663,6 +1664,83 @@ function stopFishing() {
 // Preserve the village while the separate evacuation zone is destructible.
 // The one pre-event save is never replaced by an intermediate battle state.
 let episode = null
+// One copy of the village. The survival story owns its runtime and local
+// save, and borrows the original actors only until the player leaves.
+let survival = null
+async function beginNight() {
+  if (mode === 'survival' || !canPlay()) return
+  close()
+  mode = 'survival'
+  $('hud').inert = true
+  $('toast').textContent = ''
+  const young = hero.young
+  document.body.classList.add('at-night')
+  audio.environment(t, 1000, 1, 1)
+  audio.rev(-1)
+  audio.cascade(Infinity, 0)
+  audio.fairAmbience()
+  const curtain = document.createElement('div')
+  curtain.id = 'night-curtain'
+  curtain.style.cssText =
+    'position:fixed;inset:0;z-index:99;display:grid;place-content:center;background:#061012;color:#e2d7bc;letter-spacing:.2em;font-family:var(--serif)'
+  curtain.textContent = '死者の風鈴　／　夜の里を準備中'
+  document.body.append(curtain)
+  function leave() {
+    survival = null
+    curtain.remove()
+    document.body.classList.remove('at-night')
+    if (young && !hero.young) setSchoolDays(hero, car, true)
+    hero.motion.reset()
+    hero.motion.update(0.024, 0)
+    previous = -1
+    close()
+    updateSoundIcon()
+    hud()
+    interact()
+    lighting()
+    render()
+    audio.environment(t, waterDistance, night, room, false, weather.rain)
+    then = performance.now()
+  }
+  try {
+    const { createEpisode } = await import('./dead/episode.js')
+    if (young) setSchoolDays(hero, car, false)
+    survival = createEpisode({
+      fps,
+      scene,
+      camera,
+      hero,
+      car,
+      bicycle,
+      outdoor,
+      counterLight,
+      cascade,
+      leave,
+      actors: [local, widow, potter, kid, girl, shuichi, police],
+      hidden: [
+        ...people.map((n) => n.g),
+        ...celebration.stalls.map((n) => n.actor.g),
+        police.g,
+        cyclist.g,
+        wildlife.root,
+        tama.a,
+        ...plumes,
+      ],
+    })
+    await survival.ready
+    // Paint the festival before exposing its controls. On a cold load the
+    // last daytime frame can otherwise show through the title for a frame.
+    survival.update(0.001)
+    curtain.remove()
+    then = performance.now()
+  } catch (e) {
+    console.error(e)
+    survival?.dispose()
+    leave()
+    notify('特別篇を読み込めませんでした。通信を確認してください。', 4500)
+  }
+}
+
 function televisionMenu() {
   if (!canPlay()) return
   const start = save.hakujiCleared ? 'もう一度始める' : '特別編を始める'
@@ -1673,6 +1751,7 @@ function televisionMenu() {
       '<p>夕方のニュースから始まります。開始前に自動保存します。中断・敗北したら元の状態に戻ります。</p>',
     [
       [start, beginEpisode],
+      ['別の放送　死者の風鈴', beginNight],
       ['テレビを消す', close],
     ],
   )
@@ -2724,6 +2803,7 @@ function input(code) {
   if (code === 'KeyQ') throwRock()
 }
 addEventListener('keydown', (e) => {
+  if (mode === 'survival') return
   if (
     mode === 'hakuji' ||
     mode === 'portrait' ||
@@ -3754,6 +3834,7 @@ const schoolScene = createPortrait({
 if (location.hash === '#haru17') schoolScene.open()
 addEventListener('pagehide', (event) => {
   profiler?.suspend()
+  survival?.save()
   if (event.persisted) return
   profiler?.stop()
   releaseOutdoors(true)
@@ -3799,6 +3880,15 @@ renderer.setAnimationLoop((now) => {
     !fields.machining &&
     !fishing
   if (!profileFrame) profiler?.suspend()
+  if (mode === 'survival') {
+    if (survival) {
+      if (!survival.paused) tune(renderer, dt)
+      survival.update(Math.max(0, dt))
+      if (!survival?.paused) fps.frame()
+      else fps.reset()
+    }
+    return
+  }
   if (mode === 'hakuji') {
     if (episode) {
       episode.update(Math.max(0, dt))
@@ -3838,6 +3928,7 @@ renderer.setAnimationLoop((now) => {
   fps.frame()
   if (!$('loading').hidden) {
     $('loading').hidden = true
+    if (['#zombie', '#dead'].includes(location.hash)) beginNight()
     if (location.hash === '#hakuji') televisionMenu()
     if (location.hash === '#fishing') startFishing()
     if (location.hash === '#bugs') equipNet()

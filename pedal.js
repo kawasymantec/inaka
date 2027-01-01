@@ -198,6 +198,7 @@ export function pedal(hero, crowd, notify) {
     locate()
   }
   return {
+    model,
     get riding() {
       return riding
     },

@@ -493,19 +493,36 @@ export function breakFragile(result, velocity) {
   broken.push({ item, age: 0, remnant })
   return true
 }
+// Preserve any glass the player broke before entering a self-contained story.
+let frozen = null
+export function isolateFragile() {
+  const preexisting = new Set(broken)
+  frozen = preexisting
+  return () => {
+    for (let i = broken.length - 1; i >= 0; i--)
+      if (!preexisting.has(broken[i])) restorePiece(i)
+    frozen = null
+    for (const pool of chips) if (pool) pool.draw.count = pool.bits.length = 0
+  }
+}
+function restorePiece(i) {
+  const e = broken[i]
+  if (e.remnant) {
+    e.remnant.removeFromParent()
+    for (const part of e.remnant.children) part.geometry.dispose()
+  }
+  e.item.broken = false
+  for (const part of e.item.parts) hide(part, false)
+  broken.splice(i, 1)
+}
 export function updateFragile(dt) {
   tumble(dt)
   for (let i = broken.length - 1; i >= 0; i--) {
     const e = broken[i]
+    if (frozen?.has(e)) continue
     e.age += dt
     if (e.age < 48 || camera.position.distanceToSquared(e.item.center) < 49)
       continue
-    if (e.remnant) {
-      e.remnant.removeFromParent()
-      for (const part of e.remnant.children) part.geometry.dispose()
-    }
-    e.item.broken = false
-    for (const part of e.item.parts) hide(part, false)
-    broken.splice(i, 1)
+    restorePiece(i)
   }
 }

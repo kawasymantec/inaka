@@ -193,6 +193,7 @@ export function operator(parent, kind, steer, young, hairpin) {
     pace = 0,
     look = 0
   return {
+    seat: pivot,
     pose(dt, t, speed, turn, angle, load) {
       const nudge = sin(t * 31.8) * (0.0006 + 0.00071 * load)
       const breath = sin(t * 1.68)

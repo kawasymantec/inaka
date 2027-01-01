@@ -57,6 +57,11 @@ function shopLights() {
 // Resolve edge coverage, portrait focus, and
 // lantern spill together with the display transform. No multisampled target,
 // bloom pyramid, or second screen pass.
+// (night grade, light level, festival power, vignette). Zero is the
+// original village transform, including the ordinary lantern field.
+export const nightLens = new T.Vector4(0, 0, 1, 0)
+export const torchOrigin = new T.Vector3(),
+  torchRay = new T.Vector3()
 const size = new T.Vector2()
 let frame, quad
 const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -76,6 +81,9 @@ function softEdges() {
       stepUV: { value: new T.Vector2() },
       nf: { value: new T.Vector2() },
       twilight: solar.twilight,
+      nightLens: { value: nightLens },
+      torchOrigin: { value: torchOrigin },
+      torchRay: { value: torchRay },
       lightField: { value: null },
       worldFromView: { value: camera.matrixWorld },
     },
@@ -90,6 +98,8 @@ function softEdges() {
       uniform sampler2D still,depth,lightField;
       uniform vec2 nf,inv,stepUV;
       uniform float twilight,focus;
+      uniform vec4 nightLens;
+      uniform vec3 torchOrigin,torchRay;
       uniform mat4 worldFromView;
       float distanceAt(vec2 u){
         return nf.x*nf.y/mix(nf.y,nf.x,texture2D(depth,u).r);
@@ -129,14 +139,14 @@ function softEdges() {
             color/=wt;
           }
         }
-        if(twilight>.025){
+        if(twilight>.025 && nightLens.z>.001){
           vec3 ray=mat3(worldFromView)*vec3((2.*uv-1.)*inv,-1.);
           vec3 world=worldFromView[3].xyz+ray*distanceAt(uv);
           if(world.z>10.&&world.z<413.&&world.x> -34.&&world.x<188.){
             vec2 room=texture2D(lightField,(world.xz+vec2(35.,0.))/vec2(224.,424.)).rg;
             float height=world.y-(room.g*255./2.75+80.);
             float fall=(1.-smoothstep(1.27,2.27,abs(height-1.136)))*twilight*twilight;
-            color+=(color+.014)*room.r*fall*vec3(3.33,1.482,.466);
+            color+=(color+.014)*room.r*fall*nightLens.z*vec3(3.33,1.482,.466);
           }
           // Warm bounce from both rows of paper lanterns, the central arch
           // and the six stalls. World-space attenuation also lights passers-by.
@@ -149,7 +159,7 @@ function softEdges() {
             glow+=.65/(1.+dot(gate,gate)*.24);
             vec3 cable=vec3(max(0.,abs(q.x)-15.),q.y-2.6,q.z-2.1);
             glow+=.47/(1.+dot(cable,cable)*.13);
-            glow*=twilight*twilight;
+            glow*=twilight*twilight*nightLens.z;
             color+=(color+.016)*glow*vec3(2.9,1.258,.417);
           }
         }
@@ -158,6 +168,29 @@ function softEdges() {
         float y=dot(color,vec3(.2126,.7152,.0722));
         color=mix(vec3(y),color,.89);
         color+=vec3(.005,.0056,.0063)*(1.-smoothstep(.012,.15,y));
+        // The lens shares the existing colour/depth pass. Reconstruct a
+        // world-space beam so its footprint follows steps and close walls.
+        if(nightLens.w>.001){
+          float z=distanceAt(uv);
+          vec3 ray=mat3(worldFromView)*vec3((2.*uv-1.)*inv,-1.);
+          vec3 world=worldFromView[3].xyz+ray*z;
+          float dark=nightLens.x;
+          float sky=smoothstep(61.,162.,z);
+          vec3 moon=mix(color,vec3(y),.29)*vec3(.76,1.02,1.14);
+          moon=mix(moon,vec3(.018,.043,.061)+vec3(.037,.047,.056)*y,.81*sky);
+          color=mix(color,moon,dark);
+          if(nightLens.y>.01){
+            vec3 beam=world-torchOrigin;
+            float reach=max(.001,length(beam));
+            float cone=dot(beam,torchRay)/reach;
+            float power=smoothstep(.827,.956,cone)*.42+smoothstep(.932,.997,cone)*.91;
+            float gain=power*nightLens.y/(1.+.023*reach*reach);
+            color+=(vec3(.049)+color*2.74)*vec3(1.18,1.1,.91)*gain;
+            color+=.008*power*nightLens.y*vec3(.71,.89,1.);
+          }
+          float edge=dot(uv-.5,uv-.5);
+          color*=1.-.54*nightLens.w*smoothstep(.06,.54,edge);
+        }
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -72,6 +72,7 @@ export function createMachine(kind, barn, young = false, hairpin = -1) {
   return {
     g,
     animate,
+    seat: driver.seat,
     dispose() {
       if (disposed) return
       disposed = true

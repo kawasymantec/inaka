@@ -6,6 +6,7 @@
     "test": "node test.mjs",
     "build": "vite build --base=./ --outDir docs",
     "dev": "vite",
+    "test:night": "node --test dead/*.test.mjs && node tools/test-night.mjs",
     "test:pages": "node tools/test-pages.mjs",
     "test:profile": "node --test profiling/*.test.mjs fps.test.mjs && node tools/test-profile.mjs",
     "test:walk": "node tools/walk-all.mjs",
